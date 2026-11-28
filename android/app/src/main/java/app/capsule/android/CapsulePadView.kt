@@ -195,7 +195,7 @@ class CapsulePadView(context: Context) : View(context) {
         if (editing) for (g in PadLayout.Group.entries) {
             val box = groupBox(g).apply { inset(-8 * d, -8 * d) }
             stroke.color = if (g == selected) Color.WHITE else Color.argb(120, 255, 255, 255)
-            stroke.strokeWidth = (if (g == selected) 3 else 1.5f) * d
+            stroke.strokeWidth = (if (g == selected) 3f else 1.5f) * d
             stroke.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10 * d, 6 * d), 0f)
             canvas.drawRoundRect(box, 14 * d, 14 * d, stroke)
             stroke.pathEffect = null
