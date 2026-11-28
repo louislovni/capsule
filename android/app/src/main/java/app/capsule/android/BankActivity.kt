@@ -207,7 +207,7 @@ class BankActivity : ComponentActivity() {
         var withdrawing by remember { mutableStateOf<BankEntry?>(null) }
         val version by bank.version
         var bankDex by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
-        LaunchedEffect(version) { bankDex = withContext(Dispatchers.IO) { bank.library.games().filter { it.console == "GBA" }.let { gba -> entries.associate { it.id to it.nationalDex(library, gba) } } } }
+        LaunchedEffect(version) { bankDex = withContext(Dispatchers.IO) { library.games().filter { it.console == "GBA" }.let { gba -> bank.entries.associate { it.id to it.nationalDex(library, gba) } } } }
 
         fun reload() { storage?.let { s -> boxes = (0 until s.boxCount).map { s.mons(it) } } }
         fun reopen() {
