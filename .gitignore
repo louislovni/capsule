@@ -6,3 +6,9 @@ Vendor/
 *.gba
 *.sav
 *.ss[0-9]
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/keystore.properties
+android/local.properties

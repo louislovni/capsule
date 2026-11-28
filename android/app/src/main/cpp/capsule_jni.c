@@ -1,0 +1,163 @@
+/* Capsule for Android: the JNI side of app.capsule.android.Native - lr_bridge.h as the Kotlin app calls it. A core is
+ * one LRCore (a pointer passed as a long). Threading as lr_bridge.h says: everything on the emulation thread but
+ * audioRead (the audio thread) and setKeys / setPointer (any thread).
+ * Licensed under the GNU GPL v3 (see LICENSE). */
+#include <jni.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "lr_bridge.h"
+
+#define FN(name) Java_app_capsule_android_Native_##name
+#define CORE(h) ((LRCore*)(intptr_t)(h))
+
+static const char* chars(JNIEnv* env, jstring s) { return s ? (*env)->GetStringUTFChars(env, s, NULL) : NULL; }
+static void release(JNIEnv* env, jstring s, const char* c) {
+	if (s && c)
+		(*env)->ReleaseStringUTFChars(env, s, c);
+}
+
+JNIEXPORT jlong JNICALL FN(create)(JNIEnv* env, jclass cls, jstring core, jstring rom, jstring save, jstring data,
+                                   jstring panel) {
+	(void)cls;
+	const char *c = chars(env, core), *r = chars(env, rom), *s = chars(env, save), *d = chars(env, data),
+	           *p = chars(env, panel);
+	LRCore* made = lr_create(c, r, s, d, p ? p : "auto");
+	release(env, core, c);
+	release(env, rom, r);
+	release(env, save, s);
+	release(env, data, d);
+	release(env, panel, p);
+	return (jlong)(intptr_t)made;
+}
+
+JNIEXPORT jstring JNICALL FN(lastError)(JNIEnv* env, jclass cls) {
+	(void)cls;
+	return (*env)->NewStringUTF(env, lr_last_error());
+}
+
+JNIEXPORT void JNICALL FN(destroy)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	lr_destroy(CORE(h));
+}
+
+JNIEXPORT void JNICALL FN(setPanel)(JNIEnv* env, jclass cls, jlong h, jstring panel) {
+	(void)cls;
+	const char* p = chars(env, panel);
+	if (p)
+		lr_set_panel(CORE(h), p);
+	release(env, panel, p);
+}
+
+JNIEXPORT void JNICALL FN(setLanguage)(JNIEnv* env, jclass cls, jlong h, jstring code) {
+	(void)cls;
+	const char* c = chars(env, code);
+	if (c)
+		lr_set_language(CORE(h), c);
+	release(env, code, c);
+}
+
+JNIEXPORT void JNICALL FN(runFrame)(JNIEnv* env, jclass cls, jlong h, jboolean discardAudio) {
+	(void)env, (void)cls;
+	lr_run_frame(CORE(h), discardAudio);
+}
+
+JNIEXPORT void JNICALL FN(setKeys)(JNIEnv* env, jclass cls, jlong h, jint keys) {
+	(void)env, (void)cls;
+	lr_set_keys(CORE(h), (uint32_t)keys);
+}
+
+JNIEXPORT void JNICALL FN(setPointer)(JNIEnv* env, jclass cls, jlong h, jboolean down, jint x, jint y) {
+	(void)env, (void)cls;
+	lr_set_pointer(CORE(h), down, x, y);
+}
+
+JNIEXPORT jint JNICALL FN(videoWidth)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return (jint)lr_video_width(CORE(h));
+}
+
+JNIEXPORT jint JNICALL FN(videoHeight)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return (jint)lr_video_height(CORE(h));
+}
+
+/* The last frame into [out] as Android's ARGB_8888 ints (the bridge's bytes are R, G, B, unused). Returns the pixel
+ * count written (0: none yet, or [out] too small). */
+JNIEXPORT jint JNICALL FN(copyVideo)(JNIEnv* env, jclass cls, jlong h, jintArray out) {
+	(void)cls;
+	const LRCore* core = CORE(h);
+	const uint8_t* px = lr_video_buffer(core);
+	unsigned w = lr_video_width(core), hgt = lr_video_height(core);
+	jsize cap = (*env)->GetArrayLength(env, out);
+	if (!px || !w || !hgt || (jsize)(w * hgt) > cap)
+		return 0;
+	jint* dst = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
+	if (!dst)
+		return 0;
+	size_t n = (size_t)w * hgt;
+	for (size_t i = 0; i < n; i++) {
+		const uint8_t* p = px + i * 4;
+		dst[i] = (jint)(0xFF000000u | (uint32_t)p[0] << 16 | (uint32_t)p[1] << 8 | p[2]);
+	}
+	(*env)->ReleasePrimitiveArrayCritical(env, out, dst, 0);
+	return (jint)n;
+}
+
+JNIEXPORT jint JNICALL FN(audioRate)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return (jint)lr_audio_rate(CORE(h));
+}
+
+JNIEXPORT jdouble JNICALL FN(frameRate)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return lr_frame_rate(CORE(h));
+}
+
+/* Stereo frames into [out] (2 shorts each); returns the frames read. */
+JNIEXPORT jint JNICALL FN(audioRead)(JNIEnv* env, jclass cls, jlong h, jshortArray out) {
+	(void)cls;
+	jsize cap = (*env)->GetArrayLength(env, out) / 2;
+	jshort* dst = (*env)->GetPrimitiveArrayCritical(env, out, NULL);
+	if (!dst)
+		return 0;
+	size_t n = lr_audio_read(CORE(h), (int16_t*)dst, (size_t)cap);
+	(*env)->ReleasePrimitiveArrayCritical(env, out, dst, 0);
+	return (jint)n;
+}
+
+JNIEXPORT jint JNICALL FN(audioQueued)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return (jint)lr_audio_queued(CORE(h));
+}
+
+JNIEXPORT jboolean JNICALL FN(flushSave)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return lr_flush_save(CORE(h));
+}
+
+JNIEXPORT jboolean JNICALL FN(saveState)(JNIEnv* env, jclass cls, jlong h, jstring path) {
+	(void)cls;
+	const char* p = chars(env, path);
+	jboolean ok = p && lr_save_state(CORE(h), p);
+	release(env, path, p);
+	return ok;
+}
+
+JNIEXPORT jboolean JNICALL FN(loadState)(JNIEnv* env, jclass cls, jlong h, jstring path) {
+	(void)cls;
+	const char* p = chars(env, path);
+	jboolean ok = p && lr_load_state(CORE(h), p);
+	release(env, path, p);
+	return ok;
+}
+
+JNIEXPORT jboolean JNICALL FN(ffSound)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
+	(void)env, (void)cls;
+	return lr_ff_sound(CORE(h), on);
+}
+
+JNIEXPORT void JNICALL FN(ffAudio)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	lr_ff_audio(CORE(h));
+}

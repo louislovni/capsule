@@ -4,6 +4,7 @@
 #   scripts/build_core.sh ios    -> build/core-ios/libcapsulecore.a
 #                                   build/frameworks/{pokedaisy_gbc,pokedaisy_ds}.framework
 #   scripts/build_core.sh host   -> build/core-host, then runs the tests (any Unix)
+#   scripts/build_core.sh android -> PokeDaisy fetched and prepared only (android/'s Gradle build compiles it)
 #   scripts/build_core.sh windows -> build/Capsule-Windows.zip: PokeDaisy's desktop frontend, the two cores,
 #                                   SDL2 and Capsule.exe (windows/launcher: sign-in and cloud saves).
 #                                   Needs mingw-w64 and Go; GOOGLE_DESKTOP_CLIENT_ID / _SECRET for the sign-in.
@@ -87,6 +88,10 @@ PLIST
 		ls -l "$dir/$name"
 	done
 	ls -l "$OUT/libcapsulecore.a"
+	;;
+android)
+	# Capsule for Android (android/, scripts/build_android.sh): PokeDaisy fetched and prepared; Gradle's CMake builds it.
+	echo "PokeDaisy ready for Android in $SRC"
 	;;
 host)
 	cmake -S "$ROOT/Core" -B "$OUT" -DCMAKE_BUILD_TYPE=Release

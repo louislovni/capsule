@@ -1,0 +1,43 @@
+package app.capsule.android
+
+/** lr_bridge.h, through capsule_jni.c: one core at a time, its handle a Long (0 = none). */
+object Native {
+    init {
+        System.loadLibrary("capsulejni")
+    }
+
+    // Buttons, as bits of RETRO_DEVICE_ID_JOYPAD_* ids.
+    const val KEY_B = 1 shl 0
+    const val KEY_Y = 1 shl 1
+    const val KEY_SELECT = 1 shl 2
+    const val KEY_START = 1 shl 3
+    const val KEY_UP = 1 shl 4
+    const val KEY_DOWN = 1 shl 5
+    const val KEY_LEFT = 1 shl 6
+    const val KEY_RIGHT = 1 shl 7
+    const val KEY_A = 1 shl 8
+    const val KEY_X = 1 shl 9
+    const val KEY_L = 1 shl 10
+    const val KEY_R = 1 shl 11
+
+    @JvmStatic external fun create(core: String, rom: String, save: String, data: String, panel: String): Long
+    @JvmStatic external fun lastError(): String
+    @JvmStatic external fun destroy(core: Long)
+    @JvmStatic external fun setPanel(core: Long, panel: String)
+    @JvmStatic external fun setLanguage(core: Long, code: String)
+    @JvmStatic external fun runFrame(core: Long, discardAudio: Boolean)
+    @JvmStatic external fun setKeys(core: Long, keys: Int)
+    @JvmStatic external fun setPointer(core: Long, down: Boolean, x: Int, y: Int)
+    @JvmStatic external fun videoWidth(core: Long): Int
+    @JvmStatic external fun videoHeight(core: Long): Int
+    @JvmStatic external fun copyVideo(core: Long, out: IntArray): Int
+    @JvmStatic external fun audioRate(core: Long): Int
+    @JvmStatic external fun frameRate(core: Long): Double
+    @JvmStatic external fun audioRead(core: Long, out: ShortArray): Int
+    @JvmStatic external fun audioQueued(core: Long): Int
+    @JvmStatic external fun flushSave(core: Long): Boolean
+    @JvmStatic external fun saveState(core: Long, path: String): Boolean
+    @JvmStatic external fun loadState(core: Long, path: String): Boolean
+    @JvmStatic external fun ffSound(core: Long, on: Boolean): Boolean
+    @JvmStatic external fun ffAudio(core: Long)
+}
