@@ -36,11 +36,11 @@ class BankEntry(val json: JSONObject) {
         }
 
     /** The National number: the iPhone's details when it saved them, else the bytes (a GBA one with its game's ROM). */
-    fun nationalDex(library: GameLibrary): Int? {
+    fun nationalDex(library: GameLibrary, gbaGames: List<Game>? = null): Int? {
         if (isEgg) return null
         json.optJSONObject("details")?.optInt("nationalDex", 0)?.takeIf { it > 0 }?.let { return it }
         if (generation != 3) return MonInfo.of(generation, data)?.dex?.takeIf { it > 0 } ?: species.takeIf { it > 0 }
-        val games = library.games().filter { it.console == "GBA" }
+        val games = gbaGames ?: library.games().filter { it.console == "GBA" }
         val rom = games.firstOrNull { it.id == sourceGame } ?: games.firstOrNull()
         return rom?.let { RomTables.of(it.file)?.nationalDex(species) } ?: species.takeIf { it in 1..251 }
     }

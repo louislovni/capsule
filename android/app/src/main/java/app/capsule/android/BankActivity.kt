@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,6 +115,8 @@ class BankActivity : ComponentActivity() {
         LaunchedEffect(Unit) { games = withContext(Dispatchers.IO) { library.games() } }
         Page("Banque") { inner ->
             val entries = remember(version) { bank.entries }
+            var dexOf by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
+            LaunchedEffect(version) { dexOf = withContext(Dispatchers.IO) { library.games().filter { it.console == "GBA" }.let { gba -> entries.associate { it.id to it.nationalDex(library, gba) } } } }
             LazyVerticalGrid(GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(inner),
                 contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 30.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -146,16 +149,20 @@ class BankActivity : ComponentActivity() {
                             color = Color.White.copy(alpha = 0.7f))
                     }
                 }
-                items(entries, key = { it.id }) { e -> EntryCard(e) { shown = e } }
+                items(entries, key = { it.id }) { e -> EntryCard(e, dexOf[e.id]) { shown = e } }
             }
         }
         shown?.let { e -> EntryDialog(e) { shown = null } }
     }
 
     @Composable
-    private fun EntryCard(e: BankEntry, onClick: () -> Unit) {
+    private fun EntryCard(e: BankEntry, dex: Int?, onClick: () -> Unit) {
         Column(Modifier.fillMaxWidth().background(tint(e.generation), RoundedCornerShape(16.dp)).clickable(onClick = onClick)
             .padding(12.dp)) {
+            Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
+                if (dex != null) PokemonSprite(dex, Modifier.size(80.dp), shiny = e.isShiny)
+                else if (e.isEgg) Text("🥚", fontSize = 34.sp)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(e.displayName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 2,
                     modifier = Modifier.weight(1f))
@@ -174,6 +181,7 @@ class BankActivity : ComponentActivity() {
             title = { Text(e.displayName) },
             text = {
                 Column {
+                    dex?.let { PokemonSprite(it, Modifier.size(120.dp).align(Alignment.CenterHorizontally), shiny = e.isShiny) }
                     dex?.let { Text("N° national ${"%03d".format(it)}") }
                     if (info != null && info.level > 0) Text("Niveau ${info.level}")
                     Text("Dresseur ${e.trainerName}")
@@ -198,6 +206,8 @@ class BankActivity : ComponentActivity() {
         var depositing by remember { mutableStateOf<BoxedMon?>(null) }
         var withdrawing by remember { mutableStateOf<BankEntry?>(null) }
         val version by bank.version
+        var bankDex by remember { mutableStateOf<Map<String, Int?>>(emptyMap()) }
+        LaunchedEffect(version) { bankDex = withContext(Dispatchers.IO) { bank.library.games().filter { it.console == "GBA" }.let { gba -> entries.associate { it.id to it.nationalDex(library, gba) } } } }
 
         fun reload() { storage?.let { s -> boxes = (0 until s.boxCount).map { s.mons(it) } } }
         fun reopen() {
@@ -239,19 +249,20 @@ class BankActivity : ComponentActivity() {
                             if (mons.isEmpty()) return@forEachIndexed
                             item(key = "box$box") { Caption(s.boxName(box).uppercase(), Modifier.padding(top = 14.dp, bottom = 4.dp)) }
                             items(mons, key = { "m${it.box}_${it.slot}" }) { m ->
-                                MonRow(m.displayName, m.info.trainer, m.info.shiny, m.info.level) { depositing = m }
+                                MonRow(m.displayName, m.info.trainer, m.info.shiny, m.info.level, m.dex) { depositing = m }
                             }
                         }
                         if (boxes.all { it.isEmpty() }) item { Text("Les boîtes de ce jeu sont vides.", color = Color.White.copy(alpha = 0.7f),
                             modifier = Modifier.padding(top = 16.dp)) }
                     } else {
                         val compatible = bank.entries.filter { it.generation == s.generation }
+                        val dexOf = bankDex
                         item(key = "bankcap$version") {
                             Caption(if (compatible.isEmpty()) "AUCUN POKÉMON DE CETTE GÉNÉRATION DANS LA BANQUE" else "${compatible.size} POUR CE JEU",
                                 Modifier.padding(top = 14.dp, bottom = 4.dp))
                         }
                         items(compatible, key = { it.id }) { e ->
-                            MonRow(e.displayName, e.trainerName, e.isShiny, 0) { withdrawing = e }
+                            MonRow(e.displayName, e.trainerName, e.isShiny, 0, dexOf[e.id]) { withdrawing = e }
                         }
                     }
                 }
@@ -307,9 +318,13 @@ class BankActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun MonRow(name: String, trainer: String, shiny: Boolean, level: Int, onClick: () -> Unit) {
+    private fun MonRow(name: String, trainer: String, shiny: Boolean, level: Int, dex: Int?, onClick: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick).padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            .clickable(onClick = onClick).padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                if (dex != null) PokemonSprite(dex, Modifier.fillMaxSize(), shiny = shiny)
+            }
+            Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(listOfNotNull(level.takeIf { it > 0 }?.let { "N. $it" }, "Dresseur $trainer").joinToString(" · "),
@@ -331,8 +346,9 @@ class BankActivity : ComponentActivity() {
 
     private fun scanDex(): Map<Int, Record> {
         val records = HashMap<Int, Record>()
+        val gba = library.games().filter { it.console == "GBA" }
         for (e in bank.entries) {
-            val dex = e.nationalDex(library)?.takeIf { it in 1..MAX_DEX } ?: continue
+            val dex = e.nationalDex(library, gba)?.takeIf { it in 1..MAX_DEX } ?: continue
             records.getOrPut(dex, ::Record).apply { bank++; if (e.isShiny) shiny = true }
         }
         for (game in library.games()) {
@@ -390,11 +406,15 @@ class BankActivity : ComponentActivity() {
                     val name = if (r != null) Pk.speciesName(5, dex) else "???"
                     Column(Modifier.fillMaxWidth()
                         .background(if (owned) Color(0xFF2E4A3A) else Color.White.copy(alpha = if (r != null) 0.08f else 0.04f), RoundedCornerShape(12.dp))
-                        .clickable(enabled = r != null) { shown = dex }.padding(10.dp)) {
+                        .clickable { shown = dex }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("%03d".format(dex), color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, modifier = Modifier.weight(1f))
                             if (owned) Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
-                            if (r?.shiny == true) { Spacer(Modifier.width(4.dp)); Text("✦", color = Color(0xFFFFD54F), fontSize = 11.sp) }
+                            if (owned && r?.shiny == true) { Spacer(Modifier.width(4.dp)); Text("✦", color = Color(0xFFFFD54F), fontSize = 11.sp) }
+                        }
+                        // Caught: in colour (shiny when one is); seen: faded; never met: a silhouette (as on iPhone).
+                        Box(Modifier.size(64.dp).alpha(if (owned || r == null) 1f else 0.45f), contentAlignment = Alignment.Center) {
+                            PokemonSprite(dex, Modifier.fillMaxSize(), shiny = owned && r?.shiny == true, known = r != null)
                         }
                         Text(name, color = if (owned) Color.White else Color.White.copy(alpha = 0.5f), fontSize = 13.sp,
                             fontWeight = if (owned) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
@@ -405,9 +425,17 @@ class BankActivity : ComponentActivity() {
         shown?.let { dex ->
             val r = records?.get(dex)
             AlertDialog(onDismissRequest = { shown = null }, confirmButton = { TextButton({ shown = null }) { Text("OK") } },
-                title = { Text("${"%03d".format(dex)} ${Pk.speciesName(5, dex)}") },
+                title = { Text(if (r != null) "${"%03d".format(dex)} ${Pk.speciesName(5, dex)}" else "%03d ???".format(dex)) },
                 text = {
                     Column {
+                        var shiny by remember(dex) { mutableStateOf(r?.owned == true && r?.shiny == true) }
+                        Box(Modifier.fillMaxWidth().height(140.dp).clickable(enabled = r?.owned == true) { shiny = !shiny },
+                            contentAlignment = Alignment.Center) {
+                            PokemonSprite(dex, Modifier.size(140.dp), shiny = shiny, known = r != null)
+                        }
+                        if (r?.owned == true) Text(if (shiny) "Chromatique (touche pour la couleur normale)" else "Touche pour voir sa couleur chromatique",
+                            color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        Spacer(Modifier.height(8.dp))
                         if (r == null) Text("Pas encore rencontré.")
                         else {
                             if (r.bank > 0) Text("Dans la banque : ${r.bank}")
