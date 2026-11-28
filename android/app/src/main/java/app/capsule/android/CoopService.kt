@@ -239,11 +239,13 @@ object CoopService {
         val m = nsd ?: return
         val port = server?.localPort ?: return
         registration?.let { runCatching { m.unregisterService(it) } }
+        val name = CoopNative.lanName(host)
+        val key = CoopNative.peerHex(host)
         val info = NsdServiceInfo().apply {
-            serviceName = CoopNative.lanName(host)
+            serviceName = name
             serviceType = TYPE
             setPort(port)
-            setAttribute("k", CoopNative.peerHex(host))
+            setAttribute("k", key)
             if (advertisedUser.isNotEmpty()) setAttribute("u", advertisedUser)
         }
         val r = object : NsdManager.RegistrationListener {
