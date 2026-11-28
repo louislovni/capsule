@@ -434,11 +434,25 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
             val file = library.saveFile(game)
             val key = runCatching { "rom:" + library.crc32(game) }.getOrNull()?.takeIf { taken.add(it) } ?: continue
             try {
-                val local = file.takeIf { it.isFile && it.length() in 1 until 4_000_000 }?.readBytes()
+                var local = file.takeIf { it.isFile && it.length() in 1 until 4_000_000 }?.readBytes()
+                // A save deleted here on purpose (SUPPRIMER LA SAUVEGARDE) goes up as an empty file: the other devices
+                // delete theirs too, instead of the cloud bringing it back.
+                val deletedHere = fileName in deleted(context)
+                if (deletedHere && local != null) clearDeleted(context, fileName) // played again since
+                else if (deletedHere) local = ByteArray(0)
                 // A save uploaded by its file name (before game keys) is the game's when there is none under its key.
                 val d = cloud[key] ?: cloud[fileName]
                 val localHash = local?.let(::hash)
                 val cloudHash = d?.str("hash")
+                if (local != null && local.isEmpty() && (d == null || cloudHash == EMPTY)) {
+                    manifest.put(key, EMPTY)
+                    clearDeleted(context, fileName)
+                    continue
+                }
+                if (local == null && cloudHash == EMPTY) {
+                    manifest.put(key, EMPTY) // deleted everywhere: nothing to bring back
+                    continue
+                }
                 val synced = manifest.optString(key).ifEmpty { null }
                 val syncedCore = manifest.optString("core:$key").ifEmpty { null }
                 val localCore = local?.let(::coreHash)
@@ -454,8 +468,9 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
                 if (cloudChanged && syncedCore != null && cloudCore != null) cloudChanged = cloudCore != syncedCore
                 when {
                     local != null && (cloudHash == null || (localChanged && !cloudChanged)) -> {
-                        s.upload(key, local, localHash!!, file.lastModified(), fileName)
+                        s.upload(key, local, localHash!!, if (local.isEmpty()) System.currentTimeMillis() else file.lastModified(), fileName)
                         manifest.put(key, localHash).put("core:$key", localCore)
+                        if (local.isEmpty()) clearDeleted(context, fileName)
                         sent++
                     }
                     d != null && (local == null || (cloudChanged && !localChanged)) -> {
@@ -468,9 +483,11 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
                         // Changed on both sides: the save written last goes on, the other is kept in backups/cloud.
                         val theirs = s.download(d)
                         val cloudDate = d.time("modifiedAt").takeIf { it > 0 } ?: d.time("updatedAt")
-                        if (file.lastModified() >= cloudDate) {
+                        val localDate = if (local.isEmpty()) System.currentTimeMillis() else file.lastModified()
+                        if (local.isEmpty()) clearDeleted(context, fileName)
+                        if (localDate >= cloudDate) {
                             backup(context, fileName, "cloud", theirs)
-                            s.upload(key, local, localHash!!, file.lastModified(), fileName)
+                            s.upload(key, local, localHash!!, localDate, fileName)
                             manifest.put(key, localHash).put("core:$key", localCore)
                         } else {
                             write(context, file, theirs, keepOld = true)
@@ -523,6 +540,29 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
         return line
     }
 
+    // ---- Deleted saves
+
+    private val EMPTY = hash(ByteArray(0))
+
+    private fun deleted(context: Context): Set<String> = store(context).getStringSet("deletedSaves", emptySet()) ?: emptySet()
+
+    private fun clearDeleted(context: Context, file: String) {
+        store(context).edit().putStringSet("deletedSaves", deleted(context) - file).apply()
+    }
+
+    /** SUPPRIMER LA SAUVEGARDE: the save moved to backups/supprimees, and gone from the account at the next sync. */
+    fun deleteSave(context: Context, game: Game): Boolean {
+        val library = GameLibrary(context)
+        val file = library.saveFile(game)
+        if (!file.isFile) return false
+        val dir = File(context.filesDir, "backups/supprimees").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.US).format(Date())
+        val copy = File(dir, "${game.id}-$stamp.sav")
+        if (!file.renameTo(copy)) { file.copyTo(copy, overwrite = true); file.delete() }
+        store(context).edit().putStringSet("deletedSaves", deleted(context) + file.name).apply()
+        return true
+    }
+
     private fun backupDir(context: Context) = File(context.filesDir, "backups/cloud")
 
     private fun backup(context: Context, name: String, tag: String, data: ByteArray) {
@@ -532,7 +572,11 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
     }
 
     private fun write(context: Context, file: File, data: ByteArray, keepOld: Boolean) {
-        if (keepOld && file.isFile) backup(context, file.name, "avant-cloud", file.readBytes())
+        if (keepOld && file.isFile && file.length() > 0) backup(context, file.name, "avant-cloud", file.readBytes())
+        if (data.isEmpty()) {
+            file.delete() // deleted on another device: this one goes too (its copy kept above)
+            return
+        }
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".cloud-tmp")
         tmp.writeBytes(data)

@@ -15,6 +15,8 @@ struct LibraryView: View {
     @State private var playing: Game?
     @State private var transferGame: Game?
     @State private var pendingDelete: Game?
+    /// SUPPRIMER LA SAUVEGARDE asked for this game.
+    @State private var pendingSaveDelete: Game?
     @State private var pendingRestore: Game?
     @State private var historyGame: Game?
     @State private var restoreMessage: String?
@@ -118,6 +120,22 @@ struct LibraryView: View {
                 Button("OK", role: .cancel) {}
             }
             .confirmationDialog(
+                "Supprimer la sauvegarde ?",
+                isPresented: Binding(get: { pendingSaveDelete != nil }, set: { if !$0 { pendingSaveDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingSaveDelete
+            ) { game in
+                Button("Supprimer et repartir à zéro", role: .destructive) {
+                    deleteSave(game)
+                    pendingSaveDelete = nil
+                }
+                Button("Annuler", role: .cancel) {
+                    pendingSaveDelete = nil
+                }
+            } message: { game in
+                Text("Le jeu repartira d'une nouvelle partie. La sauvegarde est aussi supprimée de ton compte (tes autres appareils la suppriment à leur prochaine synchronisation). Une copie est gardée dans le dossier Backups > Supprimées.")
+            }
+            .confirmationDialog(
                 "Supprimer la ROM ?",
                 isPresented: deleteBinding,
                 titleVisibility: .visible,
@@ -182,6 +200,7 @@ struct LibraryView: View {
                              play: { launch(game) },
                              openBank: { transferGame = game },
                              history: { historyGame = game },
+                             deleteSave: { pendingSaveDelete = game },
                              delete: { pendingDelete = game })
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -389,6 +408,30 @@ struct LibraryView: View {
         return (info?["CFBundleShortVersionString"] as? String) ?? "?"
     }
 
+    /// SUPPRIMER LA SAUVEGARDE: the save moved to Backups/Supprimées, then gone from the account too (CloudSync's
+    /// deleted saves), so the game starts a new adventure.
+    private func deleteSave(_ game: Game) {
+        let url = game.saveURL
+        do {
+            let folder = Storage.backups.appendingPathComponent("Supprimées", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+            let copy = folder.appendingPathComponent("\(game.name)-\(formatter.string(from: Date())).sav")
+            try FileManager.default.moveItem(at: url, to: copy)
+            CloudSync.markDeleted(file: url.lastPathComponent)
+            library.refresh()
+            message = "La sauvegarde de \(game.name) est supprimée : le jeu repart de zéro."
+            Task {
+                await cloud.sync()
+                library.refresh()
+                await refreshPokedex()
+            }
+        } catch {
+            message = "La sauvegarde n'a pas pu être supprimée : \(error.localizedDescription)"
+        }
+    }
+
     private var bankSummary: String {
         switch bank.entries.count {
         case 0: return "La banque est vide"
@@ -480,6 +523,7 @@ private struct GameCard: View {
     let play: () -> Void
     let openBank: () -> Void
     let history: () -> Void
+    let deleteSave: () -> Void
     let delete: () -> Void
 
     var body: some View {
@@ -564,6 +608,11 @@ private struct GameCard: View {
         if game.hasSave || SafetySave.date(for: game) != nil {
             Button(action: history) {
                 Label("Revenir à une sauvegarde", systemImage: "clock.arrow.circlepath")
+            }
+        }
+        if game.hasSave {
+            Button(role: .destructive, action: deleteSave) {
+                Label("Supprimer la sauvegarde", systemImage: "arrow.counterclockwise")
             }
         }
         Button(role: .destructive, action: delete) {

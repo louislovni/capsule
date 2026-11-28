@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         var menu by remember { mutableStateOf<Game?>(null) }
         var removing by remember { mutableStateOf<Game?>(null) }
+        var erasing by remember { mutableStateOf<Game?>(null) }
         var caught by remember { mutableStateOf(Dex.lastCaught(this)) }
         val bankVersion by BankStore.get(this).version
         val scope = rememberCoroutineScope()
@@ -181,6 +182,8 @@ class MainActivity : ComponentActivity() {
                 text = {
                     Column {
                         TextButton({ menu = null; BankActivity.openTransfer(this@MainActivity, g) }) { Text("Boîtes et banque", color = Capsule.cream) }
+                        if (library.saveFile(g).isFile)
+                            TextButton({ menu = null; erasing = g }) { Text("Supprimer la sauvegarde", color = Capsule.danger) }
                         TextButton({ menu = null; removing = g }) { Text("Supprimer le jeu", color = Capsule.danger) }
                     }
                 },
@@ -195,6 +198,27 @@ class MainActivity : ComponentActivity() {
                     Text("Supprimer ${g.title}", color = Capsule.danger)
                 } },
                 dismissButton = { TextButton({ removing = null }) { Text("Annuler") } })
+        }
+        erasing?.let { g ->
+            AlertDialog(onDismissRequest = { erasing = null }, containerColor = Capsule.panel,
+                title = { Text("Supprimer la sauvegarde ?") },
+                text = { Text("${g.title} repartira d'une nouvelle partie. La sauvegarde est aussi supprimée de ton compte " +
+                    "(tes autres appareils la suppriment à leur prochaine synchronisation). Une copie est gardée dans l'appli.") },
+                confirmButton = { TextButton({
+                    erasing = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            Cloud.awaitIdle()
+                            Cloud.deleteSave(this@MainActivity, g)
+                        }
+                        reload()
+                        if (Cloud.email(this@MainActivity) != null) Thread {
+                            Cloud.sync(applicationContext)
+                            runOnUiThread { resumed.value++ }
+                        }.start()
+                    }
+                }) { Text("Supprimer et repartir à zéro", color = Capsule.danger) } },
+                dismissButton = { TextButton({ erasing = null }) { Text("Annuler") } })
         }
         if (account) AccountDialog { account = false }
         UpdateDialog()

@@ -412,6 +412,9 @@ func backup(dir, name, tag string, data []byte) error {
 	return os.WriteFile(filepath.Join(folder, fmt.Sprintf("%s-%s-%s%s", base, tag, time.Now().Format("2006-01-02-150405"), ext)), data, 0o644)
 }
 
+// emptyHash: a save deleted on purpose (iPhone / Android's SUPPRIMER LA SAUVEGARDE) is an empty cloud file.
+var emptyHash = hashOf(nil)
+
 func writeSave(dir, name string, data []byte, keepOld bool) error {
 	path := filepath.Join(dir, "saves", name)
 	if keepOld {
@@ -420,6 +423,14 @@ func writeSave(dir, name string, data []byte, keepOld bool) error {
 				return err
 			}
 		}
+	}
+	if len(data) == 0 {
+		// The save was deleted on purpose on another device (an empty cloud file): this one goes too, its copy kept
+		// in backups above.
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
 	}
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
@@ -590,6 +601,10 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 			cloudHash = d.str("hash")
 		}
 		synced, syncedCore := manifest[name], manifest["core:"+name]
+		if !haveLocal && cloudHash == emptyHash {
+			manifest[name] = emptyHash // deleted everywhere: nothing to bring back
+			continue
+		}
 		localCore, cloudCore := "", ""
 		if haveLocal {
 			localCore = coreHash(data)

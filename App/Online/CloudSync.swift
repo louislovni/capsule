@@ -57,6 +57,24 @@ final class CloudSync: ObservableObject {
         }
     }
 
+    // MARK: - Deleted saves
+
+    /// A save deleted on purpose (the library's SUPPRIMER LA SAUVEGARDE) goes to the cloud as an empty file: the
+    /// other devices then delete theirs too (unless they played since), instead of the cloud bringing it back.
+    private static let deletedKey = "cloudDeletedSaves"
+    static var emptyHash: String { hash(Data()) }
+
+    static func markDeleted(file: String) {
+        var list = UserDefaults.standard.stringArray(forKey: deletedKey) ?? []
+        if !list.contains(file) { list.append(file) }
+        UserDefaults.standard.set(list, forKey: deletedKey)
+    }
+
+    private static func clearDeleted(file: String) {
+        let list = (UserDefaults.standard.stringArray(forKey: deletedKey) ?? []).filter { $0 != file }
+        UserDefaults.standard.set(list, forKey: deletedKey)
+    }
+
     private static func hash(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
@@ -139,6 +157,18 @@ final class CloudSync: ObservableObject {
                 local[key] = data
                 fileOf[key] = file
             }
+            // Saves deleted here: an empty file, which goes up as the save's deletion.
+            var deletedKeys = Set<String>()
+            for file in UserDefaults.standard.stringArray(forKey: Self.deletedKey) ?? [] {
+                let key = byFile[file] ?? gameOfFile[file] ?? file
+                if local[key] == nil {
+                    local[key] = Data()
+                    fileOf[key] = file
+                    deletedKeys.insert(key)
+                } else {
+                    Self.clearDeleted(file: file) // played again since: that save stands
+                }
+            }
             // A save uploaded by its file name (before game keys, or from a device without the game): its game's
             // file when it's a game's here (the newer of the two if both exist; the old one goes once synced).
             var moved: [String: FSDocument] = [:]
@@ -167,6 +197,17 @@ final class CloudSync: ObservableObject {
                 if let pushOnly = pushOnly, file != pushOnly { continue }
                 let url = Storage.saves.appendingPathComponent(file)
                 let localData = local[name]
+                if deletedKeys.contains(name) {
+                    // Deleted here: nothing in the cloud to delete, or the cloud's already deleted.
+                    if games[name] == nil || games[name]?["hash"].stringValue == Self.emptyHash {
+                        manifest[name] = Self.emptyHash
+                        Self.clearDeleted(file: file)
+                        continue
+                    }
+                } else if localData == nil, games[name]?["hash"].stringValue == Self.emptyHash {
+                    manifest[name] = Self.emptyHash // deleted everywhere: nothing to bring back
+                    continue
+                }
                 let localHash = localData.map(Self.hash)
                 let cloudHash = games[name]?["hash"].stringValue
                 let synced = manifest[name]
@@ -187,9 +228,11 @@ final class CloudSync: ObservableObject {
                 let goesUp = localData != nil && (cloudHash == nil || (localChanged && !cloudChanged))
                 if same || (pushOnly != nil && !goesUp) {
                 } else if let data = localData, let hash = localHash, cloudHash == nil || (localChanged && !cloudChanged) {
-                    try await upload(db: db, root: root, name: name, file: file, data: data, hash: hash, modified: Self.modified(url))
+                    try await upload(db: db, root: root, name: name, file: file, data: data, hash: hash,
+                                     modified: data.isEmpty ? Date() : Self.modified(url))
                     manifest[name] = hash
                     manifest["core:" + name] = localCore
+                    if data.isEmpty { Self.clearDeleted(file: file) }
                     report.sent += 1
                 } else if let doc = games[name], let hash = cloudHash, localData == nil || (cloudChanged && !localChanged) {
                     let theirs = try await download(db: db, root: root, doc: doc)
@@ -200,7 +243,8 @@ final class CloudSync: ObservableObject {
                 } else if let data = localData, let hash = localHash, let doc = games[name], let theirHash = cloudHash {
                     // Changed on both sides: the save made last goes on (when each was written, not uploaded), the
                     // other is kept.
-                    let localDate = Self.modified(url)
+                    let localDate = data.isEmpty ? Date() : Self.modified(url)
+                    if data.isEmpty { Self.clearDeleted(file: file) }
                     let cloudDate = doc["modifiedAt"].dateValue ?? doc["updatedAt"].dateValue ?? .distantPast
                     let theirs = try await download(db: db, root: root, doc: doc)
                     if localDate >= cloudDate {
@@ -459,8 +503,13 @@ final class CloudSync: ObservableObject {
     }
 
     private func write(_ data: Data, to url: URL, keepingOld: Bool) throws {
-        if keepingOld, let old = try? Data(contentsOf: url) {
+        if keepingOld, let old = try? Data(contentsOf: url), !old.isEmpty {
             try backup(old, name: url.lastPathComponent, tag: "avant-cloud")
+        }
+        if data.isEmpty {
+            // The save was deleted on another device: this one goes too (its copy kept above).
+            try? FileManager.default.removeItem(at: url)
+            return
         }
         try FileManager.default.createDirectory(at: Storage.saves, withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
