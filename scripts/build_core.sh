@@ -33,7 +33,7 @@ git -C "$SRC" submodule update -q --init --recursive --depth 1 third_party/dsper
 git -C "$SRC/third_party/mgba" checkout -q -- CMakeLists.txt
 git -C "$SRC/third_party/dsperate-lr/DSperate" checkout -q -- \
 	src/core/crypto/aes.c src/core/cheat/analog_db.cpp src/core/io/dsi_font.cpp \
-	src/core/gpu/gpu3d.h src/core/gpu/gpu3d.cpp
+	src/core/gpu/gpu3d.h src/core/gpu/gpu3d.cpp src/core/gpu/render3d.cpp
 # 1. DSperate's data files are linked in with ELF assembly; Apple's needs Mach-O.
 if [ "$TARGET" = ios ]; then
 	python3 "$ROOT/scripts/patch_dsperate_macho.py" "$SRC/third_party/dsperate-lr/DSperate"
@@ -41,6 +41,11 @@ fi
 # ... and MinGW's, PE/COFF.
 if [ "$TARGET" = windows ]; then
 	python3 "$ROOT/scripts/patch_dsperate_coff.py" "$SRC/third_party/dsperate-lr/DSperate"
+fi
+# ... and the NDK's clang refuses a const void* cast straight to a function pointer (Apple's and GCC take it).
+if [ "$TARGET" = android ]; then
+	perl -pi -e 's/reinterpret_cast<GatherNFn>\(sh\.gather4\)/reinterpret_cast<GatherNFn>(const_cast<void*>(sh.gather4))/' \
+		"$SRC/third_party/dsperate-lr/DSperate/src/core/gpu/render3d.cpp"
 fi
 # 2. mGBA's CMake forces a macOS deployment target on every Apple platform, wrong for iOS.
 perl -pi -e 's/set\(CMAKE_OSX_DEPLOYMENT_TARGET "10.6"\)/# deployment target left to the caller/' \
