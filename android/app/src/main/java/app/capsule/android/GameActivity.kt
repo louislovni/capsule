@@ -11,6 +11,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -136,36 +144,76 @@ class GameActivity : ComponentActivity() {
         pad.editing = editing
         BackHandler { if (editing) editing = false else menu = true }
 
-        fun panelFor(w: Int, h: Int): String = with(density) { "${w.toDp().value.toInt()}x${h.toDp().value.toInt()}" }
-        fun sized(w: Int, h: Int) {
-            val p = panelFor(w, h)
-            if (!started) { started = true; session.start(p) } else session.setPanel(p)
+        var panel by remember { mutableStateOf("") }
+        LaunchedEffect(panel) {
+            if (panel.isEmpty()) return@LaunchedEffect
+            if (!started) { started = true; session.start(panel) } else session.setPanel(panel)
         }
 
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            val wPx = constraints.maxWidth
+            val hPx = constraints.maxHeight
+            val d = density.density
+            val topInset = maxOf(WindowInsets.displayCutout.getTop(density), WindowInsets.statusBars.getTop(density))
+            val bottomInset = WindowInsets.navigationBars.getBottom(density)
             val plain = skin == "plain"
+            pad.portraitPlain = !landscape && plain
             if (landscape) {
                 // Sideways: the picture on the whole screen, the controller over it.
-                AndroidView({ screen }, Modifier.fillMaxSize().statusBarsPadding().onSizeChanged { sized(it.width, it.height) })
+                screen.align = 0
+                panel = "${wPx}x$hPx"
+                AndroidView({ screen }, Modifier.fillMaxSize())
                 AndroidView({ pad }, Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp))
-                SmallButtons(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp), speed, { speed = next(speed) }, { menu = true })
-            } else {
+                SmallButtons(Modifier.align(Alignment.TopEnd).padding(12.dp), speed, { speed = next(speed) }, { menu = true })
+            } else if (plain) {
+                // Upright, the iPhone's plain look (GameView.portraitLayout): the picture from the top of the screen, the
+                // controls in their zone below over a shade; PokeDaisy is told the part clear of them, and a GBA / Game Boy
+                // canvas runs on under them to the bottom edge (EmulatorSession.tallCanvas).
+                val zone = ((hPx / d) * 0.42f).coerceIn(300f, 380f) * d
+                val areaH = (hPx - zone - bottomInset).coerceAtLeast(100f * d)
+                panel = if (game.isDS) {
+                    screen.align = 2
+                    "${wPx}x$hPx:${areaH.toInt()}:$topInset"
+                } else {
+                    val gba = game.console == "GBA"
+                    val gw = if (gba) 240 else 160
+                    val gh = if (gba) 160 else 144
+                    val scale = maxOf(wPx / gw, 1)
+                    val half = gh * scale / 2f
+                    val middle = maxOf(areaH - half - 4 * scale, topInset + half)
+                    val tall = 2 * (hPx - middle)
+                    val hidden = tall - hPx
+                    val hudTop = maxOf(topInset - 20 * d, 10 * d)
+                    screen.align = 1
+                    "${wPx}x${tall.toInt()}:${(hudTop + hidden).toInt()}:${(areaH + hidden).toInt()}"
+                }
+                AndroidView({ screen }, Modifier.fillMaxSize())
                 Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxWidth().statusBarsPadding()) {
-                        val tall = LocalConfiguration.current.screenWidthDp * (if (game.isDS) 3 else 2) / (if (game.isDS) 4 else 3)
-                        AndroidView({ screen }, Modifier.fillMaxWidth().height(tall.dp).onSizeChanged { sized(it.width, it.height) })
+                    Spacer(Modifier.height(with(density) { areaH.toDp() }))
+                    Box(Modifier.fillMaxWidth().weight(1f)
+                        .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.25f), 0.3f to Color.Black.copy(alpha = 0.45f),
+                            1f to Color.Black.copy(alpha = 0.65f)))) {
+                        AndroidView({ pad }, Modifier.fillMaxSize().padding(top = 10.dp, bottom = 14.dp + with(density) { bottomInset.toDp() }))
+                        PlainToolbar(Modifier.align(Alignment.TopCenter).padding(top = 10.dp), speed, { speed = next(speed) }, { menu = true })
                     }
-                    // Upright: the picture above, the controller below it (never over it) - on the game's pastel card,
-                    // or on black with the plain look.
-                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)
-                        .background(if (plain) Brush.linearGradient(listOf(Color.Black, Color.Black)) else Brush.linearGradient(stops(tint)),
-                            RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))) {
-                        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                }
+            } else {
+                // Upright, the Capsule card (GameView.capsuleLayout): the picture centred in the black above, the card below.
+                val cardH = ((hPx / d) * 0.51f).coerceIn(400f, 440f)
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxWidth().weight(1f).padding(top = with(density) { topInset.toDp() })
+                        .onSizeChanged { screen.align = 0; panel = "${it.width}x${it.height}" }) {
+                        AndroidView({ screen }, Modifier.fillMaxSize())
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Box(Modifier.fillMaxWidth().height(cardH.dp).padding(horizontal = 5.dp)
+                        .background(Brush.linearGradient(stops(tint)), RoundedCornerShape(34.dp))) {
+                        Column(Modifier.fillMaxSize().padding(bottom = with(density) { bottomInset.toDp() })) {
                             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(game.title, color = if (plain) Capsule.cream else INK, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(game.console + if (speed > 1) "  ·  x$speed" else "", color = (if (plain) Capsule.cream else INK).copy(alpha = 0.6f),
+                                    Text(game.title, color = INK, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(game.console + if (speed > 1) "  ·  x$speed" else "", color = INK.copy(alpha = 0.6f),
                                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
                                 }
                                 SmallButtons(Modifier, speed, { speed = next(speed) }, { menu = true })
@@ -173,6 +221,7 @@ class GameActivity : ComponentActivity() {
                             AndroidView({ pad }, Modifier.fillMaxWidth().weight(1f).padding(bottom = 16.dp, top = 8.dp))
                         }
                     }
+                    Spacer(Modifier.height(5.dp))
                 }
             }
             if (editing) PadEditor(pad, game, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp)) { editing = false }
@@ -210,6 +259,18 @@ class GameActivity : ComponentActivity() {
                 Spacer(Modifier.weight(1f))
                 TextButton(done) { Text("Terminé", fontWeight = FontWeight.Bold, color = Color.White) }
             }
+        }
+    }
+
+    /** Upright with the plain look: between L and R, the iPhone's toolbar - quit, the speed, the menu. */
+    @Composable
+    private fun PlainToolbar(modifier: Modifier, speed: Int, onSpeed: () -> Unit, onMenu: () -> Unit) {
+        Row(modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconButton({ quit() }, Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "Quitter", tint = Color.White) }
+            TextButton(onSpeed, Modifier.height(40.dp)) {
+                Text("${speed}×", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+            IconButton(onMenu, Modifier.size(40.dp)) { Icon(Icons.Filled.MoreHoriz, "Menu", tint = Color.White) }
         }
     }
 

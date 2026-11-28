@@ -30,6 +30,10 @@ class ScreenView(context: Context) : View(context) {
             }) else null
             invalidate()
         }
+    /** 0: the picture fitted, centred. 1: as wide as the view, against its bottom (a GBA canvas taller than the screen,
+     * upright with the plain look). 2: as wide as the view, from its top (a DS picture running on under the controls). */
+    var align = 0
+        set(value) { field = value; invalidate() }
     private val src = Rect()
     private val dst = RectF()
 
@@ -40,10 +44,14 @@ class ScreenView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val b = bitmap ?: return
-        val scale = minOf(width.toFloat() / b.width, height.toFloat() / b.height)
+        val scale = if (align == 0) minOf(width.toFloat() / b.width, height.toFloat() / b.height) else width.toFloat() / b.width
         val w = b.width * scale
         val h = b.height * scale
-        dst.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
+        when (align) {
+            1 -> dst.set(0f, height - h, w, height.toFloat())
+            2 -> dst.set(0f, 0f, w, h)
+            else -> dst.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
+        }
         src.set(0, 0, b.width, b.height)
         canvas.drawBitmap(b, src, dst, paint)
         val px = dst.width() / b.width

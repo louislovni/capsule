@@ -57,6 +57,11 @@ class CapsulePadView(context: Context) : View(context) {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
+    /** Upright with the plain look (the iPhone's): L and R along the top, the toolbar between them, the pad and the faces
+     * below, SELECT under the pad and START under the faces. */
+    var portraitPlain = false
+        set(value) { if (field != value) { field = value; requestLayoutGroups() } }
+
     /** Drawn on black or over the picture (sideways, the plain look): the pad and the pills light on dark. */
     var onDark = false
         set(value) { if (field != value) { field = value; invalidate() } }
@@ -109,6 +114,7 @@ class CapsulePadView(context: Context) : View(context) {
     }
 
     private fun baseLayout(w: Int, h: Int) {
+        if (portraitPlain) return plainLayout(w.toFloat(), h.toFloat())
         val d = density
         val width = w.toFloat()
         val height = h.toFloat()
@@ -136,6 +142,34 @@ class CapsulePadView(context: Context) : View(context) {
         for ((i, f) in faces.withIndex()) {
             f.x = places[i].first; f.y = places[i].second; f.r = diameter / 2
         }
+    }
+
+    private fun plainLayout(width: Float, height: Float) {
+        val d = density
+        val side = 13 * d
+        val shoulderW = width * 0.3f
+        val shoulderH = 44 * d
+        pills[0].rect.set(side, 0f, side + shoulderW, shoulderH)
+        pills[3].rect.set(width - side - shoulderW, 0f, width - side, shoulderH)
+        val menuH = 40 * d
+        val menuY = height - menuH
+        val top = shoulderH + 18 * d
+        val clusterH = maxOf(menuY - 14 * d - top, 100 * d)
+        val cy = top + clusterH / 2
+        val padSize = min(min(160 * d, clusterH), width * 0.42f)
+        pad.set(side, cy - padSize / 2, side + padSize, cy + padSize / 2)
+        padMargin = padSize * 0.1f
+        padCell = (padSize - 2 * padMargin) / 9
+        val diameter = min(60 * d, clusterH / 3.05f)
+        val step = diameter * 1.02f
+        val fx = width - side - diameter / 2 - step
+        val places = listOf(fx to cy - step, fx + step to cy, fx to cy + step, fx - step to cy)
+        for ((i, f) in faces.withIndex()) {
+            f.x = places[i].first; f.y = places[i].second; f.r = diameter / 2
+        }
+        val menuW = min(width * 0.36f, 150 * d)
+        pills[1].rect.set(pad.centerX() - menuW / 2, menuY, pad.centerX() + menuW / 2, height)
+        pills[2].rect.set(fx - menuW / 2, menuY, fx + menuW / 2, height)
     }
 
     override fun onDraw(canvas: Canvas) {
