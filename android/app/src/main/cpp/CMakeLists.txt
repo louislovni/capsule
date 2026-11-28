@@ -12,3 +12,6 @@ add_subdirectory("${CAPSULE_ROOT}/Core" core)
 add_library(capsulejni SHARED capsule_jni.c pk_jni.c coop_jni.c)
 target_link_libraries(capsulejni PRIVATE capsulecore android log dl m)
 target_include_directories(capsulejni PRIVATE "${CAPSULE_ROOT}/Core/bridge" "${CAPSULE_ROOT}/Core/pkcore" "${CAPSULE_ROOT}/Core/coop")
+
+# Android installs only "lib*.so" files out of the APK: the cores get the prefix libretro builds leave out.
+set_target_properties(pokedaisy_gbc_libretro pokedaisy_ds_libretro PROPERTIES PREFIX "lib")

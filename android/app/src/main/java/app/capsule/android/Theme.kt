@@ -153,7 +153,7 @@ object Capsule {
 
     /** "Sauvé il y a 3 min", "Sauvé le 17 nov.", or "Pas encore de sauvegarde". */
     fun savedLine(file: java.io.File, now: Long = System.currentTimeMillis()): String {
-        if (!file.isFile) return "Pas encore de sauvegarde"
+        if (!file.isFile) return "Aucune sauvegarde"
         val t = file.lastModified()
         val seconds = (now - t) / 1000
         if (seconds < 60) return "Sauvé à l'instant"
