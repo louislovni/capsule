@@ -15,6 +15,21 @@ class ScreenView(context: Context) : View(context) {
     var onPointer: ((Boolean, Int, Int) -> Unit)? = null
     private var bitmap: Bitmap? = null
     private val paint = Paint().apply { isFilterBitmap = false }
+    private val lines = Paint()
+
+    /** RENDU DE L'IMAGE (Settings.LOOKS): 0 Original (sharp), 1 Lissé HD, 2 Écran LCD (a grid between the pixels), 3 Télé
+     * CRT (scanlines), 4 Remaster (smoothed, livelier colours). */
+    var look = 0
+        set(value) {
+            field = value
+            paint.isFilterBitmap = value == 1 || value == 3 || value == 4
+            paint.colorFilter = if (value == 4) android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
+                setSaturation(1.25f)
+                postConcat(android.graphics.ColorMatrix(floatArrayOf(
+                    1.06f, 0f, 0f, 0f, -6f, 0f, 1.06f, 0f, 0f, -6f, 0f, 0f, 1.06f, 0f, -6f, 0f, 0f, 0f, 1f, 0f)))
+            }) else null
+            invalidate()
+        }
     private val src = Rect()
     private val dst = RectF()
 
@@ -31,6 +46,21 @@ class ScreenView(context: Context) : View(context) {
         dst.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
         src.set(0, 0, b.width, b.height)
         canvas.drawBitmap(b, src, dst, paint)
+        val px = dst.width() / b.width
+        val py = dst.height() / b.height
+        when (look) {
+            2 -> if (px >= 2.5f) { // the LCD's grid: a thin dark line between the pixels
+                lines.color = android.graphics.Color.argb(46, 0, 0, 0)
+                lines.strokeWidth = maxOf(1f, px / 6)
+                for (i in 1 until b.width) { val x = dst.left + i * px; canvas.drawLine(x, dst.top, x, dst.bottom, lines) }
+                for (j in 1 until b.height) { val y = dst.top + j * py; canvas.drawLine(dst.left, y, dst.right, y, lines) }
+            }
+            3 -> { // the CRT's scanlines: the lower part of each row darker
+                lines.color = android.graphics.Color.argb(70, 0, 0, 0)
+                lines.strokeWidth = maxOf(1f, py * 0.4f)
+                for (j in 0 until b.height) { val y = dst.top + (j + 0.8f) * py; canvas.drawLine(dst.left, y, dst.right, y, lines) }
+            }
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {

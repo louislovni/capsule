@@ -77,6 +77,25 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
 
     fun hasState(slot: Int = 0) = library.stateFile(game, slot).exists()
 
+    /** Redémarrer le jeu: what isn't saved in the game is lost. */
+    fun reset() = perform { Native.reset(it) }
+
+    /** The menu's look-and-feel settings, as the iPhone app gives them to the core (EmulatorSession.swift): the battle
+     * sprites' cart, MÉTÉO DS / DYNAMIQUE / NATURE VIVANTE / SAISONS / POKÉMON QUI SUIT. Emulation thread. */
+    private fun applyAmbience(c: Long) {
+        val s = Settings(context)
+        Native.battleSprites(c, if (s.battleSprites) Carts.blackWhite(library)?.path else null)
+        val hg = Carts.heartGold(library)?.path
+        if (s.dsWeather && hg != null) Native.weatherCart(c, hg)
+        Native.ambience(c, s.dsWeather, if (game.isDS) 0 else s.seasons)
+        Native.dynamicWeather(c, s.dynamicWeather)
+        Native.nature(c, s.nature)
+        if (!game.isDS) Native.follower(c, if (s.follower) hg else null)
+    }
+
+    /** A setting changed in the menu: from the next frame. */
+    fun ambienceChanged() = perform { applyAmbience(it) }
+
     /** Writes the battery save and stops (the thread finishes it). */
     fun stop() {
         alive = false
@@ -99,6 +118,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         core = made
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
         Native.setKeys(made, keys)
+        applyAmbience(made)
         val audio = startAudio(made)
         val frameNanos = (1e9 / Native.frameRate(made).coerceIn(30.0, 120.0)).toLong()
         val rate = Native.audioRate(made)

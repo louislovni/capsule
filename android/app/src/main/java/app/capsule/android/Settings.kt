@@ -1,0 +1,62 @@
+package app.capsule.android
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.io.File
+
+/** The game menu's settings, the iPhone app's keys and defaults (Ambience.swift, BattleSprites.swift, ScreenRenderer.swift). */
+class Settings(context: Context) {
+    val prefs: SharedPreferences = context.getSharedPreferences("capsule", Context.MODE_PRIVATE)
+
+    var ffSound by flag("ffSound", true)
+    var battleSprites by flag("battleSprites", true)
+    var dsWeather by flag("dsWeather", true)
+    var dynamicWeather by flag("dynamicWeather", true)
+    var nature by flag("nature", true)
+    var follower by flag("follower", true)
+    var seasons: Int
+        get() = prefs.getInt("seasons", 1)
+        set(v) = prefs.edit().putInt("seasons", v).apply()
+    var screenLook: Int
+        get() = prefs.getInt("screenLook", 0)
+        set(v) = prefs.edit().putInt("screenLook", v).apply()
+    var padSkin: String
+        get() = prefs.getString("padSkin", "capsule") ?: "capsule"
+        set(v) = prefs.edit().putString("padSkin", v).apply()
+
+    private fun flag(key: String, default: Boolean) = object : kotlin.properties.ReadWriteProperty<Any?, Boolean> {
+        override fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>) = prefs.getBoolean(key, default)
+        override fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Boolean) {
+            prefs.edit().putBoolean(key, value).apply()
+        }
+    }
+
+    companion object {
+        /** SAISONS, in the menu's order: the core's values (retro_pd_ambience) and their names. */
+        val SEASONS = listOf(
+            0 to "Désactivées", 1 to "Comme Noir et Blanc (chaque mois)", 2 to "Calendrier (vraies saisons)",
+            7 to "Toutes les 20 min de jeu", 8 to "Selon la zone", 3 to "Printemps", 4 to "Été", 5 to "Automne", 6 to "Hiver")
+        /** RENDU DE L'IMAGE. */
+        val LOOKS = listOf(0 to "Original", 1 to "Lissé HD", 2 to "Écran LCD", 3 to "Télé CRT", 4 to "Remaster")
+        val SKINS = listOf("capsule" to "Capsule", "plain" to "Vierge (plein écran)")
+    }
+}
+
+/** The DS carts in the library the cores read art from (never bundled): a header code I + [second] + one of [thirds]. */
+object Carts {
+    private fun find(library: GameLibrary, second: Char, thirds: String): File? =
+        (library.romsDir.listFiles() ?: emptyArray()).filter { it.extension.equals("nds", true) }.sortedBy { it.name }.firstOrNull { f ->
+            runCatching {
+                f.inputStream().use { input ->
+                    input.skip(0x0C)
+                    val b = ByteArray(4)
+                    input.read(b) == 4 && b[0] == 'I'.code.toByte() && b[1] == second.code.toByte() && b[2].toInt().toChar() in thirds
+                }
+            }.getOrDefault(false)
+        }
+
+    /** HeartGold / SoulSilver (any language): MÉTÉO DS, POKÉMON QUI SUIT. */
+    fun heartGold(library: GameLibrary) = find(library, 'P', "KG")
+    /** Black / White / Black 2 / White 2: SPRITES ANIMÉS. */
+    fun blackWhite(library: GameLibrary) = find(library, 'R', "BAED")
+}

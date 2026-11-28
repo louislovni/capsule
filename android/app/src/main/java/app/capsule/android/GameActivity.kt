@@ -12,6 +12,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Slider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,6 +76,9 @@ import java.io.File
  * (sideways), the menu (save states, speed, sound in fast-forward, quit). */
 class GameActivity : ComponentActivity() {
     private lateinit var session: EmulatorSession
+    private lateinit var settings: Settings
+    private lateinit var screenView: ScreenView
+    private var paused = false
     private var tint by mutableIntStateOf(AColor.rgb(120, 170, 140))
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,8 +94,9 @@ class GameActivity : ComponentActivity() {
         val game = library.games().firstOrNull { it.file.path == path }
             ?: Game(File(path), File(path).nameWithoutExtension, if (path.endsWith(".nds", true)) "NDS" else "GBA", "")
         val prefs = getSharedPreferences("capsule", MODE_PRIVATE)
+        settings = Settings(this)
         session = EmulatorSession(this, game, library)
-        session.ffSound = prefs.getBoolean("ffSound", true)
+        session.ffSound = settings.ffSound
         session.onError = { why ->
             Toast.makeText(this, why, Toast.LENGTH_LONG).show()
             finish()
@@ -93,6 +104,8 @@ class GameActivity : ComponentActivity() {
         session.onNotice = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         var frames = 0
         val screen = ScreenView(this)
+        screen.look = settings.screenLook
+        screenView = screen
         session.onFrame = { bmp ->
             screen.show(bmp)
             if (++frames % 30 == 1) tint = average(bmp)
@@ -113,30 +126,32 @@ class GameActivity : ComponentActivity() {
         var menu by remember { mutableStateOf(false) }
         var started by remember { mutableStateOf(false) }
         var speed by remember { mutableIntStateOf(1) }
+        var skin by remember { mutableStateOf(settings.padSkin) }
+        var editing by remember { mutableStateOf(false) }
         val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val density = LocalDensity.current
         pad.accent = accent(tint)
-        BackHandler { menu = true }
+        if (pad.skin != (if (landscape) "plain" else skin)) pad.skin = if (landscape) "plain" else skin
+        pad.editing = editing
+        BackHandler { if (editing) editing = false else menu = true }
 
         fun panelFor(w: Int, h: Int): String = with(density) { "${w.toDp().value.toInt()}x${h.toDp().value.toInt()}" }
+        fun sized(w: Int, h: Int) {
+            val p = panelFor(w, h)
+            if (!started) { started = true; session.start(p) } else session.setPanel(p)
+        }
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (landscape) {
-                AndroidView({ screen }, Modifier.fillMaxSize().onSizeChanged {
-                    val p = panelFor(it.width, it.height)
-                    if (!started) { started = true; session.start(p) } else session.setPanel(p)
-                })
+            if (landscape || skin == "plain") {
+                // The picture on the whole screen, the controller over it (sideways, or upright with the plain look).
+                AndroidView({ screen }, Modifier.fillMaxSize().statusBarsPadding().onSizeChanged { sized(it.width, it.height) })
                 AndroidView({ pad }, Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp))
-                SmallButtons(Modifier.align(Alignment.TopEnd).padding(12.dp), speed, { speed = next(speed) }, { menu = true })
+                SmallButtons(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp), speed, { speed = next(speed) }, { menu = true })
             } else {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().statusBarsPadding()) {
                         val tall = LocalConfiguration.current.screenWidthDp * (if (game.isDS) 3 else 2) / (if (game.isDS) 4 else 3)
-                        AndroidView({ screen }, Modifier.fillMaxWidth().height(tall.dp)
-                            .onSizeChanged {
-                                val p = panelFor(it.width, it.height)
-                                if (!started) { started = true; session.start(p) } else session.setPanel(p)
-                            })
+                        AndroidView({ screen }, Modifier.fillMaxWidth().height(tall.dp).onSizeChanged { sized(it.width, it.height) })
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)
                         .background(Brush.linearGradient(stops(tint)), RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))) {
@@ -155,9 +170,42 @@ class GameActivity : ComponentActivity() {
                     }
                 }
             }
+            if (editing) PadEditor(pad, game, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp)) { editing = false }
         }
         session.speed = speed
-        if (menu) GameMenu(game, prefs, speed, { speed = it }) { menu = false }
+        session.paused = editing || paused
+        if (menu) GameMenu(game, speed, { speed = it }, skin, { skin = it; settings.padSkin = it }, { menu = false; editing = true }) { menu = false }
+    }
+
+    /** PERSONNALISER LES BOUTONS' panel: the group picked (or tapped on the controller), its size, back to the skin's. */
+    @Composable
+    private fun PadEditor(pad: CapsulePadView, game: Game, modifier: Modifier, done: () -> Unit) {
+        var group by remember { mutableStateOf(pad.selected) }
+        var scale by remember(group) { mutableStateOf(pad.selectedScale) }
+        pad.onSelected = { group = it }
+        Column(modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            .background(Color(0xE6202622), RoundedCornerShape(18.dp)).padding(14.dp)) {
+            Text("Glisse un groupe de boutons pour le déplacer", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (g in PadLayout.Group.entries) {
+                    val on = g == group
+                    Text(g.title, Modifier.background(if (on) Color.White else Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
+                        .clickable { pad.selected = g; group = g }.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = if (on) INK else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("−", color = Color.White, fontSize = 20.sp)
+                Slider(scale, { scale = it; pad.selectedScale = it }, Modifier.weight(1f).padding(horizontal = 8.dp),
+                    valueRange = PadLayout.MIN_SCALE..PadLayout.MAX_SCALE)
+                Text("+", color = Color.White, fontSize = 20.sp)
+            }
+            Row {
+                TextButton({ pad.resetLayout(); scale = 1f }) { Text("Réinitialiser", color = Color(0xFFFF8A80)) }
+                Spacer(Modifier.weight(1f))
+                TextButton(done) { Text("Terminé", fontWeight = FontWeight.Bold, color = Color.White) }
+            }
+        }
     }
 
     @Composable
@@ -173,36 +221,88 @@ class GameActivity : ComponentActivity() {
         }
     }
 
+    /** The game's menu, the iPhone's: restart, the picture's look, battle sprites, sound in FF, AMBIANCE, the controller's
+     * look and PERSONNALISER LES BOUTONS, quit. No save states: one save per game, the game's own (the player's rule). */
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    private fun GameMenu(game: Game, prefs: android.content.SharedPreferences, speed: Int, setSpeed: (Int) -> Unit,
-                         close: () -> Unit) {
-        var ffSound by remember { mutableStateOf(session.ffSound) }
+    private fun GameMenu(game: Game, speed: Int, setSpeed: (Int) -> Unit, skin: String, setSkin: (String) -> Unit,
+                         customize: () -> Unit, close: () -> Unit) {
+        var page by remember { mutableStateOf("main") }
+        var tick by remember { mutableIntStateOf(0) } // a setting changed: redraw
+        val library = remember { GameLibrary(this) }
+        val bw = remember { Carts.blackWhite(library) }
+        val hg = remember { Carts.heartGold(library) }
+        fun changed() { tick++; session.ambienceChanged() }
         ModalBottomSheet(onDismissRequest = close) {
-            Column(Modifier.padding(bottom = 24.dp)) {
-                Text(game.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                ListItem(headlineContent = { Text("Sauvegarder l'état") },
-                    modifier = Modifier.clickableRow { session.saveState(); close() })
-                ListItem(headlineContent = { Text("Charger l'état") },
-                    supportingContent = { if (!session.hasState()) Text("Aucun état sauvegardé") },
-                    modifier = Modifier.clickableRow { session.loadState(); close() })
-                HorizontalDivider()
-                Text("Vitesse", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                    val speeds = listOf(1, 2, 4)
-                    speeds.forEachIndexed { i, s ->
-                        SegmentedButton(selected = speed == s, onClick = { setSpeed(s) },
-                            shape = SegmentedButtonDefaults.itemShape(i, speeds.size)) { Text("x$s") }
+            key(tick) {
+            Column(Modifier.padding(bottom = 24.dp).verticalScroll(rememberScrollState())) {
+                if (page == "main") {
+                    Text(game.title, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Vitesse", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                        val speeds = listOf(1, 2, 4)
+                        speeds.forEachIndexed { i, s ->
+                            SegmentedButton(selected = speed == s, onClick = { setSpeed(s) },
+                                shape = SegmentedButtonDefaults.itemShape(i, speeds.size)) { Text("x$s") }
+                        }
+                    }
+                    Choice("Rendu de l'image", Settings.LOOKS, settings.screenLook) { settings.screenLook = it; screenView.look = it; tick++ }
+                    Toggle(if (bw == null) "Sprites animés (ajoute Noir/Blanc)" else "Sprites animés en combat", null,
+                        settings.battleSprites, bw != null) { settings.battleSprites = it; changed() }
+                    Toggle("Son en accéléré", "La musique et les bruitages à vitesse normale", settings.ffSound, true) {
+                        settings.ffSound = it; session.ffSound = it; tick++
+                    }
+                    ListItem(headlineContent = { Text("Ambiance") }, supportingContent = { Text("Météo, nature, saisons, Pokémon qui suit") },
+                        trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { page = "ambience" })
+                    HorizontalDivider()
+                    Choice("Apparence de la manette", Settings.SKINS, skin) { setSkin(it); tick++ }
+                    ListItem(headlineContent = { Text("Personnaliser les boutons") },
+                        supportingContent = { Text("Taille et place de chaque groupe") }, modifier = Modifier.clickableRow { customize() })
+                    HorizontalDivider()
+                    ListItem(headlineContent = { Text("Redémarrer le jeu", color = Color(0xFFFF8A80)) },
+                        supportingContent = { Text("Ce qui n'est pas sauvegardé dans le jeu sera perdu.") },
+                        modifier = Modifier.clickableRow { session.reset(); close() })
+                    ListItem(headlineContent = { Text("Quitter le jeu") }, leadingContent = { Icon(Icons.Filled.Close, null) },
+                        modifier = Modifier.clickableRow { close(); quit() })
+                } else {
+                    ListItem(headlineContent = { Text("‹  Ambiance", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                        modifier = Modifier.clickableRow { page = "main" })
+                    Toggle(if (hg == null) "Météo DS (ajoute HeartGold/SoulSilver)" else "Météo DS",
+                        if (game.isDS) "Les gouttes et flocons de HeartGold / SoulSilver" else "La pluie, la neige et le sable de HeartGold / SoulSilver",
+                        settings.dsWeather, hg != null || game.isDS) { settings.dsWeather = it; changed() }
+                    Toggle("Météo dynamique", "Pluie, orages ou neige qui vont et viennent dehors",
+                        settings.dynamicWeather && settings.dsWeather, settings.dsWeather) { settings.dynamicWeather = it; changed() }
+                    Toggle("Nature vivante", "Lucioles, étoiles filantes, brume, oiseaux, grillons, pas sous la pluie",
+                        settings.nature, true) { settings.nature = it; changed() }
+                    if (!game.isDS) {
+                        Choice("Saisons", Settings.SEASONS, settings.seasons) { settings.seasons = it; changed() }
+                        Toggle(if (hg == null) "Pokémon qui suit (ajoute HeartGold/SoulSilver)" else "Pokémon qui suit", null,
+                            settings.follower, hg != null) { settings.follower = it; changed() }
                     }
                 }
-                ListItem(headlineContent = { Text("Son en accéléré") },
-                    supportingContent = { Text("La musique et les bruitages à vitesse normale") },
-                    trailingContent = { Switch(ffSound, { ffSound = it; session.ffSound = it; prefs.edit().putBoolean("ffSound", it).apply() }) })
-                HorizontalDivider()
-                ListItem(headlineContent = { Text("Quitter le jeu") },
-                    leadingContent = { Icon(Icons.Filled.Close, null) },
-                    modifier = Modifier.clickableRow { close(); quit() })
                 Spacer(Modifier.height(8.dp))
+            }
+            }
+        }
+    }
+
+    @Composable
+    private fun Toggle(title: String, subtitle: String?, on: Boolean, enabled: Boolean, set: (Boolean) -> Unit) {
+        ListItem(headlineContent = { Text(title, color = if (enabled) Color.Unspecified else Color.Gray) },
+            supportingContent = if (subtitle != null) ({ Text(subtitle) }) else null,
+            trailingContent = { Switch(on, { set(it) }, enabled = enabled) })
+    }
+
+    /** A pick-list row: its value shown, a tap opens the choices. */
+    @Composable
+    private fun <T> Choice(title: String, options: List<Pair<T, String>>, value: T, set: (T) -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            ListItem(headlineContent = { Text(title) },
+                supportingContent = { Text(options.firstOrNull { it.first == value }?.second ?: "") },
+                modifier = Modifier.clickableRow { open = true })
+            DropdownMenu(open, { open = false }) {
+                for ((v, name) in options) DropdownMenuItem({ Text((if (v == value) "✓  " else "     ") + name) }, { open = false; set(v) })
             }
         }
     }
@@ -215,6 +315,7 @@ class GameActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (!::session.isInitialized) return
+        paused = true
         session.paused = true
         session.perform { Native.flushSave(it) }
     }
@@ -222,6 +323,7 @@ class GameActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (!::session.isInitialized) return
+        paused = false
         session.paused = false
     }
 

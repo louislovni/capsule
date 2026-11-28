@@ -23,6 +23,17 @@ import kotlin.math.min
  */
 class CapsulePadView(context: Context) : View(context) {
     var onKeys: ((Int) -> Unit)? = null
+    /** "capsule" (the card's) or "plain" (see-through, over a full-screen picture). */
+    var skin = "capsule"
+        set(value) { field = value; requestLayoutGroups() }
+    /** PERSONNALISER LES BOUTONS: while on, a finger moves a group instead of pressing keys. */
+    var editing = false
+        set(value) { field = value; if (value) release(); invalidate() }
+    var selected = PadLayout.Group.FACES
+        set(value) { field = value; onSelected?.invoke(value); invalidate() }
+    var onSelected: ((PadLayout.Group) -> Unit)? = null
+    val layout = PadLayout(context)
+    val layoutContext get() = "$skin-${if (width > height) "landscape" else "portrait"}"
     /** The card's strong colour (A's), from the picture. */
     var accent: Int = Color.rgb(46, 80, 62)
         set(value) { field = value; invalidate() }
@@ -50,7 +61,50 @@ class CapsulePadView(context: Context) : View(context) {
         isHapticFeedbackEnabled = true
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = requestLayoutGroups()
+
+    /** Lays the controls out as the skin has them, then each group where the player put it. */
+    fun requestLayoutGroups() {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        baseLayout(w, h)
+        for (g in PadLayout.Group.entries) applyPlace(g)
+        invalidate()
+    }
+
+    private fun applyPlace(g: PadLayout.Group) {
+        val p = layout.place(layoutContext, g)
+        if (p == PadLayout.Place()) return
+        val box = groupBox(g)
+        val cx = box.centerX()
+        val cy = box.centerY()
+        val hw = box.width() * p.scale / 2
+        val hh = box.height() * p.scale / 2
+        // Kept on the pad's own area (a finger can always reach it back).
+        val tx = (cx + p.dx * density).coerceIn(hw, maxOf(hw, width - hw))
+        val ty = (cy + p.dy * density).coerceIn(hh, maxOf(hh, height - hh))
+        fun mx(x: Float) = tx + (x - cx) * p.scale
+        fun my(y: Float) = ty + (y - cy) * p.scale
+        when (g) {
+            PadLayout.Group.DPAD -> {
+                pad.set(mx(pad.left), my(pad.top), mx(pad.right), my(pad.bottom))
+                padMargin *= p.scale; padCell *= p.scale
+            }
+            PadLayout.Group.FACES -> for (f in faces) { f.x = mx(f.x); f.y = my(f.y); f.r *= p.scale }
+            PadLayout.Group.MENU, PadLayout.Group.SHOULDERS -> for (pl in groupPills(g)) pl.rect.set(mx(pl.rect.left), my(pl.rect.top), mx(pl.rect.right), my(pl.rect.bottom))
+        }
+    }
+
+    private fun groupPills(g: PadLayout.Group) = if (g == PadLayout.Group.MENU) listOf(pills[1], pills[2]) else listOf(pills[0], pills[3])
+
+    private fun groupBox(g: PadLayout.Group): RectF = when (g) {
+        PadLayout.Group.DPAD -> RectF(pad)
+        PadLayout.Group.FACES -> RectF(faces.minOf { it.x - it.r }, faces.minOf { it.y - it.r }, faces.maxOf { it.x + it.r }, faces.maxOf { it.y + it.r })
+        else -> groupPills(g).let { ps -> RectF(ps.minOf { it.rect.left }, ps.minOf { it.rect.top }, ps.maxOf { it.rect.right }, ps.maxOf { it.rect.bottom }) }
+    }
+
+    private fun baseLayout(w: Int, h: Int) {
         val d = density
         val width = w.toFloat()
         val height = h.toFloat()
@@ -82,6 +136,7 @@ class CapsulePadView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val d = density
+        val plain = skin == "plain"
         // The pad: a frosted rounded square, its dots, the thumb toward what's held.
         val radius = pad.width() * 0.36f
         fill.shader = null
@@ -110,16 +165,16 @@ class CapsulePadView(context: Context) : View(context) {
             val down = (keys and f.key) != 0
             val r = if (down) f.r * 0.94f else f.r
             val dark = f.key == Native.KEY_A
-            val c0 = if (dark) mix(accent, Color.WHITE, 0.32f) else Color.rgb(255, 251, 238)
-            val c1 = if (dark) accent else Color.rgb(227, 215, 180)
+            val c0 = if (plain) Color.argb(if (down) 150 else 95, 255, 255, 255) else if (dark) mix(accent, Color.WHITE, 0.32f) else Color.rgb(255, 251, 238)
+            val c1 = if (plain) Color.argb(if (down) 110 else 55, 255, 255, 255) else if (dark) accent else Color.rgb(227, 215, 180)
             fill.color = Color.argb(if (down) 20 else 45, 20, 40, 30)
             fill.shader = null
             canvas.drawCircle(f.x, f.y + (if (down) 2 else 6) * d, r, fill)
             fill.shader = RadialGradient(f.x - r * 0.24f, f.y - r * 0.4f, r * 1.6f, c0, c1, Shader.TileMode.CLAMP)
             canvas.drawCircle(f.x, f.y, r, fill)
             fill.shader = null
-            text.color = if (dark) Color.WHITE else ink
-            text.textSize = 21 * d
+            text.color = if (plain) Color.WHITE else if (dark) Color.WHITE else ink
+            text.textSize = f.r * 0.72f
             canvas.drawText(f.label, f.x, f.y - (text.descent() + text.ascent()) / 2, text)
         }
         // The pills.
@@ -131,11 +186,53 @@ class CapsulePadView(context: Context) : View(context) {
             canvas.drawRoundRect(p.rect, h / 2, h / 2, fill)
             fill.shader = null
             text.color = ink
-            text.textSize = 12 * d
+            text.textSize = p.rect.height() * 0.3f
             text.letterSpacing = 0.08f
             canvas.drawText(p.label, p.rect.centerX(), p.rect.centerY() - (text.descent() + text.ascent()) / 2, text)
             text.letterSpacing = 0f
         }
+        // The editor: each group framed, the picked one in white.
+        if (editing) for (g in PadLayout.Group.entries) {
+            val box = groupBox(g).apply { inset(-8 * d, -8 * d) }
+            stroke.color = if (g == selected) Color.WHITE else Color.argb(120, 255, 255, 255)
+            stroke.strokeWidth = (if (g == selected) 3 else 1.5f) * d
+            stroke.pathEffect = android.graphics.DashPathEffect(floatArrayOf(10 * d, 6 * d), 0f)
+            canvas.drawRoundRect(box, 14 * d, 14 * d, stroke)
+            stroke.pathEffect = null
+            stroke.strokeWidth = d
+        }
+    }
+
+    private var dragStart: Pair<Float, Float>? = null
+    private var dragFrom = PadLayout.Place()
+
+    private fun groupAt(x: Float, y: Float): PadLayout.Group? =
+        PadLayout.Group.entries.firstOrNull { groupBox(it).apply { inset(-16 * density, -16 * density) }.contains(x, y) }
+
+    private fun editTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> groupAt(event.x, event.y)?.let { g ->
+                selected = g
+                dragStart = event.x to event.y
+                dragFrom = layout.place(layoutContext, g)
+            }
+            MotionEvent.ACTION_MOVE -> dragStart?.let { (sx, sy) ->
+                layout.set(layoutContext, selected, dragFrom.copy(dx = dragFrom.dx + (event.x - sx) / density, dy = dragFrom.dy + (event.y - sy) / density))
+                requestLayoutGroups()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragStart = null
+        }
+    }
+
+    /** The selected group's size, for the editor's slider. */
+    var selectedScale: Float
+        get() = layout.place(layoutContext, selected).scale
+        set(v) { layout.set(layoutContext, selected, layout.place(layoutContext, selected).copy(scale = v)); requestLayoutGroups() }
+
+    fun resetLayout() { layout.reset(layoutContext); requestLayoutGroups() }
+
+    private fun release() {
+        if (keys != 0) { keys = 0; onKeys?.invoke(0) }
     }
 
     private fun mix(a: Int, b: Int, t: Float): Int = Color.rgb(
@@ -174,6 +271,7 @@ class CapsulePadView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (editing) { editTouch(event); return true }
         var now = 0
         val ending = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
         if (!ending) {

@@ -161,3 +161,35 @@ JNIEXPORT void JNICALL FN(ffAudio)(JNIEnv* env, jclass cls, jlong h) {
 	(void)env, (void)cls;
 	lr_ff_audio(CORE(h));
 }
+
+JNIEXPORT void JNICALL FN(reset)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	lr_reset(CORE(h));
+}
+
+/* The DS carts the cores read art from (a path, or null / empty for none). */
+#define PATH_SETTER(name, call)                                                              \
+	JNIEXPORT void JNICALL FN(name)(JNIEnv * env, jclass cls, jlong h, jstring path) {       \
+		(void)cls;                                                                           \
+		const char* p = chars(env, path);                                                    \
+		call(CORE(h), p && *p ? p : NULL);                                                   \
+		release(env, path, p);                                                               \
+	}
+PATH_SETTER(battleSprites, lr_battle_sprites)
+PATH_SETTER(weatherCart, lr_weather_cart)
+PATH_SETTER(follower, lr_follower)
+
+JNIEXPORT void JNICALL FN(ambience)(JNIEnv* env, jclass cls, jlong h, jboolean dsWeather, jint seasons) {
+	(void)env, (void)cls;
+	lr_ambience(CORE(h), dsWeather, (int)seasons);
+}
+
+JNIEXPORT void JNICALL FN(dynamicWeather)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
+	(void)env, (void)cls;
+	lr_dynamic_weather(CORE(h), on);
+}
+
+JNIEXPORT void JNICALL FN(nature)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
+	(void)env, (void)cls;
+	lr_nature(CORE(h), on);
+}

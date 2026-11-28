@@ -40,4 +40,11 @@ object Native {
     @JvmStatic external fun loadState(core: Long, path: String): Boolean
     @JvmStatic external fun ffSound(core: Long, on: Boolean): Boolean
     @JvmStatic external fun ffAudio(core: Long)
+    @JvmStatic external fun reset(core: Long)
+    @JvmStatic external fun battleSprites(core: Long, ndsPath: String?)
+    @JvmStatic external fun weatherCart(core: Long, ndsPath: String?)
+    @JvmStatic external fun follower(core: Long, ndsPath: String?)
+    @JvmStatic external fun ambience(core: Long, dsWeather: Boolean, seasons: Int)
+    @JvmStatic external fun dynamicWeather(core: Long, on: Boolean)
+    @JvmStatic external fun nature(core: Long, on: Boolean)
 }
