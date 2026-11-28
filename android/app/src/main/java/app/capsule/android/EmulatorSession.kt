@@ -185,8 +185,8 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             }
 
             frames++
-            // The assistant: the core's read of the game, twice a second (GBA games; the others give nothing yet).
-            if (!game.isDS && frames % 30 == 0) Native.assist(made)?.let { json ->
+            // The assistant: the core's read of the game, twice a second (GBA and DS games).
+            if (frames % 30 == 0) Native.assist(made)?.let { json ->
                 Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } }
             }
             if (frames % 120 == 0 && !Native.flushSave(made)) notice("La sauvegarde n'a pas pu être écrite")

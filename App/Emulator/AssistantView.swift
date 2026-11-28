@@ -42,6 +42,8 @@ struct AssistData: Decodable, Equatable {
 
     struct Method: Decodable, Equatable {
         let methodId: Int
+        /// The core's own name for it (a DS game's methods are 100 and up, named by the core).
+        let method: String?
         let mons: [Wild]
     }
 
@@ -54,6 +56,10 @@ struct AssistData: Decodable, Equatable {
     static let teamStripKey = "assistTeamStrip"
 
     /// pd_guide.h's PD_WILD_METHODS, in French.
+    static func methodName(_ method: Method) -> String {
+        method.methodId >= 100 ? (method.method ?? "Autre") : methodName(method.methodId)
+    }
+
     static func methodName(_ id: Int) -> String {
         let names = ["Herbes / grotte", "Surf", "Éclate-Roc", "Canne", "Super Canne", "Méga Canne", "Coup d'Boule", "Arbres rares"]
         return names.indices.contains(id) ? names[id] : "Autre"
@@ -177,7 +183,7 @@ struct AssistantView: View {
             Text("Pas de Pokémon sauvages ici.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         } else {
             ForEach(data.wild, id: \.methodId) { method in
-                Text(AssistData.methodName(method.methodId)).smallCaps(.capsuleCream).padding(.top, 6)
+                Text(AssistData.methodName(method)).smallCaps(.capsuleCream).padding(.top, 6)
                 ForEach(Array(method.mons.enumerated()), id: \.offset) { _, wild in
                     HStack(spacing: 10) {
                         PokedexSprite(dex: wild.national).frame(width: 48, height: 48)

@@ -51,7 +51,7 @@ object Assist {
         val title get() = if (egg) "Œuf" else nickname.ifBlank { name }
     }
     class Wild(val national: Int, val name: String, val minLevel: Int, val maxLevel: Int, val percent: Int, val caught: Boolean)
-    class Method(val id: Int, val wild: List<Wild>)
+    class Method(val id: Int, val name: String, val wild: List<Wild>)
     class Data(val place: String, val money: Long, val team: List<Mon>, val foe: Mon?, val wild: List<Method>)
 
     private fun ints(a: JSONArray?) = a?.let { arr -> (0 until arr.length()).map { arr.getInt(it) } }
@@ -73,7 +73,7 @@ object Assist {
             (0 until a.length()).map { i ->
                 val m = a.getJSONObject(i)
                 val list = m.optJSONArray("mons") ?: JSONArray()
-                Method(m.optInt("methodId"), (0 until list.length()).map { j ->
+                Method(m.optInt("methodId"), m.optString("method"), (0 until list.length()).map { j ->
                     val w = list.getJSONObject(j)
                     Wild(w.optInt("national"), w.optString("name"), w.optInt("minLevel"), w.optInt("maxLevel"), w.optInt("percent"), w.optBoolean("caught"))
                 })
@@ -83,6 +83,8 @@ object Assist {
     }.getOrNull()
 
     /** pd_guide.h's PD_WILD_METHODS, in French. */
+    fun methodName(m: Method) = if (m.id >= 100) m.name.ifBlank { "Autre" } else methodName(m.id)
+
     fun methodName(id: Int) = when (id) {
         0 -> "Herbes / grotte"; 1 -> "Surf"; 2 -> "Éclate-Roc"; 3 -> "Canne"; 4 -> "Super Canne"; 5 -> "Méga Canne"
         6 -> "Coup d'Boule"; 7 -> "Arbres rares"; else -> "Autre"
@@ -242,7 +244,7 @@ private fun ZonePage(data: Assist.Data) {
     LazyColumn(Modifier.fillMaxWidth().height(460.dp), contentPadding = PaddingValues(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         data.wild.forEach { method ->
-            item(key = "m${method.id}") { SmallCaps(Assist.methodName(method.id), Modifier.padding(top = 8.dp)) }
+            item(key = "m${method.id}") { SmallCaps(Assist.methodName(method), Modifier.padding(top = 8.dp)) }
             items(method.wild, key = { "w${method.id}_${it.national}_${it.minLevel}" }) { w ->
                 Row(Modifier.fillMaxWidth().panel(18).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

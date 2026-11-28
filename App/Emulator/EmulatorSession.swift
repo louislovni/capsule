@@ -53,7 +53,7 @@ final class EmulatorSession: ObservableObject {
     /// Width / height of the frame the core draws (it changes with EXPAND and the companion).
     @Published private(set) var screenAspect: CGFloat = 1.5
     @Published var notice: String?
-    /// The assistant's latest read of the game (a GBA game's; nil elsewhere).
+    /// The assistant's latest read of the game (GBA and DS games; nil elsewhere).
     @Published private(set) var assist: AssistData?
     /// The picture's average colour, refreshed about every second: the Capsule controller takes
     /// its tint from it. An object of its own, so that only the views painted with it redraw (a
@@ -545,9 +545,7 @@ final class EmulatorSession: ObservableObject {
             }
             if frameCount % 30 == 0 {
                 coopNotice()
-                if !game.isDS {
-                    readAssist(core)
-                }
+                readAssist(core)
             }
 
             frameCount += 1
