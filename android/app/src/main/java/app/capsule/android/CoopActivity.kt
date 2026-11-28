@@ -61,7 +61,7 @@ class CoopActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         CoopService.start(this)
-        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9FD3B4))) { Screen() } }
+        setContent { CapsuleTheme { Screen() } }
     }
 
     override fun onDestroy() {
@@ -92,14 +92,14 @@ class CoopActivity : ComponentActivity() {
             found.firstOrNull()?.let { pick(it) }
         }
 
-        Scaffold(topBar = {
-            TopAppBar(title = { Text("Jouer à deux", fontWeight = FontWeight.Bold) },
+        Scaffold(containerColor = Capsule.black, topBar = {
+            TopAppBar(title = { Text("Jouer à deux", fontWeight = FontWeight.Black, fontSize = 24.sp, color = Capsule.cream) }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Capsule.black),
                 navigationIcon = { IconButton({ finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } })
         }) { inner ->
             LazyColumn(Modifier.fillMaxSize().padding(inner), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 40.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f), RoundedCornerShape(14.dp)).padding(14.dp),
+                    Column(Modifier.fillMaxWidth().background(Capsule.panel, RoundedCornerShape(24.dp)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf(
                             "Vous vous voyez sur la carte, chacun dans sa propre partie",
@@ -127,10 +127,10 @@ class CoopActivity : ComponentActivity() {
                     }
                     else -> {
                         items(list, key = { it.file.path }) { g ->
-                            Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
+                            Row(Modifier.fillMaxWidth().background(Capsule.panel, RoundedCornerShape(18.dp))
                                 .clickable { pick(g) }.padding(14.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(g.title, color = Color.White, modifier = Modifier.weight(1f))
-                                if (picked == g) Text("✓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                if (picked == g) Text("✓", color = Capsule.accent, fontWeight = FontWeight.Bold)
                             }
                         }
                         if (picked != null && !ready) item {
@@ -163,7 +163,7 @@ class CoopActivity : ComponentActivity() {
                                         Text("Recherche sur le Wi-Fi…", color = Color.White.copy(alpha = 0.6f))
                                     }
                                     st.nearby.forEach { p ->
-                                        Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
+                                        Row(Modifier.fillMaxWidth().background(Color(0xFF26221F), RoundedCornerShape(18.dp))
                                             .clickable { CoopService.join(p) }.padding(14.dp, 12.dp)) {
                                             Text("👤 " + p.label.ifEmpty { "Joueur" }, color = Color.White)
                                         }

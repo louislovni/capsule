@@ -115,7 +115,7 @@ class GameActivity : ComponentActivity() {
         pad.onKeys = { session.setKeys(it) }
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            CapsuleTheme {
                 GameScreen(game, screen, pad, prefs)
             }
         }

@@ -64,7 +64,7 @@ object Cloud {
     fun signIn(context: Context, done: (email: String?, error: String?) -> Unit) {
         signingIn?.interrupt()
         val app = context.applicationContext
-        val server = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5 * 60_000 }
+        val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5 * 60_000 }
         val redirect = "http://127.0.0.1:${server.localPort}"
         val verifier = random(48)
         val challenge = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
@@ -80,6 +80,9 @@ object Cloud {
             "state" to state,
             "prompt" to "select_account",
         )
+        // While the browser is in front, Android may freeze Capsule (in the background): a short foreground service
+        // keeps it awake, so its local address answers when Google sends the browser back.
+        SignInService.start(app)
         signingIn = Thread {
             try {
                 val code = server.use { awaitCode(it, state, app.packageName) }
@@ -109,39 +112,79 @@ object Cloud {
             } catch (e: Exception) {
                 runCatching { server.close() }
                 done(null, e.message ?: e.toString())
+            } finally {
+                SignInService.stop(app)
             }
         }.apply { isDaemon = true; start() }
-        app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(auth)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // In a tab over Capsule (Chrome's custom tab), else the browser.
+        val uri = Uri.parse(auth)
+        val opened = runCatching {
+            androidx.browser.customtabs.CustomTabsIntent.Builder()
+                .setDefaultColorSchemeParams(androidx.browser.customtabs.CustomTabColorSchemeParams.Builder()
+                    .setToolbarColor(0xFF0B0A09.toInt()).build())
+                .setShowTitle(true)
+                .build().apply { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                .launchUrl(context, uri)
+        }.isSuccess
+        if (!opened) app.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
-    /** The browser's request on the local address: its code, after a page that says so (and leads back to the app). */
+    /** The browser's requests on the local address, each on its own (a browser opens a few at once, some of which
+     * never ask anything): the code, after a page that says so and leads back to the app. */
     private fun awaitCode(server: ServerSocket, state: String, pkg: String): String {
-        while (true) {
-            server.accept().use { socket ->
-                val line = socket.getInputStream().bufferedReader().readLine() ?: return@use
-                val query = line.split(' ').getOrNull(1)?.substringAfter('?', "") ?: ""
-                val params = query.split('&').filter { '=' in it }.associate {
-                    URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8")
-                }
-                val ok = params["state"] == state && !params["code"].isNullOrEmpty()
-                val back = "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=$pkg;end"
-                val page = if (ok) page("C'est bon !", "Tu es connecté à Capsule.", back) else page("La connexion n'a pas abouti", "Réessaie depuis Capsule.", back)
-                val bytes = page.toByteArray()
-                socket.getOutputStream().apply {
-                    write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
-                    write(bytes)
-                    flush()
-                }
-                if (ok) return params.getValue("code")
-                params["error"]?.let { throw IllegalStateException("connexion refusée ($it)") }
+        val result = java.util.concurrent.LinkedBlockingQueue<Result<String>>()
+        val acceptor = Thread {
+            while (!server.isClosed) {
+                val socket = runCatching { server.accept() }.getOrElse { result.offer(Result.failure(IllegalStateException("délai dépassé"))); break }
+                Thread { handle(socket, state, pkg)?.let { result.offer(it) } }.apply { isDaemon = true; start() }
             }
+        }.apply { isDaemon = true; start() }
+        try {
+            val r = result.poll(5, java.util.concurrent.TimeUnit.MINUTES) ?: throw IllegalStateException("délai dépassé")
+            return r.getOrThrow()
+        } finally {
+            acceptor.interrupt()
         }
     }
 
-    private fun page(title: String, text: String, back: String) = """<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Capsule</title><body style="font-family:sans-serif;background:#121216;color:#f1f1f4;text-align:center;padding:60px 20px">
-<h1 style="color:#ff5a5f">$title</h1><p>$text</p>
-<p><a href="$back" style="display:inline-block;background:#e5383b;color:#fff;padding:14px 22px;border-radius:14px;text-decoration:none;font-weight:bold">Revenir à Capsule</a></p>"""
+    /** One request: null when it isn't Google's answer (a favicon, an empty connection). */
+    private fun handle(socket: java.net.Socket, state: String, pkg: String): Result<String>? = socket.use {
+        runCatching { it.soTimeout = 10_000 }
+        val line = runCatching { it.getInputStream().bufferedReader().readLine() }.getOrNull() ?: return@use null
+        val path = line.split(' ').getOrNull(1) ?: return@use null
+        val query = path.substringAfter('?', "")
+        val params = query.split('&').filter { '=' in it }.associate {
+            URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8")
+        }
+        val ok = params["state"] == state && !params["code"].isNullOrEmpty()
+        val answer = ok || params.containsKey("error")
+        val back = "intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=$pkg;end"
+        val page = when {
+            ok -> page("C'est bon !", "Tu es connecté à Capsule.", back, auto = true)
+            answer -> page("La connexion n'a pas abouti", "Réessaie depuis Capsule.", back, auto = false)
+            else -> ""
+        }
+        val bytes = page.toByteArray()
+        runCatching {
+            it.getOutputStream().apply {
+                val status = if (answer) "200 OK" else "404 Not Found"
+                write("HTTP/1.1 $status\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                write(bytes)
+                flush()
+            }
+        }
+        when {
+            ok -> Result.success(params.getValue("code"))
+            params.containsKey("error") -> Result.failure(IllegalStateException("connexion refusée (${params["error"]})"))
+            else -> null
+        }
+    }
+
+    private fun page(title: String, text: String, back: String, auto: Boolean) = """<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Capsule</title><body style="font-family:sans-serif;background:#0b0a09;color:#f4efe9;text-align:center;padding:60px 20px">
+<h1 style="font-weight:900;letter-spacing:-1px">$title</h1><p style="opacity:.7">$text</p>
+<p><a href="$back" style="display:inline-block;background:#f5854a;color:#fff;padding:14px 26px;border-radius:999px;text-decoration:none;font-weight:bold">Revenir à Capsule</a></p>
+${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>" else ""}"""
 
     private fun random(n: Int): String {
         val b = ByteArray(n).also { SecureRandom().nextBytes(it) }

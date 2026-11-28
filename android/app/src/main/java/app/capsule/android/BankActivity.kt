@@ -79,7 +79,7 @@ class BankActivity : ComponentActivity() {
         val screen = intent.getStringExtra(EXTRA_SCREEN) ?: SCREEN_BANK
         val rom = intent.getStringExtra(EXTRA_ROM)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9FD3B4))) {
+            CapsuleTheme {
                 when (screen) {
                     SCREEN_DEX -> Pokedex()
                     SCREEN_TRANSFER -> rom?.let { path -> library.games().firstOrNull { it.file.path == path } }?.let { Transfer(it) }
@@ -99,8 +99,8 @@ class BankActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Page(title: String, content: @Composable (PaddingValues) -> Unit) {
-        Scaffold(topBar = {
-            TopAppBar(title = { Text(title, fontWeight = FontWeight.Bold) },
+        Scaffold(containerColor = Capsule.black, topBar = {
+            TopAppBar(title = { Text(title, fontWeight = FontWeight.Black, fontSize = 24.sp, color = Capsule.cream) }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Capsule.black),
                 navigationIcon = { IconButton({ finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } })
         }) { content(it) }
     }
@@ -136,11 +136,11 @@ class BankActivity : ComponentActivity() {
                             Caption("DÉPOSER OU RETIRER")
                             withSave.forEach { g ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                                    .background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
+                                    .background(Capsule.panel, RoundedCornerShape(18.dp))
                                     .clickable { openTransfer(this@BankActivity, g) }.padding(14.dp, 12.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     Text(g.title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    Text("PC du jeu ›", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+                                    Text("PC du jeu ›", color = Capsule.accent, fontSize = 13.sp)
                                 }
                             }
                             Spacer(Modifier.height(12.dp))
@@ -157,7 +157,7 @@ class BankActivity : ComponentActivity() {
 
     @Composable
     private fun EntryCard(e: BankEntry, dex: Int?, onClick: () -> Unit) {
-        Column(Modifier.fillMaxWidth().background(tint(e.generation), RoundedCornerShape(16.dp)).clickable(onClick = onClick)
+        Column(Modifier.fillMaxWidth().background(tint(e.generation), RoundedCornerShape(22.dp)).clickable(onClick = onClick)
             .padding(12.dp)) {
             Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
                 if (dex != null) PokemonSprite(dex, Modifier.size(80.dp), shiny = e.isShiny)
@@ -319,7 +319,7 @@ class BankActivity : ComponentActivity() {
 
     @Composable
     private fun MonRow(name: String, trainer: String, shiny: Boolean, level: Int, dex: Int?, onClick: () -> Unit) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(12.dp))
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(Capsule.panel, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick).padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                 if (dex != null) PokemonSprite(dex, Modifier.fillMaxSize(), shiny = shiny)
@@ -336,44 +336,12 @@ class BankActivity : ComponentActivity() {
 
     // ---- The Pokédex
 
-    private class Record {
-        var bank = 0
-        var shiny = false
-        val games = sortedSetOf<String>()
-        val seen = sortedSetOf<String>()
-        val owned get() = bank > 0 || games.isNotEmpty()
-    }
-
-    private fun scanDex(): Map<Int, Record> {
-        val records = HashMap<Int, Record>()
-        val gba = library.games().filter { it.console == "GBA" }
-        for (e in bank.entries) {
-            val dex = e.nationalDex(library, gba)?.takeIf { it in 1..MAX_DEX } ?: continue
-            records.getOrPut(dex, ::Record).apply { bank++; if (e.isShiny) shiny = true }
-        }
-        for (game in library.games()) {
-            if (!library.saveFile(game).isFile) continue
-            val s = runCatching { PcStorage.open(library, game) }.getOrNull() ?: continue
-            try {
-                val mons = (0 until s.boxCount).flatMap { b -> s.mons(b).mapNotNull { m -> m.dex?.let { it to m.info.shiny } } } + s.team()
-                for ((dex, shiny) in mons) if (dex in 1..MAX_DEX) records.getOrPut(dex, ::Record).apply { games += game.title; if (shiny) this.shiny = true }
-                s.pokedex()?.let { (caught, seen) ->
-                    for (d in caught) if (d in 1..MAX_DEX) records.getOrPut(d, ::Record).games += game.title
-                    for (d in seen) if (d in 1..MAX_DEX) records.getOrPut(d, ::Record).seen += game.title
-                }
-            } finally {
-                s.close()
-            }
-        }
-        return records
-    }
-
     @Composable
     private fun Pokedex() {
-        var records by remember { mutableStateOf<Map<Int, Record>?>(null) }
+        var records by remember { mutableStateOf<Map<Int, Dex.Record>?>(null) }
         var region by remember { mutableIntStateOf(0) }
         var shown by remember { mutableStateOf<Int?>(null) }
-        LaunchedEffect(Unit) { records = withContext(Dispatchers.IO) { scanDex() } }
+        LaunchedEffect(Unit) { records = withContext(Dispatchers.IO) { Dex.scan(this@BankActivity) } }
         Page("Pokédex") { inner ->
             val all = records
             if (all == null) {
@@ -405,11 +373,11 @@ class BankActivity : ComponentActivity() {
                     val owned = r?.owned == true
                     val name = if (r != null) Pk.speciesName(5, dex) else "???"
                     Column(Modifier.fillMaxWidth()
-                        .background(if (owned) Color(0xFF2E4A3A) else Color.White.copy(alpha = if (r != null) 0.08f else 0.04f), RoundedCornerShape(12.dp))
+                        .background(if (owned) Color(0xFF26221F) else Capsule.panel, RoundedCornerShape(16.dp))
                         .clickable { shown = dex }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("%03d".format(dex), color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp, modifier = Modifier.weight(1f))
-                            if (owned) Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                            if (owned) Box(Modifier.size(8.dp).background(Capsule.accent, CircleShape))
                             if (owned && r?.shiny == true) { Spacer(Modifier.width(4.dp)); Text("✦", color = Color(0xFFFFD54F), fontSize = 11.sp) }
                         }
                         // Caught: in colour (shiny when one is); seen: faded; never met: a silhouette (as on iPhone).
@@ -455,10 +423,10 @@ class BankActivity : ComponentActivity() {
             fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
     }
 
-    private fun tint(generation: Int) = when (generation) {
-        1, 2 -> Color(0xFF4A3F2C)
-        4, 5 -> Color(0xFF2E3850)
-        else -> Color(0xFF3A2A5A)
+    /** A bank card: the panel, glowing in its generation's colour (Game Boy green, GBA violet, DS blue-grey). */
+    private fun tint(generation: Int): androidx.compose.ui.graphics.Brush {
+        val c = when (generation) { 1, 2 -> Color(0.55f, 0.75f, 0.5f); 4, 5 -> Color(0.48f, 0.64f, 0.92f); else -> Color(0.6f, 0.5f, 0.85f) }
+        return androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.copy(alpha = 0.28f), Capsule.panel))
     }
 
     private fun generationName(g: Int) = when (g) { 1 -> "Game Boy (1re gén.)"; 2 -> "Game Boy Color (2e gén.)"; 4 -> "DS (4e gén.)"; 5 -> "DS (5e gén.)"; else -> "GBA (3e gén.)" }

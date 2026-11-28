@@ -5,9 +5,25 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +36,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -82,22 +95,30 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         library = GameLibrary(this)
+        enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF9FD3B4))) { Library() }
+            CapsuleTheme { Library() }
         }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     private fun Library() {
         var games by remember { mutableStateOf<List<Game>?>(null) }
         var busy by remember { mutableStateOf(false) }
+        var menu by remember { mutableStateOf<Game?>(null) }
         var removing by remember { mutableStateOf<Game?>(null) }
+        var caught by remember { mutableStateOf(Dex.lastCaught(this)) }
+        val bankVersion by BankStore.get(this).version
         val scope = rememberCoroutineScope()
         suspend fun reload() { games = withContext(Dispatchers.IO) { library.games() } }
         val tick by resumed
-        LaunchedEffect(tick) { reload() }
+        LaunchedEffect(tick) {
+            reload()
+            caught = withContext(Dispatchers.IO) { runCatching { Dex.scan(this@MainActivity).values.count { it.owned } }.getOrDefault(caught) }
+        }
         var account by remember { mutableStateOf(false) }
+        val tilt = rememberTilt()
         val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
             if (uris.isEmpty()) return@rememberLauncherForActivityResult
             busy = true
@@ -107,76 +128,150 @@ class MainActivity : ComponentActivity() {
                 busy = false
             }
         }
-        Scaffold(
-            topBar = {
-                LargeTopAppBar(title = {
-                    Column {
-                        Text("Capsule", fontWeight = FontWeight.Bold)
-                        CloudLine()
+        val list = games ?: emptyList()
+        LazyColumn(Modifier.fillMaxSize().background(Capsule.black).systemBarsPadding(),
+            contentPadding = PaddingValues(14.dp, 8.dp, 14.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        BigTitle("Capsule", size = 44)
+                        Spacer(Modifier.height(4.dp))
+                        SmallCaps("${list.size} jeu${if (list.size > 1) "x" else ""} · $caught espèce${if (caught > 1) "s" else ""} obtenue${if (caught > 1) "s" else ""}")
+                        SyncBadge { account = true }
                     }
-                }, actions = {
-                    IconButton({ BankActivity.open(this@MainActivity, BankActivity.SCREEN_BANK) }) { Icon(Icons.Filled.Inventory2, "Banque") }
-                    IconButton({ BankActivity.open(this@MainActivity, BankActivity.SCREEN_DEX) }) { Icon(Icons.Filled.MenuBook, "Pokédex") }
-                    IconButton({ startActivity(android.content.Intent(this@MainActivity, CoopActivity::class.java)) }) {
-                        Icon(Icons.Filled.People, "Jouer à deux")
-                    }
-                    IconButton({ account = true }) { Icon(Icons.Filled.AccountCircle, "Compte") }
-                })
-            },
-            floatingActionButton = {
-                ExtendedFloatingActionButton(onClick = { picker.launch(arrayOf("*/*")) },
-                    icon = { Icon(Icons.Filled.Add, null) }, text = { Text(if (busy) "Ajout…" else "Ajouter un jeu") })
-            },
-        ) { inner ->
-            val list = games
-            if (list != null && list.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(inner).padding(32.dp), contentAlignment = Alignment.Center) {
-                    Text("Ajoute tes jeux (GBA, GB, GBC, DS : la ROM ou un .zip) avec le bouton en bas.",
-                        textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.7f))
+                    if (busy) CircularProgressIndicator(Modifier.size(28.dp), color = Capsule.cream, strokeWidth = 2.dp)
+                    else GlassCircle(Icons.Filled.Add, "Importer des jeux", size = 48) { picker.launch(arrayOf("*/*")) }
                 }
-            } else if (list != null) {
-                LazyVerticalGrid(GridCells.Adaptive(160.dp), Modifier.fillMaxSize().padding(inner),
-                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 96.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(list, key = { it.file.path }) { game ->
-                        Cartridge(game, Modifier.combinedClickable(
-                            onClick = { startActivity(Intent(this@MainActivity, GameActivity::class.java)
-                                .putExtra(GameActivity.EXTRA_ROM, game.file.path)) },
-                            onLongClick = { removing = game }))
+            }
+            if (games != null && list.isEmpty()) item {
+                Column(Modifier.fillMaxWidth().pastel(Color(0.6f, 0.5f, 0.85f), 32).padding(22.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Aucun jeu pour l'instant", color = Capsule.ink, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                    Text("Touche + pour importer tes ROM (.gba, .gb, .gbc, .nds, ou un .zip) et tes sauvegardes .sav si tu en as.",
+                        color = Capsule.ink.copy(alpha = 0.75f), fontSize = 15.sp)
+                }
+            }
+            items(list, key = { it.file.path }) { game ->
+                GameCard(game, tilt, play = { play(game) }, openBank = { BankActivity.openTransfer(this@MainActivity, game) },
+                    more = { menu = game })
+            }
+            item {
+                val bank = remember(bankVersion) { BankStore.get(this@MainActivity).entries.size }
+                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeTile(Icons.Filled.MenuBook, "Pokédex", "$caught / ${Dex.MAX}", caught / Dex.MAX.toFloat(), Modifier.weight(1f)) {
+                            BankActivity.open(this@MainActivity, BankActivity.SCREEN_DEX)
+                        }
+                        HomeTile(Icons.Filled.Inventory2, "Banque", when (bank) { 0 -> "La banque est vide"; 1 -> "1 Pokémon en banque"; else -> "$bank Pokémon en banque" },
+                            null, Modifier.weight(1f)) { BankActivity.open(this@MainActivity, BankActivity.SCREEN_BANK) }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeTile(Icons.Filled.People, "Jouer à deux", "Sur le même Wi-Fi", null, Modifier.weight(1f)) {
+                            startActivity(Intent(this@MainActivity, CoopActivity::class.java))
+                        }
+                        HomeTile(Icons.Filled.AccountCircle, "Compte", Cloud.email(this@MainActivity)?.let { "Sauvegardes et banque synchronisées" }
+                            ?: "Le même que sur iPhone", null, Modifier.weight(1f)) { account = true }
+                    }
+                    SmallCaps("Capsule ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(top = 16.dp), alpha = 0.35f)
                 }
             }
         }
-        removing?.let { g ->
-            AlertDialog(onDismissRequest = { removing = null },
-                title = { Text(g.title) },
+        menu?.let { g ->
+            AlertDialog(onDismissRequest = { menu = null }, containerColor = Capsule.panel,
+                title = { Text(g.title, fontWeight = FontWeight.Black) },
                 text = {
                     Column {
-                        TextButton({ removing = null; BankActivity.openTransfer(this@MainActivity, g) }) { Text("PC du jeu et banque") }
-                        TextButton({ library.delete(g); removing = null; scope.launch { reload() } }) {
-                            Text("Retirer la ROM (la sauvegarde est gardée)", color = Color(0xFFFF8A80))
-                        }
+                        TextButton({ menu = null; BankActivity.openTransfer(this@MainActivity, g) }) { Text("Boîtes et banque", color = Capsule.cream) }
+                        TextButton({ menu = null; removing = g }) { Text("Supprimer le jeu", color = Capsule.danger) }
                     }
                 },
                 confirmButton = {},
+                dismissButton = { TextButton({ menu = null }) { Text("Annuler") } })
+        }
+        removing?.let { g ->
+            AlertDialog(onDismissRequest = { removing = null }, containerColor = Capsule.panel,
+                title = { Text("Supprimer la ROM ?") },
+                text = { Text("Seul le fichier du jeu est supprimé. La sauvegarde et ses copies de secours sont conservées.") },
+                confirmButton = { TextButton({ library.delete(g); removing = null; scope.launch { reload() } }) {
+                    Text("Supprimer ${g.title}", color = Capsule.danger)
+                } },
                 dismissButton = { TextButton({ removing = null }) { Text("Annuler") } })
         }
         if (account) AccountDialog { account = false }
         UpdateDialog()
     }
 
+    private fun play(game: Game) {
+        startActivity(Intent(this, GameActivity::class.java).putExtra(GameActivity.EXTRA_ROM, game.file.path))
+    }
+
+    /** A game on the home screen: its cartridge, when it was last saved, and its buttons; a tap on the cartridge plays it. */
     @Composable
-    private fun CloudLine() {
+    private fun GameCard(game: Game, tilt: kotlin.Pair<() -> Float, () -> Float>, play: () -> Unit, openBank: () -> Unit, more: () -> Unit) {
+        val tint = remember(game) { Capsule.tint(game) }
+        val kind = CartridgeKind.of(game)
+        val hasSave = remember(game, resumed.value) { library.saveFile(game).isFile }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(Capsule.panel)
+            .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.28f), Color.Transparent), radius = 700f))
+            .border(1.dp, Capsule.cream.copy(alpha = 0.06f), RoundedCornerShape(34.dp)).padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            CartridgeFace(game, Modifier.padding(top = 10.dp).widthIn(max = if (kind == CartridgeKind.WIDE) 330.dp else 230.dp)
+                .fillMaxWidth(if (kind == CartridgeKind.WIDE) 1f else 0.7f).squish(play), tilt)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SmallCaps(Capsule.platform(game) + "\n" + Capsule.savedLine(library.saveFile(game)), Modifier.weight(1f))
+                Row(Modifier.height(44.dp).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Capsule.lighter(Capsule.strong(tint), 0.25f), Capsule.strong(tint))))
+                    .squish(play).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Jouer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                Box(Modifier.graphicsLayer { alpha = if (hasSave) 1f else 0.5f }) {
+                    GlassCircle(Icons.Filled.Archive, "Boîtes et banque") { if (hasSave) openBank() }
+                }
+                GlassCircle(Icons.Filled.MoreHoriz, "Plus", onClick = more)
+            }
+        }
+    }
+
+    /** The home screen's Pokédex, bank, co-op and account tiles. */
+    @Composable
+    private fun HomeTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, progress: Float?,
+                         modifier: Modifier, onClick: () -> Unit) {
+        Column(modifier.heightIn(min = 150.dp).panel(28).squish(onClick).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                if (progress != null) {
+                    CircularProgressIndicator(progress = { 1f }, Modifier.fillMaxSize(), color = Capsule.cream.copy(alpha = 0.12f), strokeWidth = 4.dp)
+                    CircularProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, Modifier.fillMaxSize(), color = Capsule.accent,
+                        strokeWidth = 4.dp, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, trackColor = Color.Transparent)
+                } else {
+                    Box(Modifier.fillMaxSize().clip(CircleShape).background(Capsule.cream.copy(alpha = 0.08f)))
+                }
+                Icon(icon, null, tint = Capsule.cream, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.weight(1f, fill = false))
+            Text(title, color = Capsule.cream, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            SmallCaps(detail, alpha = 0.5f)
+        }
+    }
+
+    /** Signed in: the sync's state, a small pill (a tap opens the account). */
+    @Composable
+    private fun SyncBadge(open: () -> Unit) {
         val st by Cloud.status
         val email = remember(st, resumed.value) { Cloud.email(this) }
-        val text = when {
-            !Cloud.enabled || email == null -> return
-            st.syncing -> "Synchronisation…"
-            st.failed -> "Cloud : ${st.message ?: "échec"}"
-            st.message != null -> st.message!!
-            else -> "Connecté : $email"
+        if (!Cloud.enabled || email == null) return
+        val (dot, text) = when {
+            st.syncing -> Capsule.accent to "Synchronisation…"
+            st.failed -> Capsule.danger to "Cloud : ${st.message ?: "échec"}"
+            st.last > 0 -> Color(0xFF81C784) to ("Synchronisé · " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(st.last)))
+            else -> Color(0xFF81C784) to "Connecté"
         }
-        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Normal, color = Color.White.copy(alpha = if (st.failed) 0.9f else 0.55f), maxLines = 1)
+        Row(Modifier.padding(top = 8.dp).clip(CircleShape).background(Capsule.panel).squish(open).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(7.dp))
+            Text(text, color = Capsule.cream.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1)
+        }
     }
 
     /** A newer Capsule: offered, downloaded (with its progress), then Android's installer asks to confirm. */
@@ -285,23 +380,5 @@ class MainActivity : ComponentActivity() {
                     Text("Se déconnecter", color = Color(0xFFFF8A80))
                 } else TextButton(dismiss) { Text("Fermer") }
             })
-    }
-
-    @Composable
-    private fun Cartridge(game: Game, modifier: Modifier) {
-        val colors = when (game.console) {
-            "NDS" -> listOf(Color(0xFF5B6B8C), Color(0xFF2E3850))
-            "GB", "GBC" -> listOf(Color(0xFF8C7A5B), Color(0xFF4A3F2C))
-            else -> listOf(Color(0xFF6B4C9A), Color(0xFF3A2A5A))
-        }
-        Column(modifier.fillMaxWidth().background(Brush.verticalGradient(colors), RoundedCornerShape(18.dp)).padding(14.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1.5f).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center) {
-                Text(game.console, color = Color.White.copy(alpha = 0.8f), fontSize = 22.sp, fontWeight = FontWeight.Black,
-                    letterSpacing = 3.sp)
-            }
-            Spacer(Modifier.height(10.dp))
-            Text(game.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 2)
-        }
     }
 }
