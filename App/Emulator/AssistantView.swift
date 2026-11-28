@@ -61,7 +61,7 @@ struct AssistData: Decodable, Equatable {
 
     /// The JSON's stats (HP, Atk, Def, Speed, Sp. Atk, Sp. Def) in the game summary's order.
     static let order = [0, 1, 2, 4, 5, 3]
-    static let labels = ["PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé."]
+    static let labels = ["PV", "Attaque", "Défense", "Atq. Spé.", "Déf. Spé.", "Vitesse"]
 }
 
 private func hpColor(_ f: Double) -> Color {

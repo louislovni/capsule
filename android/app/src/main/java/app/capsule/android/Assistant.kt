@@ -90,7 +90,7 @@ object Assist {
 
     /** The stats' order in the JSON (HP, Atk, Def, Speed, Sp. Atk, Sp. Def) shown as the game's summary has them. */
     val ORDER = listOf(0, 1, 2, 4, 5, 3)
-    val LABELS = listOf("PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé.")
+    val LABELS = listOf("PV", "Attaque", "Défense", "Atq. Spé.", "Déf. Spé.", "Vitesse")
 }
 
 private fun hpColor(f: Float) = when { f > 0.5f -> Color(0xFF6FD46F); f > 0.2f -> Color(0xFFF2C84B); else -> Color(0xFFE5534B) }

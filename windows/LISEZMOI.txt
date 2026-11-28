@@ -33,6 +33,11 @@ Touches du clavier (F1 les affiche et permet de les changer)
   Retour arrière ..... SELECT
   F .................. menu rapide (PC, objets, ÉCHANGE...)
   Tab ................ compagnon (équipe, carte, Pokédex...)
+  C .................. assistant : IV, EV, nature et stats de ton équipe,
+                       Pokémon sauvages de la zone avec leurs chances
+                       (jeux GBA). Gauche / droite : onglet, B : fermer.
+                       L'équipe en petit en haut à gauche : Échap,
+                       « ÉQUIPE À L'ÉCRAN ».
   Q / E .............. L / R
   Espace (maintenir) . accélérer (la musique reste à vitesse normale,
                        les bruitages et les cris aussi)
