@@ -21,6 +21,9 @@ struct GameView: View {
     @AppStorage(DynamicWeather.key) private var dynamicWeather = true
     @AppStorage(Nature.key) private var nature = true
     @AppStorage(Seasons.key) private var seasons = Seasons.blackWhite.rawValue
+    @AppStorage(AssistData.teamStripKey) private var teamStrip = true
+    /// The assistant open, on which member.
+    @State private var assistMon: Int?
     /// The console turning on: black, a white glow, then the game.
     @State private var power = 0
 
@@ -58,6 +61,20 @@ struct GameView: View {
             .onChange(of: skinName) { _ in updatePictureArea(geometry) }
         }
         .background(Color.black.ignoresSafeArea())
+        .overlay(alignment: .topLeading) {
+            // The assistant's team in small, top left of the picture (a tap opens it).
+            if teamStrip, !padLayout.editing, let data = session.assist, !data.team.isEmpty {
+                TeamStrip(data: data) { assistMon = $0 }
+                    .padding(.leading, 8)
+                    .padding(.top, 6)
+            }
+        }
+        .sheet(isPresented: Binding(get: { assistMon != nil }, set: { if !$0 { assistMon = nil } })) {
+            AssistantView(data: session.assist, picked: assistMon ?? 0)
+        }
+        .onChange(of: assistMon) { mon in
+            session.setPaused(mon != nil || padLayout.editing || userPaused)
+        }
         .overlay(alignment: .top) {
             // PERSONNALISER LES BOUTONS: the game waits while the controls are moved.
             if padLayout.editing {
@@ -459,6 +476,20 @@ struct GameView: View {
         if let info = session.companionInfo {
             Section("PokeDaisy") {
                 Text(info)
+            }
+        }
+        if !session.game.isDS {
+            Section {
+                Button {
+                    assistMon = 0
+                } label: {
+                    Label("Assistant", systemImage: "list.bullet.rectangle.portrait")
+                }
+                Toggle(isOn: $teamStrip) {
+                    Label("Équipe en petit à l'écran", systemImage: "person.3")
+                }
+            } footer: {
+                Text("Équipe (IV, EV, nature, stats) et Pokémon de la zone avec leurs chances.")
             }
         }
         Section {

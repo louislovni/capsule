@@ -53,6 +53,8 @@ final class EmulatorSession: ObservableObject {
     /// Width / height of the frame the core draws (it changes with EXPAND and the companion).
     @Published private(set) var screenAspect: CGFloat = 1.5
     @Published var notice: String?
+    /// The assistant's latest read of the game (a GBA game's; nil elsewhere).
+    @Published private(set) var assist: AssistData?
     /// The picture's average colour, refreshed about every second: the Capsule controller takes
     /// its tint from it. An object of its own, so that only the views painted with it redraw (a
     /// change here used to rebuild the whole game screen, an open menu included, every second).
@@ -543,6 +545,9 @@ final class EmulatorSession: ObservableObject {
             }
             if frameCount % 30 == 0 {
                 coopNotice()
+                if !game.isDS {
+                    readAssist(core)
+                }
             }
 
             frameCount += 1
@@ -643,6 +648,19 @@ final class EmulatorSession: ObservableObject {
     private var coopLastState = Int32(COOP_LINK_OFF)
 
     /// One frame of co-op presence: the partner's updates into the core, the player's out of it.
+    private var assistBuffer = [CChar](repeating: 0, count: 64 * 1024)
+
+    /// The assistant: the core's read of the game, as JSON, decoded and handed to the screen.
+    private func readAssist(_ core: OpaquePointer) {
+        let n = assistBuffer.withUnsafeMutableBufferPointer { lr_assist(core, $0.baseAddress, Int32($0.count)) }
+        guard n > 0, Int(n) < assistBuffer.count else { return }
+        let data = assistBuffer.withUnsafeBufferPointer { Data(bytes: $0.baseAddress!, count: Int(n)) }
+        guard let decoded = try? JSONDecoder().decode(AssistData.self, from: data) else { return }
+        DispatchQueue.main.async { [weak self] in
+            if self?.assist != decoded { self?.assist = decoded }
+        }
+    }
+
     private func coopFrame(_ core: OpaquePointer) {
         let now = UInt32(truncatingIfNeeded: CoopService.now)
         for message in CoopService.shared.takePresence() {

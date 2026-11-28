@@ -1,0 +1,295 @@
+import SwiftUI
+
+/// Capsule's own companion, the assistant: what the core reads of the running game (lr_assist's JSON, the same on
+/// Android and PC) - the team with IVs / EVs / nature / stats, and the place's wild Pokémon with their odds.
+struct AssistData: Decodable, Equatable {
+    struct Move: Decodable, Equatable {
+        let name: String
+        let pp: Int
+    }
+
+    struct Mon: Decodable, Equatable {
+        let national: Int
+        let name: String
+        let nickname: String
+        let level: Int
+        let hp: Int
+        let maxHp: Int
+        let status: String
+        let shiny: Bool
+        let egg: Bool
+        let item: String?
+        let moves: [Move]
+        let ivs: [Int]?
+        let evs: [Int]?
+        let stats: [Int]?
+        let nature: String?
+        let natureUp: Int?
+        let natureDown: Int?
+        let hiddenPower: String?
+
+        var title: String { egg ? "Œuf" : (nickname.isEmpty ? name : nickname) }
+    }
+
+    struct Wild: Decodable, Equatable {
+        let national: Int
+        let name: String
+        let minLevel: Int
+        let maxLevel: Int
+        let percent: Int
+        let caught: Bool
+    }
+
+    struct Method: Decodable, Equatable {
+        let methodId: Int
+        let mons: [Wild]
+    }
+
+    let place: String
+    let money: Int
+    let team: [Mon]
+    let foe: Mon?
+    let wild: [Method]
+
+    static let teamStripKey = "assistTeamStrip"
+
+    /// pd_guide.h's PD_WILD_METHODS, in French.
+    static func methodName(_ id: Int) -> String {
+        let names = ["Herbes / grotte", "Surf", "Éclate-Roc", "Canne", "Super Canne", "Méga Canne", "Coup d'Boule", "Arbres rares"]
+        return names.indices.contains(id) ? names[id] : "Autre"
+    }
+
+    /// The JSON's stats (HP, Atk, Def, Speed, Sp. Atk, Sp. Def) in the game summary's order.
+    static let order = [0, 1, 2, 4, 5, 3]
+    static let labels = ["PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé."]
+}
+
+private func hpColor(_ f: Double) -> Color {
+    f > 0.5 ? Color(red: 0.44, green: 0.83, blue: 0.44) : f > 0.2 ? Color(red: 0.95, green: 0.78, blue: 0.29) : Color(red: 0.9, green: 0.33, blue: 0.29)
+}
+
+/// The team in small: each one's picture and HP bar (a tap opens the assistant on it).
+struct TeamStrip: View {
+    let data: AssistData
+    let open: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(data.team.enumerated()), id: \.offset) { index, mon in
+                Button {
+                    open(index)
+                } label: {
+                    VStack(spacing: 1) {
+                        Group {
+                            if mon.egg || mon.national <= 0 {
+                                Text("🥚").font(.system(size: 15))
+                            } else {
+                                PokedexSprite(dex: mon.national, shiny: mon.shiny)
+                            }
+                        }
+                        .frame(width: 30, height: 30)
+                        let f = mon.maxHp > 0 ? Double(mon.hp) / Double(mon.maxHp) : 0
+                        Capsule().fill(.white.opacity(0.2))
+                            .frame(width: 28, height: 3)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(hpColor(f)).frame(width: 28 * max(0, min(1, f)), height: 3)
+                            }
+                    }
+                    .frame(width: 34)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
+        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// The assistant: ÉQUIPE (each member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild Pokémon and odds).
+struct AssistantView: View {
+    let data: AssistData?
+    @State var picked: Int
+    @State private var tab = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Assistant").font(.system(size: 30, weight: .heavy)).foregroundStyle(Color.capsuleCream)
+                    Spacer()
+                    Picker("", selection: $tab) {
+                        Text("Équipe").tag(0)
+                        Text("Zone").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 170)
+                }
+                if let data = data {
+                    Text(data.place.isEmpty ? "Lieu inconnu" : data.place + (data.money >= 0 ? " · \(data.money) ¥" : ""))
+                        .smallCaps(.capsuleCream, opacity: 0.55)
+                    if tab == 0 {
+                        team(data)
+                    } else {
+                        zone(data)
+                    }
+                } else {
+                    Text("Pas de données pour ce jeu (pour l'instant : les jeux GBA).")
+                        .foregroundStyle(Color.capsuleCream.opacity(0.6))
+                }
+            }
+            .padding(18)
+        }
+        .background(Color.capsuleBlack.ignoresSafeArea())
+        .presentationDetents([.large, .medium])
+    }
+
+    @ViewBuilder private func team(_ data: AssistData) -> some View {
+        if data.team.isEmpty {
+            Text("Pas encore de Pokémon dans l'équipe.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+        } else {
+            let index = max(0, min(picked, data.team.count - 1))
+            HStack(spacing: 6) {
+                ForEach(Array(data.team.enumerated()), id: \.offset) { k, mon in
+                    Button {
+                        picked = k
+                    } label: {
+                        Group {
+                            if mon.egg || mon.national <= 0 { Text("🥚") } else { PokedexSprite(dex: mon.national, shiny: mon.shiny) }
+                        }
+                        .frame(width: 46, height: 46)
+                        .background(k == index ? Color.capsuleAccent.opacity(0.35) : Color.capsulePanel,
+                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            MonCard(mon: data.team[index])
+            if let foe = data.foe {
+                Text("Adversaire").smallCaps(.capsuleCream)
+                MonCard(mon: foe)
+            }
+        }
+    }
+
+    @ViewBuilder private func zone(_ data: AssistData) -> some View {
+        if data.wild.isEmpty {
+            Text("Pas de Pokémon sauvages ici.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+        } else {
+            ForEach(data.wild, id: \.methodId) { method in
+                Text(AssistData.methodName(method.methodId)).smallCaps(.capsuleCream).padding(.top, 6)
+                ForEach(Array(method.mons.enumerated()), id: \.offset) { _, wild in
+                    HStack(spacing: 10) {
+                        PokedexSprite(dex: wild.national).frame(width: 48, height: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(wild.name + (wild.caught ? "  ●" : ""))
+                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.capsuleCream)
+                            Text(wild.minLevel == wild.maxLevel ? "N. \(wild.minLevel)" : "N. \(wild.minLevel)–\(wild.maxLevel)")
+                                .smallCaps(.capsuleCream, opacity: 0.5)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("\(wild.percent) %").font(.system(size: 17, weight: .heavy)).foregroundStyle(Color.capsuleCream)
+                            Capsule().fill(.white.opacity(0.1)).frame(width: 70, height: 5)
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(Color.capsuleAccent).frame(width: 70 * Double(max(0, min(100, wild.percent))) / 100, height: 5)
+                                }
+                        }
+                    }
+                    .padding(8)
+                    .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+            }
+            Text("● = déjà attrapé").smallCaps(.capsuleCream, opacity: 0.4)
+        }
+    }
+}
+
+private struct MonCard: View {
+    let mon: AssistData.Mon
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                if !mon.egg && mon.national > 0 {
+                    PokedexSprite(dex: mon.national, shiny: mon.shiny).frame(width: 72, height: 72)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(mon.title + (mon.shiny ? " ✦" : "")).font(.system(size: 20, weight: .heavy)).foregroundStyle(Color.capsuleCream)
+                    Text([mon.nickname.isEmpty || mon.nickname == mon.name ? nil : mon.name, "N. \(mon.level)", "PV \(mon.hp)/\(mon.maxHp)",
+                          mon.status.isEmpty ? nil : mon.status].compactMap { $0 }.joined(separator: " · "))
+                        .smallCaps(.capsuleCream, opacity: 0.55)
+                    if let nature = mon.nature {
+                        Text("Nature \(nature)" + (mon.hiddenPower.map { " · Puissance Cachée \($0)" } ?? ""))
+                            .font(.footnote).foregroundStyle(Color.capsuleCream.opacity(0.75))
+                    }
+                    if let item = mon.item {
+                        Text("Objet : \(item)").font(.footnote).foregroundStyle(Color.capsuleCream.opacity(0.75))
+                    }
+                }
+            }
+            if mon.ivs != nil || mon.evs != nil || mon.stats != nil {
+                HStack {
+                    Spacer().frame(width: 78)
+                    head("Stat").frame(width: 44, alignment: .leading)
+                    head("IV").frame(maxWidth: .infinity, alignment: .leading)
+                    head("EV").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                ForEach(Array(AssistData.order.enumerated()), id: \.offset) { row, s in
+                    let up = mon.natureUp == s, down = mon.natureDown == s
+                    HStack(spacing: 6) {
+                        Text(AssistData.labels[row] + (up ? " +" : down ? " −" : ""))
+                            .font(.footnote)
+                            .foregroundStyle(up ? Color(red: 1, green: 0.54, blue: 0.4) : down ? Color(red: 0.39, green: 0.71, blue: 0.96) : Color.capsuleCream.opacity(0.8))
+                            .frame(width: 78, alignment: .leading)
+                        Text(mon.stats.flatMap { $0.indices.contains(s) ? "\($0[s])" : nil } ?? "–")
+                            .font(.subheadline.weight(.bold)).foregroundStyle(Color.capsuleCream)
+                            .frame(width: 44, alignment: .leading)
+                        bar(mon.ivs.flatMap { $0.indices.contains(s) ? $0[s] : nil }, max: 31, color: Color(red: 0.5, green: 0.78, blue: 0.52))
+                        bar(mon.evs.flatMap { $0.indices.contains(s) ? $0[s] : nil }, max: 252, color: Color(red: 0.39, green: 0.71, blue: 0.96))
+                    }
+                }
+                if let evs = mon.evs {
+                    Text("EV : \(evs.reduce(0, +)) / 510").smallCaps(.capsuleCream, opacity: 0.45)
+                }
+            }
+            if !mon.moves.isEmpty {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(Array(mon.moves.enumerated()), id: \.offset) { _, move in
+                        HStack {
+                            Text(move.name).font(.footnote).foregroundStyle(Color.capsuleCream).lineLimit(1)
+                            Spacer(minLength: 4)
+                            Text("\(move.pp) PP").font(.caption).foregroundStyle(Color.capsuleCream.opacity(0.5))
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(Color(red: 0.15, green: 0.13, blue: 0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private func head(_ text: String) -> some View {
+        Text(text.uppercased()).font(.system(size: 10)).tracking(1.2).foregroundStyle(Color.capsuleCream.opacity(0.45))
+    }
+
+    private func bar(_ value: Int?, max: Int, color: Color) -> some View {
+        HStack(spacing: 4) {
+            GeometryReader { g in
+                Capsule().fill(.white.opacity(0.1))
+                    .overlay(alignment: .leading) {
+                        if let value = value {
+                            Capsule().fill(max == 31 && value == 31 ? Color(red: 1, green: 0.84, blue: 0.31) : color)
+                                .frame(width: g.size.width * Double(Swift.max(0, Swift.min(max, value))) / Double(max))
+                        }
+                    }
+            }
+            .frame(height: 6)
+            Text(value.map { "\($0)" } ?? "–").font(.caption).foregroundStyle(Color.capsuleCream).frame(width: 28, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
