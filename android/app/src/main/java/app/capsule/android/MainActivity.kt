@@ -286,12 +286,17 @@ class MainActivity : ComponentActivity() {
                         Text("Capsule ${s.release.name} (tu as la ${BuildConfig.VERSION_NAME}).")
                         Spacer(Modifier.height(6.dp))
                         Text("Tes jeux, tes sauvegardes et ta banque sont gardés.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Text("Le fichier se télécharge dans ton navigateur : ouvre-le ensuite pour installer la mise à jour.",
-                            color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        if (!Updater.canInstall(this@MainActivity)) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("Android va d'abord te demander d'autoriser Capsule à installer des applications : active-le, puis reviens ici.",
+                                color = Color(0xFFFFD54F), fontSize = 13.sp)
+                        }
                     }
                 },
-                confirmButton = { TextButton({ Updater.install(this@MainActivity, s.release) }) { Text("Télécharger") } },
+                confirmButton = { TextButton({
+                    if (Updater.canInstall(this@MainActivity)) Updater.install(this@MainActivity, s.release)
+                    else Updater.openInstallSettings(this@MainActivity)
+                }) { Text(if (Updater.canInstall(this@MainActivity)) "Mettre à jour" else "Autoriser") } },
                 dismissButton = { TextButton({ Updater.skip(this@MainActivity, s.release) }) { Text("Plus tard") } })
             is Updater.Step.Downloading -> AlertDialog(onDismissRequest = {},
                 title = { Text("Mise à jour ${s.release.name}") },
