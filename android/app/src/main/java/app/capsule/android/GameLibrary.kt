@@ -23,6 +23,21 @@ class GameLibrary(private val context: Context) {
     val statesDir = File(context.filesDir, "states").apply { mkdirs() }
     val dataDir = File(context.filesDir, "core").apply { mkdirs() }
 
+    /** PokeDaisy's companion settings start with EXPAND (the map drawn to the screen's edges, upright to its bottom)
+     * rather than the game's bare picture, as on iPhone (EmulatorSession.prepareCompanionSettings). Only when no
+     * aspect was chosen yet: a choice made in the companion stays. */
+    fun prepareCompanionSettings() {
+        // Once per install (a marker beside it): the companion writes every setting, aspect=0 included, as soon as one
+        // changes, so an "aspect=" line isn't a choice made. After this, its own choice stays.
+        val marker = File(dataDir, ".capsule-expand")
+        if (marker.exists()) return
+        val file = File(dataDir, "pokedaisy/settings.ini")
+        val kept = if (file.isFile) file.readLines().filter { !it.trim().startsWith("aspect=") && it.isNotBlank() } else emptyList()
+        file.parentFile?.mkdirs()
+        file.writeText((kept + "aspect=1").joinToString("\n") + "\n")
+        marker.writeText("1")
+    }
+
     private data class Known(val title: String, val console: String)
     private val bySha = HashMap<String, Known>()
     private val byCode = HashMap<String, Known>()
