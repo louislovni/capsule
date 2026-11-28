@@ -185,6 +185,7 @@ class GameActivity : ComponentActivity() {
                     val hidden = tall - hPx
                     val hudTop = maxOf(topInset - 20 * d, 10 * d)
                     screen.align = 1
+                    screen.canvasHeight = tall.toInt()
                     "${wPx}x${tall.toInt()}:${(hudTop + hidden).toInt()}:${(areaH + hidden).toInt()}"
                 }
                 AndroidView({ screen }, Modifier.fillMaxSize())

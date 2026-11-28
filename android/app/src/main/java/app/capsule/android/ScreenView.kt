@@ -34,6 +34,10 @@ class ScreenView(context: Context) : View(context) {
      * upright with the plain look). 2: as wide as the view, from its top (a DS picture running on under the controls). */
     var align = 0
         set(value) { field = value; invalidate() }
+    /** With align 1: the canvas' height in pixels (taller than the view); a smaller picture (a title screen) is fitted
+     * in the middle of that canvas, as on iPhone. */
+    var canvasHeight = 0
+        set(value) { field = value; invalidate() }
     private val src = Rect()
     private val dst = RectF()
 
@@ -44,14 +48,14 @@ class ScreenView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val b = bitmap ?: return
-        val scale = if (align == 0) minOf(width.toFloat() / b.width, height.toFloat() / b.height) else width.toFloat() / b.width
+        // The box the picture is fitted into: the view, or the tall canvas against its bottom edge.
+        val boxH = if (align == 1 && canvasHeight > 0) canvasHeight.toFloat() else height.toFloat()
+        val boxTop = height - boxH
+        val scale = minOf(width.toFloat() / b.width, boxH / b.height)
         val w = b.width * scale
         val h = b.height * scale
-        when (align) {
-            1 -> dst.set(0f, height - h, w, height.toFloat())
-            2 -> dst.set(0f, 0f, w, h)
-            else -> dst.set((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2)
-        }
+        val top = if (align == 2) 0f else boxTop + (boxH - h) / 2
+        dst.set((width - w) / 2, top, (width + w) / 2, top + h)
         src.set(0, 0, b.width, b.height)
         canvas.drawBitmap(b, src, dst, paint)
         val px = dst.width() / b.width
