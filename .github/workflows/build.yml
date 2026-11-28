@@ -87,7 +87,7 @@ jobs:
           name: Capsule-apk
           path: build/Capsule.apk
           if-no-files-found: error
-      - name: Publish it (release v2.0.N: the new Capsule for Android)
+      - name: Publish it (release v2.0.N, the new Capsule for Android)
         # Only builds signed with Capsule's key: a debug-signed APK can't update an install.
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.SIGNED == 'true'
         env:
