@@ -109,6 +109,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     }
 
     private fun run() {
+        Cloud.awaitIdle() // a save coming down from the account is written before the game opens it
         val made = Native.create(corePath(), game.file.path, library.saveFile(game).path, library.dataDir.path, panel)
         if (made == 0L) {
             val why = Native.lastError()

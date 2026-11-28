@@ -25,6 +25,10 @@ android {
         versionCode = (project.findProperty("capsule.versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("capsule.versionName") as String?) ?: "2.0.0"
         ndk { abiFilters += listOf("arm64-v8a") }
+        // The cloud's sign-in: Google's "Desktop app" client (the PC's), from the build's environment; without it the
+        // build plays offline only.
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"${System.getenv("GOOGLE_DESKTOP_CLIENT_ID") ?: ""}\"")
+        buildConfigField("String", "GOOGLE_CLIENT_SECRET", "\"${System.getenv("GOOGLE_DESKTOP_CLIENT_SECRET") ?: ""}\"")
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release")
@@ -67,7 +71,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
 
     sourceSets["main"].assets.srcDirs("src/main/assets", "build/generated/capsuleAssets")
 }

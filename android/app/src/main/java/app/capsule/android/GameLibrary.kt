@@ -17,6 +17,7 @@ data class Game(val file: File, val title: String, val console: String, val sha1
 /** The library: ROMs copied into the app (never anywhere else), named from the iPhone app's compatible-games list
  * (by SHA-1 for a hack, by cartridge code for an official game) or from the file. */
 class GameLibrary(private val context: Context) {
+    val root: File = context.filesDir
     val romsDir = File(context.filesDir, "roms").apply { mkdirs() }
     val savesDir = File(context.filesDir, "saves").apply { mkdirs() }
     val statesDir = File(context.filesDir, "states").apply { mkdirs() }
@@ -105,6 +106,23 @@ class GameLibrary(private val context: Context) {
     fun delete(game: Game) {
         game.file.delete()
         File(game.file.parentFile, "." + game.file.name + ".sha1").delete()
+        File(game.file.parentFile, "." + game.file.name + ".crc").delete()
+    }
+
+    /** The ROM's CRC32 ("%08X"), the game's cloud key on every device (kept beside it, read once). */
+    fun crc32(game: Game): String {
+        val f = File(game.file.parentFile, "." + game.file.name + ".crc")
+        if (f.exists() && f.lastModified() >= game.file.lastModified()) f.readText().trim().takeIf { it.length == 8 }?.let { return it }
+        val crc = java.util.zip.CRC32()
+        game.file.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                crc.update(buf, 0, n)
+            }
+        }
+        return "%08X".format(crc.value).also { runCatching { f.writeText(it) } }
     }
 
     companion object {

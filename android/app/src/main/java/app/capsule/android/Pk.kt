@@ -1,0 +1,212 @@
+package app.capsule.android
+
+import java.io.File
+
+/** pkcore.h through pk_jni.c: a save's PC (GBA, Game Boy, DS alike) and one Pokémon's bytes. */
+object Pk {
+    init {
+        System.loadLibrary("capsulejni")
+    }
+
+    const val KIND_GBA = 3
+    const val KIND_GB = 1
+    const val KIND_NDS = 4
+
+    @JvmStatic external fun open(kind: Int, data: ByteArray): Long
+    @JvmStatic external fun lastError(): Int
+    @JvmStatic external fun close(h: Long)
+    @JvmStatic external fun generation(h: Long): Int
+    @JvmStatic external fun game(h: Long): Int
+    @JvmStatic external fun hgEngine(h: Long): Boolean
+    @JvmStatic external fun trainerName(h: Long): String
+    @JvmStatic external fun playTime(h: Long): Int
+    @JvmStatic external fun boxCount(h: Long): Int
+    @JvmStatic external fun currentBox(h: Long): Int
+    @JvmStatic external fun boxName(h: Long, box: Int): String
+    @JvmStatic external fun boxSlots(h: Long, box: Int): Int
+    @JvmStatic external fun boxMon(h: Long, box: Int, slot: Int): ByteArray?
+    @JvmStatic external fun deposit(h: Long, raw: ByteArray): Int
+    @JvmStatic external fun remove(h: Long, box: Int, slot: Int): Int
+    @JvmStatic external fun write(h: Long): ByteArray?
+    @JvmStatic external fun pokedex(h: Long): ByteArray?
+    @JvmStatic external fun party(h: Long): Array<ByteArray>
+    @JvmStatic external fun decode(generation: Int, raw: ByteArray): String
+    @JvmStatic external fun speciesName(generation: Int, dex: Int): String
+    @JvmStatic external fun romOpen(path: String): Long
+    @JvmStatic external fun romClose(h: Long)
+    @JvmStatic external fun romSpeciesName(h: Long, species: Int): String
+    @JvmStatic external fun romNationalDex(h: Long, species: Int): Int
+
+    /** The bytes a bank entry holds, by generation (BankEntry.dataSize). */
+    fun dataSize(generation: Int) = when (generation) { 1 -> 56; 2 -> 55; 4, 5 -> 136; else -> 80 }
+
+    fun errorText(code: Int) = when (code) {
+        1 -> "Ce fichier n'est pas une sauvegarde lisible par la banque (taille inattendue)."
+        2 -> "Aucune partie enregistrée dans ce fichier. Lance le jeu et sauvegarde une fois depuis son menu."
+        3 -> "Le PC de cette sauvegarde n'a pas le format attendu (jeu modifié ou fichier abîmé). Par prudence, la banque n'y touche pas."
+        4 -> "Mémoire insuffisante."
+        5 -> "Emplacement de boîte invalide."
+        6 -> "Ce Pokémon est illisible et ne peut pas être transféré."
+        7 -> "Plus de place dans les boîtes du jeu."
+        else -> "Erreur inconnue ($code)."
+    }
+}
+
+/** What the bank shows of one Pokémon ([Pk.decode]). [species]: a GBA game's own index, else the National number. */
+class MonInfo(val species: Int, val dex: Int, val shiny: Boolean, val egg: Boolean, val level: Int, val moves: List<Int>,
+              val heldItem: Int, val ability: Int, val nickname: String, val trainer: String) {
+    companion object {
+        fun of(generation: Int, raw: ByteArray): MonInfo? {
+            val f = Pk.decode(generation, raw).split('\u001f')
+            if (f.size < 11 || f[0] != "1") return null
+            return MonInfo(f[1].toInt(), f[2].toInt(), f[3] == "1", f[4] == "1", f[5].toInt(),
+                f[6].split(',').map { it.toIntOrNull() ?: 0 }, f[7].toInt(), f[8].toInt(), f[9], f[10])
+        }
+    }
+}
+
+/** A GBA ROM's own species names and National numbers (hacks number theirs their own way). */
+class RomTables private constructor(private val handle: Long) {
+    fun speciesName(species: Int): String? = Pk.romSpeciesName(handle, species).takeIf { it.isNotBlank() }
+    fun nationalDex(species: Int): Int? = Pk.romNationalDex(handle, species).takeIf { it > 0 }
+
+    companion object {
+        private val cache = HashMap<String, RomTables?>()
+        @Synchronized fun of(rom: File): RomTables? = cache.getOrPut(rom.path) {
+            Pk.romOpen(rom.path).takeIf { it != 0L }?.let { RomTables(it) }
+        }
+    }
+}
+
+/** A Pokémon in a game's PC: where it is, its bytes, how it shows. */
+class BoxedMon(val box: Int, val slot: Int, val raw: ByteArray, val info: MonInfo, val speciesName: String, val dex: Int?) {
+    val displayName: String
+        get() = when {
+            info.egg -> "Œuf"
+            info.nickname.isEmpty() || info.nickname.equals(speciesName, ignoreCase = true) -> speciesName
+            else -> "${info.nickname} ($speciesName)"
+        }
+}
+
+class PcError(message: String) : Exception(message)
+
+/** A game's save, opened for its PC (the iPhone app's PCStorage: SaveFile, GBSaveFile, NDSSaveFile). Writing it
+ * keeps a copy of the save as it was first (backups/). */
+class PcStorage private constructor(private val game: Game, private val file: File, private val handle: Long,
+                                    private val backups: File) {
+    val generation = Pk.generation(handle)
+    val boxCount = Pk.boxCount(handle)
+    private val rom = if (generation == 3) RomTables.of(game.file) else null
+    private var backedUp = false
+
+    val trainerName: String get() = Pk.trainerName(handle)
+
+    val gameFamily: String
+        get() = when (generation) {
+            3 -> when (Pk.game(handle)) { 1 -> "Rubis / Saphir"; 2 -> "Rouge Feu / Vert Feuille"; 3 -> "Émeraude"; else -> "GBA" }
+            1 -> "Rouge / Bleu / Jaune"
+            2 -> if (Pk.game(handle) == 2) "Or / Argent" else "Cristal"
+            else -> when (Pk.game(handle)) { 1 -> "Diamant / Perle"; 2 -> "Platine"; 3 -> "HeartGold / SoulSilver"; 4 -> "Noir / Blanc"; else -> "Noir 2 / Blanc 2" }
+        }
+
+    val summaryLine: String
+        get() {
+            val time = Pk.playTime(handle)
+            return "Dresseur $trainerName" + if (time >= 0) " · ${time shr 16} h ${time and 0xFFFF} min" else ""
+        }
+
+    fun boxName(box: Int): String = Pk.boxName(handle, box).ifBlank { "Boîte ${box + 1}" }
+
+    fun speciesName(info: MonInfo): String = when {
+        generation == 3 -> rom?.speciesName(info.species) ?: "Pokémon n°${info.species}"
+        info.dex == 0 -> "Forme spéciale"
+        else -> Pk.speciesName(generation, info.dex).ifBlank { "Pokémon n°${info.dex}" }
+    }
+
+    fun nationalDex(info: MonInfo): Int? = when {
+        info.egg -> null
+        generation == 3 -> rom?.nationalDex(info.species) ?: info.species.takeIf { it in 1..251 }
+        else -> info.dex.takeIf { it > 0 }
+    }
+
+    fun mons(box: Int): List<BoxedMon> = (0 until Pk.boxSlots(handle, box)).mapNotNull { slot ->
+        val raw = Pk.boxMon(handle, box, slot) ?: return@mapNotNull null
+        val info = MonInfo.of(generation, raw) ?: return@mapNotNull null
+        BoxedMon(box, slot, raw, info, speciesName(info), nationalDex(info))
+    }
+
+    /** The team's National numbers, with shininess. */
+    fun team(): List<Pair<Int, Boolean>> = Pk.party(handle).mapNotNull { raw ->
+        val bytes = if (generation == 3) raw.copyOf(80) else raw
+        val info = MonInfo.of(generation, bytes) ?: return@mapNotNull null
+        nationalDex(info)?.let { it to info.shiny }
+    }
+
+    /** The game's own Pokédex: National numbers caught and seen. */
+    fun pokedex(): Pair<Set<Int>, Set<Int>>? {
+        val flags = Pk.pokedex(handle) ?: return null
+        val half = flags.size / 2
+        fun numbers(from: Int): Set<Int> = (0 until half * 8).filter { flags[from + it / 8].toInt() and (1 shl (it % 8)) != 0 }
+            .map { it + 1 }.toSet()
+        return numbers(0) to numbers(half)
+    }
+
+    /** Into the first free slot; what the game lacks (a hack's Pokémon, move, talent or item past the official
+     * game's last one) stays out, as on iPhone. */
+    fun deposit(raw: ByteArray) {
+        if (raw.size != Pk.dataSize(generation)) throw PcError(Pk.errorText(6))
+        MonInfo.of(generation, raw)?.let { missing(it) }?.let { throw PcError(it) }
+        val code = Pk.deposit(handle, raw)
+        if (code != 0) throw PcError(Pk.errorText(code))
+    }
+
+    private fun missing(m: MonInfo): String? {
+        val (species, move, ability, item) = when (generation) {
+            3 -> listOf(411, 354, Int.MAX_VALUE, 376)
+            4 -> listOf(493, 467, 123, 536)
+            5 -> listOf(649, 559, 164, 638)
+            else -> return null
+        }
+        if (generation >= 4 && Pk.hgEngine(handle)) return null
+        if (m.species > species) return "Ce Pokémon n'existe pas dans ce jeu."
+        m.moves.firstOrNull { it > move }?.let { return "Il connaît une capacité (n° $it) qui n'existe pas dans ce jeu." }
+        if (m.ability > ability) return "Son talent n'existe pas dans ce jeu."
+        if (m.heldItem > item) return "L'objet qu'il tient n'existe pas dans ce jeu : retire-le dans le jeu d'origine d'abord."
+        return null
+    }
+
+    fun remove(mon: BoxedMon) {
+        val code = Pk.remove(handle, mon.box, mon.slot)
+        if (code != 0) throw PcError(Pk.errorText(code))
+    }
+
+    /** The save on disk (atomically), after a copy of the one there before the first change. */
+    fun write() {
+        val data = Pk.write(handle) ?: throw PcError("La sauvegarde n'a pas pu être écrite.")
+        if (!backedUp) {
+            backups.mkdirs()
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+            File(backups, "${file.nameWithoutExtension}-$stamp.sav").takeIf { !it.exists() }?.let { file.copyTo(it) }
+            backedUp = true
+        }
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeBytes(data)
+        if (!tmp.renameTo(file)) {
+            file.writeBytes(data)
+            tmp.delete()
+        }
+    }
+
+    fun close() = Pk.close(handle)
+
+    companion object {
+        fun open(library: GameLibrary, game: Game): PcStorage {
+            val file = library.saveFile(game)
+            if (!file.isFile) throw PcError("Pas encore de sauvegarde pour ce jeu. Lance-le et sauvegarde une fois depuis son menu.")
+            val kind = when (game.console) { "NDS" -> Pk.KIND_NDS; "GBA" -> Pk.KIND_GBA; else -> Pk.KIND_GB }
+            val handle = Pk.open(kind, file.readBytes())
+            if (handle == 0L) throw PcError(Pk.errorText(Pk.lastError()))
+            return PcStorage(game, file, handle, File(library.root, "backups"))
+        }
+    }
+}
