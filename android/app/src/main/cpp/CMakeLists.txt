@@ -4,6 +4,9 @@ cmake_minimum_required(VERSION 3.18)
 project(CapsuleAndroid C CXX)
 
 get_filename_component(CAPSULE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../../../.." ABSOLUTE)
+# Bionic has threads in libc and no libpthread: the cores' "pthread" is an empty library here.
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/pthread_stub.c" "void capsule_pthread_stub(void) {}\n")
+add_library(pthread STATIC "${CMAKE_CURRENT_BINARY_DIR}/pthread_stub.c")
 add_subdirectory("${CAPSULE_ROOT}/Core" core)
 
 add_library(capsulejni SHARED capsule_jni.c)
