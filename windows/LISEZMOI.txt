@@ -13,6 +13,11 @@ Tes jeux Pokémon sur PC, avec les mêmes sauvegardes que sur ton iPhone.
 3. Quand tu fermes le jeu, Capsule renvoie tes sauvegardes dans le cloud.
    Sur l'iPhone, elles arrivent à la prochaine ouverture de l'app.
 
+Mises à jour : automatiques. À chaque lancement, Capsule.exe regarde s'il
+existe une version plus récente ; si oui, il la télécharge, la met à la place
+de l'ancienne et redémarre. Tes jeux (roms), tes sauvegardes (saves) et ton
+compte ne sont jamais touchés. Sans Internet, Capsule se lance tel quel.
+
 Changer de compte : ferme Capsule et lance « Changer de compte.bat » (dans
 le même dossier). Il te déconnecte puis ouvre la page Google pour choisir un
 autre compte. Chaque compte garde ses propres sauvegardes sur ce PC : celles

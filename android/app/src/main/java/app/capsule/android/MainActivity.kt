@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed.value++
+        Updater.check(this)
         // Back in the library (from a game, the bank or the sign-in page): saves and bank with the account.
         if (Cloud.email(this) != null && !Cloud.busy) Thread {
             Cloud.sync(applicationContext)
@@ -161,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 dismissButton = { TextButton({ removing = null }) { Text("Annuler") } })
         }
         if (account) AccountDialog { account = false }
+        UpdateDialog()
     }
 
     @Composable
@@ -175,6 +177,51 @@ class MainActivity : ComponentActivity() {
             else -> "Connecté : $email"
         }
         Text(text, fontSize = 12.sp, fontWeight = FontWeight.Normal, color = Color.White.copy(alpha = if (st.failed) 0.9f else 0.55f), maxLines = 1)
+    }
+
+    /** A newer Capsule: offered, downloaded (with its progress), then Android's installer asks to confirm. */
+    @Composable
+    private fun UpdateDialog() {
+        val st by Updater.step
+        when (val s = st) {
+            is Updater.Step.Available -> AlertDialog(onDismissRequest = { Updater.dismiss() },
+                title = { Text("Mise à jour disponible") },
+                text = {
+                    Column {
+                        Text("Capsule ${s.release.name} (tu as la ${BuildConfig.VERSION_NAME}).")
+                        if (s.release.notes.isNotBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(s.release.notes, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text("Tes jeux, tes sauvegardes et ta banque sont gardés.", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                        if (!Updater.canInstall(this@MainActivity)) {
+                            Spacer(Modifier.height(6.dp))
+                            Text("Android va d'abord te demander d'autoriser Capsule à installer des applications : active-le, puis reviens ici.",
+                                color = Color(0xFFFFD54F), fontSize = 13.sp)
+                        }
+                    }
+                },
+                confirmButton = { TextButton({
+                    if (Updater.canInstall(this@MainActivity)) Updater.install(this@MainActivity, s.release)
+                    else Updater.openInstallSettings(this@MainActivity)
+                }) { Text(if (Updater.canInstall(this@MainActivity)) "Mettre à jour" else "Autoriser") } },
+                dismissButton = { TextButton({ Updater.skip(this@MainActivity, s.release) }) { Text("Plus tard") } })
+            is Updater.Step.Downloading -> AlertDialog(onDismissRequest = {},
+                title = { Text("Mise à jour ${s.release.name}") },
+                text = {
+                    Column {
+                        Text("Téléchargement… ${(s.progress * 100).toInt()} %")
+                        Spacer(Modifier.height(10.dp))
+                        androidx.compose.material3.LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {})
+            is Updater.Step.Failed -> AlertDialog(onDismissRequest = { Updater.dismiss() },
+                title = { Text("Mise à jour") }, text = { Text(s.message) },
+                confirmButton = { TextButton({ Updater.dismiss() }) { Text("OK") } })
+            else -> {}
+        }
     }
 
     /** The Capsule account: the iPhone's and the PC's (Google). Saves and bank follow it. */
@@ -200,6 +247,14 @@ class MainActivity : ComponentActivity() {
                             color = Color.White.copy(alpha = 0.8f))
                     }
                     error?.let { Spacer(Modifier.height(6.dp)); Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Capsule ${BuildConfig.VERSION_NAME}", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp,
+                            modifier = Modifier.weight(1f))
+                        TextButton({ Updater.check(this@MainActivity, force = true); dismiss() }) {
+                            Text("Mises à jour", fontSize = 12.sp)
+                        }
+                    }
                 }
             },
             confirmButton = {

@@ -55,6 +55,9 @@ jobs:
               --notes "Télécharge Capsule-Windows.zip, décompresse-le et lance Capsule.exe (voir LISEZMOI.txt)."
           gh release edit windows --title "Capsule 0.1.$RUN pour Windows"
           gh release upload windows build/Capsule-Windows.zip --clobber
+          # Read by Capsule.exe at each start (windows/launcher/update.go): uploaded last, once the zip is there.
+          echo "0.1.$RUN" > build/version.txt
+          gh release upload windows build/version.txt --clobber
 
   android:
     permissions:
@@ -97,6 +100,14 @@ jobs:
           set -e
           gh release create "v2.0.$RUN" build/Capsule.apk --title "Capsule 2.0.$RUN pour Android" --latest=false \
             --notes "$(git log -1 --pretty=%s)"
+          # Read by the app at each start (Updater.kt): the newest build, where to get it, what changed.
+          gh release view android >/dev/null 2>&1 || \
+            gh release create android --title "Capsule pour Android (mises à jour)" --latest=false \
+              --notes "Fichier lu par l'application pour ses mises à jour automatiques."
+          jq -n --argjson code "$((2000 + RUN))" --arg name "2.0.$RUN" --arg notes "$(git log -1 --pretty=%s)" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/v2.0.$RUN/Capsule.apk" \
+            '{versionCode: $code, versionName: $name, url: $url, notes: $notes}' > build/latest.json
+          gh release upload android build/latest.json --clobber
           gh release list --limit 100 --json tagName -q '.[].tagName' | grep '^v2\.0\.[0-9]*$' | sort -t. -k3 -n -r | tail -n +4 | \
             while read old; do gh release delete "$old" --yes --cleanup-tag; done
 

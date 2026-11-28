@@ -43,6 +43,10 @@ func main() {
 		fmt.Println()
 	}
 	offline := len(args) > 0 && args[0] == "--hors-ligne"
+	// A newer Capsule published: put in place and started instead of this one.
+	if !offline && checkUpdate(dir, args) {
+		return
+	}
 
 	var account *Account
 	if !offline {
