@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.IconButton
@@ -115,6 +116,9 @@ class MainActivity : ComponentActivity() {
                 }, actions = {
                     IconButton({ BankActivity.open(this@MainActivity, BankActivity.SCREEN_BANK) }) { Icon(Icons.Filled.Inventory2, "Banque") }
                     IconButton({ BankActivity.open(this@MainActivity, BankActivity.SCREEN_DEX) }) { Icon(Icons.Filled.MenuBook, "Pokédex") }
+                    IconButton({ startActivity(android.content.Intent(this@MainActivity, CoopActivity::class.java)) }) {
+                        Icon(Icons.Filled.People, "Jouer à deux")
+                    }
                     IconButton({ account = true }) { Icon(Icons.Filled.AccountCircle, "Compte") }
                 })
             },

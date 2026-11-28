@@ -120,6 +120,11 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
         Native.setKeys(made, keys)
         applyAmbience(made)
+        // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.
+        val coopReady = !game.isDS && CoopNative.coreAvailable(made)
+        if (coopReady) CoopService.gameStarted(context, game)
+        var coopWasLinked = false
+        var coopLastState = CoopNative.LINK_OFF
         val audio = startAudio(made)
         val frameNanos = (1e9 / Native.frameRate(made).coerceIn(30.0, 120.0)).toLong()
         val rate = Native.audioRate(made)
@@ -138,9 +143,24 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
                 continue
             }
             val s = speed
+            val coop = coopReady && CoopService.isLinked
             val steady = Native.ffSound(made, ffSound && s > 1)
-            for (i in 0 until s) Native.runFrame(made, s > 1)
+            for (i in 0 until s) {
+                Native.runFrame(made, s > 1)
+                if (coop) coopFrame(made)
+            }
             if (steady) Native.ffAudio(made)
+            if (coopWasLinked && !coop) CoopNative.coreStop(made) // the partner goes from the map with the link
+            if (coop != coopWasLinked) CoopNative.coreBattleLink(made, coop) // a joined battle waits for the link, or is undone
+            coopWasLinked = coop
+            if (coopReady && frames % 30 == 0) {
+                val st = CoopService.state.value
+                if (st.linkState != coopLastState) {
+                    if (st.linkState == CoopNative.LINK_CONNECTED) notice("${st.linkPartner} joue avec toi")
+                    else if (coopLastState == CoopNative.LINK_CONNECTED) notice("Connexion perdue avec ${st.linkPartner}")
+                    coopLastState = st.linkState
+                }
+            }
 
             // The picture: two bitmaps in turn, so the one on screen is never the one being written.
             val w = Native.videoWidth(made)
@@ -173,9 +193,23 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             else if (wait < -frameNanos * 4) deadline = now
         }
         Native.flushSave(made)
+        if (coopReady) CoopService.gameStopped()
         audio?.let { it.second.interrupt(); it.second.join(500); it.first.release() }
         core = 0L
         Native.destroy(made)
+    }
+
+    /** One frame of co-op: the partner's presence and battle messages into the core, the player's out of it. */
+    private fun coopFrame(made: Long) {
+        val now = CoopService.now.toInt()
+        for (m in CoopService.takePresence()) CoopNative.coreReceive(made, m, now)
+        CoopNative.coreFrame(made, now)?.let { CoopService.sendPresence(it) }
+        for ((type, bytes) in CoopService.takeBattle()) CoopNative.coreBattleIn(made, type, bytes)
+        while (true) {
+            val out = CoopNative.coreBattleOut(made) ?: break
+            val type = (out[0].toInt() and 0xFF) or ((out[1].toInt() and 0xFF) shl 8) or ((out[2].toInt() and 0xFF) shl 16) or (out[3].toInt() shl 24)
+            CoopService.sendBattle(type, out.copyOfRange(4, out.size))
+        }
     }
 
     private fun startAudio(made: Long): Pair<AudioTrack, Thread>? {
