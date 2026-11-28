@@ -132,6 +132,7 @@ class GameActivity : ComponentActivity() {
         val density = LocalDensity.current
         pad.accent = accent(tint)
         if (pad.skin != (if (landscape) "plain" else skin)) pad.skin = if (landscape) "plain" else skin
+        pad.onDark = landscape || skin == "plain"
         pad.editing = editing
         BackHandler { if (editing) editing = false else menu = true }
 
@@ -142,8 +143,9 @@ class GameActivity : ComponentActivity() {
         }
 
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            if (landscape || skin == "plain") {
-                // The picture on the whole screen, the controller over it (sideways, or upright with the plain look).
+            val plain = skin == "plain"
+            if (landscape) {
+                // Sideways: the picture on the whole screen, the controller over it.
                 AndroidView({ screen }, Modifier.fillMaxSize().statusBarsPadding().onSizeChanged { sized(it.width, it.height) })
                 AndroidView({ pad }, Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp))
                 SmallButtons(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp), speed, { speed = next(speed) }, { menu = true })
@@ -153,14 +155,17 @@ class GameActivity : ComponentActivity() {
                         val tall = LocalConfiguration.current.screenWidthDp * (if (game.isDS) 3 else 2) / (if (game.isDS) 4 else 3)
                         AndroidView({ screen }, Modifier.fillMaxWidth().height(tall.dp).onSizeChanged { sized(it.width, it.height) })
                     }
+                    // Upright: the picture above, the controller below it (never over it) - on the game's pastel card,
+                    // or on black with the plain look.
                     Box(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp)
-                        .background(Brush.linearGradient(stops(tint)), RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))) {
+                        .background(if (plain) Brush.linearGradient(listOf(Color.Black, Color.Black)) else Brush.linearGradient(stops(tint)),
+                            RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))) {
                         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(game.title, color = INK, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(game.console + if (speed > 1) "  ·  x$speed" else "", color = INK.copy(alpha = 0.6f),
+                                    Text(game.title, color = if (plain) Capsule.cream else INK, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(game.console + if (speed > 1) "  ·  x$speed" else "", color = (if (plain) Capsule.cream else INK).copy(alpha = 0.6f),
                                         fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
                                 }
                                 SmallButtons(Modifier, speed, { speed = next(speed) }, { menu = true })

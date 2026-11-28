@@ -57,6 +57,10 @@ class CapsulePadView(context: Context) : View(context) {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
 
+    /** Drawn on black or over the picture (sideways, the plain look): the pad and the pills light on dark. */
+    var onDark = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+
     init {
         isHapticFeedbackEnabled = true
     }
@@ -142,9 +146,12 @@ class CapsulePadView(context: Context) : View(context) {
         fill.shader = null
         fill.color = Color.argb(33, 255, 255, 255)
         canvas.drawRoundRect(pad, radius, radius, fill)
-        stroke.color = (ink and 0x00FFFFFF) or (51 shl 24)
+        val padInk = if (onDark) Color.WHITE else ink
+        stroke.color = (padInk and 0x00FFFFFF) or ((if (onDark) 70 else 51) shl 24)
+        stroke.strokeWidth = d
+        stroke.pathEffect = null
         canvas.drawRoundRect(pad, radius, radius, stroke)
-        fill.color = (ink and 0x00FFFFFF) or (77 shl 24)
+        fill.color = (padInk and 0x00FFFFFF) or ((if (onDark) 60 else 77) shl 24)
         for (row in 0 until 9) for (col in 0 until 9) {
             canvas.drawCircle(pad.left + padMargin + (col + 0.5f) * padCell, pad.top + padMargin + (row + 0.5f) * padCell, 2 * d, fill)
         }
@@ -181,11 +188,19 @@ class CapsulePadView(context: Context) : View(context) {
         for (p in pills) {
             val down = (keys and p.key) != 0
             val h = p.rect.height()
-            fill.shader = RadialGradient(p.rect.left + p.rect.width() * 0.3f, p.rect.top + h * 0.2f, p.rect.width(),
+            fill.shader = if (onDark) RadialGradient(p.rect.left + p.rect.width() * 0.3f, p.rect.top + h * 0.2f, p.rect.width(),
+                Color.argb(if (down) 120 else 70, 255, 255, 255), Color.argb(if (down) 70 else 30, 255, 255, 255), Shader.TileMode.CLAMP)
+            else RadialGradient(p.rect.left + p.rect.width() * 0.3f, p.rect.top + h * 0.2f, p.rect.width(),
                 Color.argb(if (down) 140 else 204, 255, 255, 255), Color.argb(if (down) 40 else 77, 255, 255, 255), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(p.rect, h / 2, h / 2, fill)
             fill.shader = null
-            text.color = ink
+            if (onDark) {
+                stroke.color = Color.argb(90, 255, 255, 255)
+                stroke.strokeWidth = d
+                stroke.pathEffect = null
+                canvas.drawRoundRect(p.rect, h / 2, h / 2, stroke)
+            }
+            text.color = if (onDark) Color.WHITE else ink
             text.textSize = p.rect.height() * 0.3f
             text.letterSpacing = 0.08f
             canvas.drawText(p.label, p.rect.centerX(), p.rect.centerY() - (text.descent() + text.ascent()) / 2, text)
