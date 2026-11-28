@@ -20,7 +20,7 @@ android {
 
     defaultConfig {
         applicationId = "app.capsule.android"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = (project.findProperty("capsule.versionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("capsule.versionName") as String?) ?: "2.0.0"
