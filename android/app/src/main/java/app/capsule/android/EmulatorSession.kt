@@ -101,6 +101,9 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         alive = false
     }
 
+    /** The assistant's latest read (main thread). */
+    var onAssist: ((Assist.Data) -> Unit)? = null
+
     private fun notice(text: String) = main.post { onNotice?.invoke(text) }
 
     private fun corePath(): String {
@@ -182,6 +185,10 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             }
 
             frames++
+            // The assistant: the core's read of the game, twice a second (GBA games; the others give nothing yet).
+            if (!game.isDS && frames % 30 == 0) Native.assist(made)?.let { json ->
+                Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } }
+            }
             if (frames % 120 == 0 && !Native.flushSave(made)) notice("La sauvegarde n'a pas pu être écrite")
 
             // Paced to the game's rate, nudged by the sound queued (too much: wait a little longer).

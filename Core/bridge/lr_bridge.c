@@ -90,6 +90,7 @@ typedef struct {
 	int (*pd_scene)(int*, int);       /* the weather / light the frontend's effects follow, NULL elsewhere */
 	int (*pd_lights)(float*, int);    /* the night's lights (doors, windows) on the field, NULL elsewhere */
 	void (*pd_battle_sprites)(const char*); /* BATTLE SPRITES' DS cart, NULL elsewhere */
+	int (*pd_assist)(char*, int);            /* Capsule's companion: the game's data as JSON (GBA core) */
 	void (*pd_weather_cart)(const char*);   /* MÉTÉO DS's HeartGold / SoulSilver cart, NULL elsewhere */
 	void (*pd_ambience)(int, int);          /* MÉTÉO DS / SAISONS on or off, NULL elsewhere */
 	void (*pd_follower)(const char*);       /* POKÉMON QUI SUIT's HeartGold / SoulSilver cart, NULL elsewhere */
@@ -190,6 +191,7 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_scene = dlsym(h, "retro_pd_scene");
 	*(void**) &loaded.pd_lights = dlsym(h, "retro_pd_lights");
 	*(void**) &loaded.pd_battle_sprites = dlsym(h, "retro_pd_battle_sprites");
+	*(void**) &loaded.pd_assist = dlsym(h, "retro_pd_assist");
 	*(void**) &loaded.pd_weather_cart = dlsym(h, "retro_pd_weather_cart");
 	*(void**) &loaded.pd_ambience = dlsym(h, "retro_pd_ambience");
 	*(void**) &loaded.pd_follower = dlsym(h, "retro_pd_follower");
@@ -855,6 +857,12 @@ int lr_lights(const LRCore* core, float* out, int max) {
 		return 0;
 	}
 	return api.pd_lights(out, max < LR_LIGHTS_MAX ? max : LR_LIGHTS_MAX);
+}
+
+int lr_assist(LRCore* core, char* out, int cap) {
+	if (!core || !api.pd_assist)
+		return -1;
+	return api.pd_assist(out, cap);
 }
 
 void lr_battle_sprites(LRCore* core, const char* ndsPath) {

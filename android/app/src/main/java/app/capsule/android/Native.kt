@@ -42,6 +42,7 @@ object Native {
     @JvmStatic external fun ffAudio(core: Long)
     @JvmStatic external fun reset(core: Long)
     @JvmStatic external fun battleSprites(core: Long, ndsPath: String?)
+    @JvmStatic external fun assist(core: Long): String?
     @JvmStatic external fun weatherCart(core: Long, ndsPath: String?)
     @JvmStatic external fun follower(core: Long, ndsPath: String?)
     @JvmStatic external fun ambience(core: Long, dsWeather: Boolean, seasons: Int)

@@ -193,3 +193,13 @@ JNIEXPORT void JNICALL FN(nature)(JNIEnv* env, jclass cls, jlong h, jboolean on)
 	(void)env, (void)cls;
 	lr_nature(CORE(h), on);
 }
+
+/* Capsule's companion: the game's data as JSON (lr_assist), or null. Emulation thread. */
+JNIEXPORT jstring JNICALL FN(assist)(JNIEnv* env, jclass cls, jlong h) {
+	(void)cls;
+	static char buffer[64 * 1024];
+	int n = lr_assist(CORE(h), buffer, (int)sizeof buffer);
+	if (n < 0 || n >= (int)sizeof buffer)
+		return NULL;
+	return (*env)->NewStringUTF(env, buffer);
+}

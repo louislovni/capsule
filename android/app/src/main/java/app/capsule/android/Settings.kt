@@ -10,6 +10,8 @@ class Settings(context: Context) {
 
     var ffSound by flag("ffSound", true)
     var battleSprites by flag("battleSprites", true)
+    /** The assistant's team in small over the game (GBA). */
+    var teamStrip by flag("teamStrip", true)
     var dsWeather by flag("dsWeather", true)
     var dynamicWeather by flag("dynamicWeather", true)
     var nature by flag("nature", true)

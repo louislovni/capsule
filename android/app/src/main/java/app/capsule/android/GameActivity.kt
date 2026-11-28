@@ -88,6 +88,11 @@ class GameActivity : ComponentActivity() {
     private lateinit var screenView: ScreenView
     private var paused = false
     private var tint by mutableIntStateOf(AColor.rgb(120, 170, 140))
+    /** The assistant: its latest read, whether it's open and on which member. */
+    private var assist by mutableStateOf<Assist.Data?>(null)
+    private var assistOpen by mutableStateOf(false)
+    private var assistMon by mutableIntStateOf(0)
+    private var teamStrip by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -110,6 +115,8 @@ class GameActivity : ComponentActivity() {
             finish()
         }
         session.onNotice = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
+        session.onAssist = { assist = it }
+        teamStrip = settings.teamStrip
         var frames = 0
         val screen = ScreenView(this)
         screen.look = settings.screenLook
@@ -225,10 +232,17 @@ class GameActivity : ComponentActivity() {
                     Spacer(Modifier.height(5.dp))
                 }
             }
+            // The assistant's team in small, top left of the picture.
+            val data = assist
+            if (teamStrip && data != null && data.team.isNotEmpty() && !editing) {
+                TeamStrip(data, Modifier.align(Alignment.TopStart).padding(start = 8.dp,
+                    top = with(density) { topInset.toDp() } + 6.dp)) { assistMon = it; assistOpen = true }
+            }
             if (editing) PadEditor(pad, game, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp)) { editing = false }
         }
         session.speed = speed
-        session.paused = editing || paused
+        session.paused = editing || paused || assistOpen
+        if (assistOpen) AssistantSheet(assist, assistMon) { assistOpen = false }
         if (menu) GameMenu(game, speed, { speed = it }, skin, { skin = it; settings.padSkin = it }, { menu = false; editing = true }) { menu = false }
     }
 
@@ -312,6 +326,12 @@ class GameActivity : ComponentActivity() {
                             SegmentedButton(selected = speed == s, onClick = { setSpeed(s) },
                                 shape = SegmentedButtonDefaults.itemShape(i, speeds.size)) { Text("x$s") }
                         }
+                    }
+                    if (!game.isDS) {
+                        ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et Pokémon de la zone") },
+                            trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
+                        Toggle("Équipe en petit à l'écran", "Les PV de ton équipe en haut de l'image ; touche-la pour l'assistant",
+                            settings.teamStrip, true) { settings.teamStrip = it; teamStrip = it; tick++ }
                     }
                     Choice("Rendu de l'image", Settings.LOOKS, settings.screenLook) { settings.screenLook = it; screenView.look = it; tick++ }
                     Toggle(if (bw == null) "Sprites animés (ajoute Noir/Blanc)" else "Sprites animés en combat", null,

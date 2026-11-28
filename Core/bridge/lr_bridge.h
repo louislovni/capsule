@@ -127,6 +127,10 @@ int lr_scene(const LRCore* core, int32_t* out, int count);
 /* BATTLE SPRITES: the player's Pokémon Black / White (2) cart whose animated pictures replace a GBA battle's (Emerald),
  * or NULL to stop. Emulation thread. */
 void lr_battle_sprites(LRCore* core, const char* ndsPath);
+/* Capsule's companion (the assistant): the running game's team (IVs, EVs, nature, stats, moves), place and the place's
+ * wild Pokemon with their odds, as JSON into out (cap bytes). Its length; more than cap - 1 = the size needed; -1 = none
+ * (a core without it, or no game read). On the emulation thread, between two frames. */
+int lr_assist(LRCore* core, char* out, int cap);
 
 /* MÉTÉO DS: the player's HeartGold / SoulSilver cart whose weather sprites replace a GBA game's rain, snow and sand, or NULL.
  * SAISONS: lr_ambience's seasons 0 off, 1 Black / White's, 2 the calendar's. Emulation thread. lr_scene's values 8 / 9 say
