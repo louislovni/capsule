@@ -135,7 +135,10 @@ object Cloud {
         val result = java.util.concurrent.LinkedBlockingQueue<Result<String>>()
         val acceptor = Thread {
             while (!server.isClosed) {
-                val socket = runCatching { server.accept() }.getOrElse { result.offer(Result.failure(IllegalStateException("délai dépassé"))); break }
+                val socket = try { server.accept() } catch (e: Exception) {
+                    result.offer(Result.failure(IllegalStateException("délai dépassé")))
+                    break
+                }
                 Thread { handle(socket, state, pkg)?.let { result.offer(it) } }.apply { isDaemon = true; start() }
             }
         }.apply { isDaemon = true; start() }
