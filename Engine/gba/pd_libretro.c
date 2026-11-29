@@ -2922,14 +2922,10 @@ static void bs_after_run(void) {
     }
     // Capsule: the battle decided (a catch's nickname, the win's last words): the game's own pictures again (its
     // sprites move on their own then, the animated ones would stay where they were).
+    // The player's own stays animated to the end (it doesn't move then; fainted, it's gone by its HP below).
     uint8_t outcome = 0;
     const uint32_t outcomeAt = game.cfg->battleMons == 0x02024084u ? 0x0202433Au : game.cfg->battleMons == 0x02023BE4u ? 0x02023E8Au : 0;
-    if (outcomeAt && pd_lr_read_memory(core, outcomeAt, &outcome, 1) && outcome) {
-      for (int b = 0; b < 4; b++)
-        bsMon[b].on = false;
-      pk_wide_battle_hide(tiles, centres, 0);
-      return;
-    }
+    const bool decided = outcomeAt && pd_lr_read_memory(core, outcomeAt, &outcome, 1) && outcome;
     // A battle opens with the trainer's back picture on the player's side, the foe's picture (other anims) facing it -
     // once both are up (FireRed's first frames hold two placeholder sprites with the same anims).
     uint32_t cb2 = 0;
@@ -2975,7 +2971,7 @@ static void bs_after_run(void) {
     }
     for (int b = 0; b < 4; b++) {
       bsMon[b].on = false;
-      if (b >= count || ids[b] >= 64)
+      if (b >= count || ids[b] >= 64 || (decided && (pos[b] & 1)))
         continue;
       uint8_t spr[0x44], mon[0x58];
       if (!pd_lr_read_memory(core, BS_SPRITES + ids[b] * 0x44u, spr, sizeof spr) ||
