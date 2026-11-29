@@ -29,6 +29,18 @@ struct AssistData: Decodable, Equatable {
         let hiddenPower: String?
 
         var title: String { egg ? "Œuf" : (nickname.isEmpty ? name : nickname) }
+        /// The IVs added up, out of 186 (6 x 31).
+        var ivTotal: Int? { ivs.map { $0.reduce(0, +) } }
+    }
+
+    struct Item: Decodable, Equatable {
+        let name: String
+        let count: Int
+    }
+
+    struct Pocket: Decodable, Equatable {
+        let pocket: String
+        let items: [Item]
     }
 
     struct Wild: Decodable, Equatable {
@@ -51,7 +63,12 @@ struct AssistData: Decodable, Equatable {
     let money: Int
     let team: [Mon]
     let foe: Mon?
+    /// In a battle: a wild one (false: a trainer's).
+    let wildBattle: Bool?
     let wild: [Method]
+    let bag: [Pocket]?
+    /// The place's wild species not caught yet.
+    let missing: Int?
 
     static let teamStripKey = "assistTeamStrip"
 
@@ -81,6 +98,21 @@ struct TeamStrip: View {
 
     var body: some View {
         HStack(spacing: 2) {
+            if let foe = data.foe, !foe.egg {
+                // In a battle: the foe, with its IVs added up (a wild one's tell if it's worth catching).
+                Button {
+                    open(0)
+                } label: {
+                    VStack(spacing: 0) {
+                        PokedexSprite(dex: foe.national, shiny: foe.shiny).frame(width: 30, height: 30)
+                        Text(foe.ivTotal.map { "IV \($0)" } ?? "IV ?")
+                            .font(.system(size: 8, weight: .heavy)).foregroundStyle(Color.capsuleCream)
+                    }
+                    .frame(width: 38)
+                    .background(Color(red: 0.75, green: 0.2, blue: 0.2).opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
             ForEach(Array(data.team.enumerated()), id: \.offset) { index, mon in
                 Button {
                     open(index)
@@ -115,32 +147,32 @@ struct TeamStrip: View {
 /// The assistant: ÉQUIPE (each member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild Pokémon and odds).
 struct AssistantView: View {
     let data: AssistData?
+    let map: CGImage?
     @State var picked: Int
     @State private var tab = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Assistant").font(.system(size: 30, weight: .heavy)).foregroundStyle(Color.capsuleCream)
-                    Spacer()
-                    Picker("", selection: $tab) {
-                        Text("Équipe").tag(0)
-                        Text("Zone").tag(1)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 170)
+                Text("Assistant").font(.system(size: 30, weight: .heavy)).foregroundStyle(Color.capsuleCream)
+                Picker("", selection: $tab) {
+                    Text("Équipe").tag(0)
+                    Text("Zone").tag(1)
+                    Text("Sac").tag(2)
+                    Text("Carte").tag(3)
                 }
+                .pickerStyle(.segmented)
                 if let data = data {
                     Text(data.place.isEmpty ? "Lieu inconnu" : data.place + (data.money >= 0 ? " · \(data.money) ¥" : ""))
                         .smallCaps(.capsuleCream, opacity: 0.55)
-                    if tab == 0 {
-                        team(data)
-                    } else {
-                        zone(data)
+                    switch tab {
+                    case 0: team(data)
+                    case 1: zone(data)
+                    case 2: bag(data)
+                    default: mapPage()
                     }
                 } else {
-                    Text("Pas de données pour ce jeu (pour l'instant : les jeux GBA).")
+                    Text("Pas de données pour ce jeu (pour l'instant : les jeux GBA et DS).")
                         .foregroundStyle(Color.capsuleCream.opacity(0.6))
                 }
             }
@@ -151,6 +183,12 @@ struct AssistantView: View {
     }
 
     @ViewBuilder private func team(_ data: AssistData) -> some View {
+        if let foe = data.foe {
+            // In a battle the foe comes first: a wild one's IVs say if it's worth catching.
+            Text(data.wildBattle == true ? "Pokémon sauvage" : "Adversaire").smallCaps(.capsuleCream)
+            MonCard(mon: foe)
+            Text("Ton équipe").smallCaps(.capsuleCream).padding(.top, 4)
+        }
         if data.team.isEmpty {
             Text("Pas encore de Pokémon dans l'équipe.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         } else {
@@ -171,14 +209,54 @@ struct AssistantView: View {
                 }
             }
             MonCard(mon: data.team[index])
-            if let foe = data.foe {
-                Text("Adversaire").smallCaps(.capsuleCream)
-                MonCard(mon: foe)
+        }
+    }
+
+    @ViewBuilder private func bag(_ data: AssistData) -> some View {
+        let pockets = (data.bag ?? []).filter { !$0.items.isEmpty }
+        if pockets.isEmpty {
+            Text("Le sac est vide.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+        } else {
+            ForEach(Array(pockets.enumerated()), id: \.offset) { _, pocket in
+                Text(pocket.pocket).smallCaps(.capsuleCream).padding(.top, 6)
+                VStack(spacing: 0) {
+                    ForEach(Array(pocket.items.enumerated()), id: \.offset) { k, item in
+                        HStack {
+                            Text(item.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.capsuleCream)
+                            Spacer()
+                            Text("× \(item.count)").font(.system(size: 15, weight: .heavy)).foregroundStyle(Color.capsuleCream.opacity(0.7))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        if k < pocket.items.count - 1 {
+                            Divider().overlay(Color.capsuleCream.opacity(0.08))
+                        }
+                    }
+                }
+                .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
         }
     }
 
+    @ViewBuilder private func mapPage() -> some View {
+        if let map = map {
+            Image(decorative: map, scale: 1)
+                .interpolation(.none)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text("Ta tête marque où tu es.").smallCaps(.capsuleCream, opacity: 0.4)
+        } else {
+            Text("Pas de carte pour ce jeu.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+        }
+    }
+
     @ViewBuilder private func zone(_ data: AssistData) -> some View {
+        if let missing = data.missing, !data.wild.isEmpty {
+            Text(missing == 0 ? "Tout est attrapé ici !" : missing == 1 ? "1 Pokémon pas encore attrapé ici" : "\(missing) Pokémon pas encore attrapés ici")
+                .font(.system(size: 16, weight: .heavy))
+                .foregroundStyle(missing == 0 ? Color(red: 0.5, green: 0.85, blue: 0.5) : Color.capsuleAccent)
+        }
         if data.wild.isEmpty {
             Text("Pas de Pokémon sauvages ici.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         } else {
@@ -255,9 +333,9 @@ private struct MonCard: View {
                         bar(mon.evs.flatMap { $0.indices.contains(s) ? $0[s] : nil }, max: 252, color: Color(red: 0.39, green: 0.71, blue: 0.96))
                     }
                 }
-                if let evs = mon.evs {
-                    Text("EV : \(evs.reduce(0, +)) / 510").smallCaps(.capsuleCream, opacity: 0.45)
-                }
+                Text([mon.ivTotal.map { "IV : \($0) / 186" }, mon.evs.map { "EV : \($0.reduce(0, +)) / 510" }]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .smallCaps(.capsuleCream, opacity: 0.45)
             }
             if !mon.moves.isEmpty {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {

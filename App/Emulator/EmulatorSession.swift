@@ -55,6 +55,8 @@ final class EmulatorSession: ObservableObject {
     @Published var notice: String?
     /// The assistant's latest read of the game (GBA and DS games; nil elsewhere).
     @Published private(set) var assist: AssistData?
+    /// The assistant's map: the region map with the player's head (read when the assistant opens).
+    @Published private(set) var assistMap: CGImage?
     /// The picture's average colour, refreshed about every second: the Capsule controller takes
     /// its tint from it. An object of its own, so that only the views painted with it redraw (a
     /// change here used to rebuild the whole game screen, an open menu included, every second).
@@ -649,6 +651,34 @@ final class EmulatorSession: ObservableObject {
     private var assistBuffer = [CChar](repeating: 0, count: 64 * 1024)
 
     /// The assistant: the core's read of the game, as JSON, decoded and handed to the screen.
+    /// The assistant opens: a fresh read of the game and its map, on the emulation thread (also while paused).
+    func refreshAssist() {
+        perform { [weak self] core in
+            self?.readAssist(core)
+            self?.readAssistMap(core)
+        }
+    }
+
+    private func readAssistMap(_ core: OpaquePointer) {
+        var w: Int32 = 0, h: Int32 = 0
+        var px = [UInt32](repeating: 0, count: 512 * 512)
+        let r = px.withUnsafeMutableBufferPointer { lr_assist_map(core, $0.baseAddress, Int32($0.count), &w, &h) }
+        var image: CGImage?
+        if r == 1, w > 0, h > 0 {
+            let data = px.withUnsafeBufferPointer { Data(buffer: UnsafeBufferPointer(rebasing: $0[0..<Int(w * h)])) }
+            if let provider = CGDataProvider(data: data as CFData) {
+                // 0xAARRGGBB words, little-endian.
+                let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+                image = CGImage(width: Int(w), height: Int(h), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Int(w) * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info, provider: provider, decode: nil,
+                                shouldInterpolate: false, intent: .defaultIntent)
+            }
+        }
+        DispatchQueue.main.async { [weak self] in
+            self?.assistMap = image
+        }
+    }
+
     private func readAssist(_ core: OpaquePointer) {
         let n = assistBuffer.withUnsafeMutableBufferPointer { lr_assist(core, $0.baseAddress, Int32($0.count)) }
         guard n > 0, Int(n) < assistBuffer.count else { return }

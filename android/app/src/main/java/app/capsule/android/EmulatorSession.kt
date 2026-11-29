@@ -103,6 +103,17 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
 
     /** The assistant's latest read (main thread). */
     var onAssist: ((Assist.Data) -> Unit)? = null
+    /** The assistant's map (the region map with the player), read when the assistant opens. */
+    var onAssistMap: ((Bitmap?) -> Unit)? = null
+
+    /** The assistant opens: a fresh read of the game and its map, on the emulation thread (also while paused). */
+    fun refreshAssist() = perform { core ->
+        Native.assist(core)?.let { json -> Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } } }
+        val px = Native.assistMap(core)
+        val bmp = if (px != null && px.size > 2 && px[0] > 0 && px[1] > 0)
+            Bitmap.createBitmap(px, 2, px[0], px[0], px[1], Bitmap.Config.ARGB_8888) else null
+        main.post { onAssistMap?.invoke(bmp) }
+    }
 
     private fun notice(text: String) = main.post { onNotice?.invoke(text) }
 

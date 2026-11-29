@@ -63,16 +63,19 @@ struct GameView: View {
         .background(Color.black.ignoresSafeArea())
         .overlay(alignment: .topLeading) {
             // The assistant's team in small, top left of the picture (a tap opens it).
-            if teamStrip, !padLayout.editing, let data = session.assist, !data.team.isEmpty {
+            if teamStrip, !padLayout.editing, let data = session.assist, !data.team.isEmpty || data.foe != nil {
                 TeamStrip(data: data) { assistMon = $0 }
                     .padding(.leading, 8)
                     .padding(.top, 6)
             }
         }
         .sheet(isPresented: Binding(get: { assistMon != nil }, set: { if !$0 { assistMon = nil } })) {
-            AssistantView(data: session.assist, picked: assistMon ?? 0)
+            AssistantView(data: session.assist, map: session.assistMap, picked: assistMon ?? 0)
         }
         .onChange(of: assistMon) { mon in
+            if mon != nil {
+                session.refreshAssist() // the latest read and the map, even with the game waiting
+            }
             session.setPaused(mon != nil || padLayout.editing || userPaused)
         }
         .overlay(alignment: .top) {

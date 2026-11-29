@@ -131,6 +131,9 @@ void lr_battle_sprites(LRCore* core, const char* ndsPath);
  * wild Pokemon with their odds, as JSON into out (cap bytes). Its length; more than cap - 1 = the size needed; -1 = none
  * (a core without it, or no game read). On the emulation thread, between two frames. */
 int lr_assist(LRCore* core, char* out, int cap);
+/* The assistant's map: the region map with the player's head, 0xAARRGGBB pixels into out (cap of them), *w x *h.
+ * 1 = drawn, -1 = out too small (*w, *h: the size needed), 0 = none. Emulation thread, between two frames. */
+int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h);
 
 /* MÉTÉO DS: the player's HeartGold / SoulSilver cart whose weather sprites replace a GBA game's rain, snow and sand, or NULL.
  * SAISONS: lr_ambience's seasons 0 off, 1 Black / White's, 2 the calendar's. Emulation thread. lr_scene's values 8 / 9 say

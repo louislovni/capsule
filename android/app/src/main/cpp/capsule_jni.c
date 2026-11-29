@@ -203,3 +203,19 @@ JNIEXPORT jstring JNICALL FN(assist)(JNIEnv* env, jclass cls, jlong h) {
 		return NULL;
 	return (*env)->NewStringUTF(env, buffer);
 }
+
+/* The assistant's map (lr_assist_map): [width, height, ARGB pixels...], or null. Emulation thread. */
+JNIEXPORT jintArray JNICALL FN(assistMap)(JNIEnv* env, jclass cls, jlong h) {
+	(void)cls;
+	static uint32_t px[512 * 512];
+	int w = 0, hh = 0;
+	if (lr_assist_map(CORE(h), px, 512 * 512, &w, &hh) != 1 || w <= 0 || hh <= 0)
+		return NULL;
+	jintArray out = (*env)->NewIntArray(env, 2 + w * hh);
+	if (!out)
+		return NULL;
+	jint size[2] = {w, hh};
+	(*env)->SetIntArrayRegion(env, out, 0, 2, size);
+	(*env)->SetIntArrayRegion(env, out, 2, w * hh, (const jint*)px);
+	return out;
+}

@@ -43,6 +43,8 @@ object Native {
     @JvmStatic external fun reset(core: Long)
     @JvmStatic external fun battleSprites(core: Long, ndsPath: String?)
     @JvmStatic external fun assist(core: Long): String?
+    /** The assistant's map: [width, height, ARGB pixels...], or null. Emulation thread. */
+    @JvmStatic external fun assistMap(core: Long): IntArray?
     @JvmStatic external fun weatherCart(core: Long, ndsPath: String?)
     @JvmStatic external fun follower(core: Long, ndsPath: String?)
     @JvmStatic external fun ambience(core: Long, dsWeather: Boolean, seasons: Int)

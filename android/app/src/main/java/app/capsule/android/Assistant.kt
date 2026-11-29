@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,10 +53,17 @@ object Assist {
         val natureDown: Int, val hiddenPower: String?,
     ) {
         val title get() = if (egg) "Œuf" else nickname.ifBlank { name }
+        /** The IVs added up, out of 186 (6 x 31). */
+        val ivTotal get() = ivs?.sum()
     }
+    class Item(val name: String, val count: Int)
+    class Pocket(val name: String, val items: List<Item>)
     class Wild(val national: Int, val name: String, val minLevel: Int, val maxLevel: Int, val percent: Int, val caught: Boolean)
     class Method(val id: Int, val name: String, val wild: List<Wild>)
-    class Data(val place: String, val money: Long, val team: List<Mon>, val foe: Mon?, val wild: List<Method>)
+    class Data(
+        val place: String, val money: Long, val team: List<Mon>, val foe: Mon?, val wildBattle: Boolean,
+        val wild: List<Method>, val bag: List<Pocket>, val missing: Int?,
+    )
 
     private fun ints(a: JSONArray?) = a?.let { arr -> (0 until arr.length()).map { arr.getInt(it) } }
 
@@ -79,7 +90,17 @@ object Assist {
                 })
             }
         } ?: emptyList()
-        Data(o.optString("place"), o.optLong("money", -1), team, o.optJSONObject("foe")?.let(::mon), wild)
+        val bag = o.optJSONArray("bag")?.let { a ->
+            (0 until a.length()).map { i ->
+                val p = a.getJSONObject(i)
+                val list = p.optJSONArray("items") ?: JSONArray()
+                Pocket(p.optString("pocket"), (0 until list.length()).map { j ->
+                    Item(list.getJSONObject(j).optString("name"), list.getJSONObject(j).optInt("count"))
+                })
+            }
+        } ?: emptyList()
+        Data(o.optString("place"), o.optLong("money", -1), team, o.optJSONObject("foe")?.let(::mon),
+            o.optBoolean("wildBattle"), wild, bag, if (o.has("missing")) o.optInt("missing") else null)
     }.getOrNull()
 
     /** pd_guide.h's PD_WILD_METHODS, in French. */
@@ -102,6 +123,14 @@ private fun hpColor(f: Float) = when { f > 0.5f -> Color(0xFF6FD46F); f > 0.2f -
 fun TeamStrip(data: Assist.Data, modifier: Modifier = Modifier, open: (Int) -> Unit) {
     Row(modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 4.dp, vertical = 3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        data.foe?.takeIf { !it.egg }?.let { foe ->
+            // In a battle: the foe, with its IVs added up (a wild one's tell if it's worth catching).
+            Column(Modifier.width(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x8CBF3333)).clickable { open(0) },
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                PokemonSprite(foe.national, Modifier.size(30.dp), shiny = foe.shiny)
+                Text(foe.ivTotal?.let { "IV $it" } ?: "IV ?", color = Capsule.cream, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            }
+        }
         data.team.forEachIndexed { i, m ->
             Column(Modifier.width(34.dp).clickable { open(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
@@ -120,28 +149,33 @@ fun TeamStrip(data: Assist.Data, modifier: Modifier = Modifier, open: (Int) -> U
 /** The assistant: ÉQUIPE (every member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild Pokémon, with their odds). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssistantSheet(data: Assist.Data?, firstMon: Int, close: () -> Unit) {
+fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: Int, close: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var picked by remember { mutableIntStateOf(firstMon) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Capsule.black) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BigTitle("Assistant", size = 28)
-                Spacer(Modifier.weight(1f))
-                listOf("Équipe", "Zone").forEachIndexed { i, label ->
-                    Text(label, Modifier.padding(start = 6.dp).clip(CircleShape)
+            BigTitle("Assistant", size = 28)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Équipe", "Zone", "Sac", "Carte").forEachIndexed { i, label ->
+                    Text(label, Modifier.weight(1f).clip(CircleShape)
                         .background(if (tab == i) Capsule.accent else Capsule.panel).clickable { tab = i }
-                        .padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        .padding(vertical = 8.dp), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
             if (data == null) {
-                Text("Pas de données pour ce jeu (pour l'instant : les jeux GBA).", color = Capsule.cream.copy(alpha = 0.6f),
+                Text("Pas de données pour ce jeu (pour l'instant : les jeux GBA et DS).", color = Capsule.cream.copy(alpha = 0.6f),
                     modifier = Modifier.padding(vertical = 24.dp))
                 return@Column
             }
             SmallCaps(data.place.ifBlank { "Lieu inconnu" } + if (data.money >= 0) " · ${data.money} ¥" else "", Modifier.padding(top = 4.dp, bottom = 10.dp))
-            if (tab == 0) TeamPage(data, picked) { picked = it } else ZonePage(data)
+            when (tab) {
+                0 -> TeamPage(data, picked) { picked = it }
+                1 -> ZonePage(data)
+                2 -> BagPage(data)
+                else -> MapPage(map)
+            }
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -149,6 +183,20 @@ fun AssistantSheet(data: Assist.Data?, firstMon: Int, close: () -> Unit) {
 
 @Composable
 private fun TeamPage(data: Assist.Data, picked: Int, pick: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().height(520.dp).verticalScroll(rememberScrollState())) { TeamPageBody(data, picked, pick) }
+}
+
+@Composable
+private fun TeamPageBody(data: Assist.Data, picked: Int, pick: (Int) -> Unit) {
+    data.foe?.let {
+        // In a battle the foe comes first: a wild one's IVs say if it's worth catching.
+        SmallCaps(if (data.wildBattle) "Pokémon sauvage" else "Adversaire")
+        Spacer(Modifier.height(6.dp))
+        MonCard(it)
+        Spacer(Modifier.height(12.dp))
+        SmallCaps("Ton équipe")
+        Spacer(Modifier.height(6.dp))
+    }
     if (data.team.isEmpty()) { Text("Pas encore de Pokémon dans l'équipe.", color = Capsule.cream.copy(alpha = 0.6f)); return }
     val i = picked.coerceIn(0, data.team.size - 1)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -161,12 +209,40 @@ private fun TeamPage(data: Assist.Data, picked: Int, pick: (Int) -> Unit) {
     }
     Spacer(Modifier.height(10.dp))
     MonCard(data.team[i])
-    data.foe?.let {
-        Spacer(Modifier.height(12.dp))
-        SmallCaps("Adversaire")
-        Spacer(Modifier.height(6.dp))
-        MonCard(it)
+}
+
+@Composable
+private fun BagPage(data: Assist.Data) {
+    val pockets = data.bag.filter { it.items.isNotEmpty() }
+    if (pockets.isEmpty()) {
+        Text("Le sac est vide.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
+        return
     }
+    LazyColumn(Modifier.fillMaxWidth().height(520.dp), contentPadding = PaddingValues(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        pockets.forEachIndexed { p, pocket ->
+            item(key = "p$p") { SmallCaps(pocket.name, Modifier.padding(top = 8.dp)) }
+            items(pocket.items.size, key = { "i${p}_$it" }) { k ->
+                val item = pocket.items[k]
+                Row(Modifier.fillMaxWidth().panel(14).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.name, Modifier.weight(1f), color = Capsule.cream, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("× ${item.count}", color = Capsule.cream.copy(alpha = 0.7f), fontWeight = FontWeight.Black, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapPage(map: android.graphics.Bitmap?) {
+    if (map == null) {
+        Text("Pas de carte pour ce jeu.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
+        return
+    }
+    androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.fillMaxWidth().aspectRatio(map.width.toFloat() / map.height)
+        .clip(RoundedCornerShape(16.dp)), filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+    SmallCaps("Ta tête marque où tu es.", Modifier.padding(top = 8.dp), alpha = 0.4f)
 }
 
 @Composable
@@ -198,7 +274,7 @@ private fun MonCard(m: Assist.Mon) {
                     Bar(m.evs?.getOrNull(s), 252, Color(0xFF64B5F6), Modifier.weight(1f))
                 }
             }
-            m.evs?.let { SmallCaps("EV : ${it.sum()} / 510", alpha = 0.45f) }
+            SmallCaps(listOfNotNull(m.ivTotal?.let { "IV : $it / 186" }, m.evs?.let { "EV : ${it.sum()} / 510" }).joinToString(" · "), alpha = 0.45f)
         }
         if (m.moves.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -237,6 +313,11 @@ private fun Bar(value: Int?, max: Int, color: Color, modifier: Modifier) {
 
 @Composable
 private fun ZonePage(data: Assist.Data) {
+    if (data.wild.isNotEmpty()) data.missing?.let { n ->
+        Text(when (n) { 0 -> "Tout est attrapé ici !"; 1 -> "1 Pokémon pas encore attrapé ici"; else -> "$n Pokémon pas encore attrapés ici" },
+            color = if (n == 0) Color(0xFF81D981) else Capsule.accent, fontWeight = FontWeight.Black, fontSize = 16.sp,
+            modifier = Modifier.padding(bottom = 6.dp))
+    }
     if (data.wild.isEmpty()) {
         Text("Pas de Pokémon sauvages ici.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
         return

@@ -92,6 +92,7 @@ class GameActivity : ComponentActivity() {
     private var assist by mutableStateOf<Assist.Data?>(null)
     private var assistOpen by mutableStateOf(false)
     private var assistMon by mutableIntStateOf(0)
+    private var assistMap by mutableStateOf<android.graphics.Bitmap?>(null)
     private var teamStrip by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,6 +117,7 @@ class GameActivity : ComponentActivity() {
         }
         session.onNotice = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         session.onAssist = { assist = it }
+        session.onAssistMap = { assistMap = it }
         teamStrip = settings.teamStrip
         var frames = 0
         val screen = ScreenView(this)
@@ -234,7 +236,7 @@ class GameActivity : ComponentActivity() {
             }
             // The assistant's team in small, top left of the picture.
             val data = assist
-            if (teamStrip && data != null && data.team.isNotEmpty() && !editing) {
+            if (teamStrip && data != null && (data.team.isNotEmpty() || data.foe != null) && !editing) {
                 TeamStrip(data, Modifier.align(Alignment.TopStart).padding(start = 8.dp,
                     top = with(density) { topInset.toDp() } + 6.dp)) { assistMon = it; assistOpen = true }
             }
@@ -242,7 +244,10 @@ class GameActivity : ComponentActivity() {
         }
         session.speed = speed
         session.paused = editing || paused || assistOpen
-        if (assistOpen) AssistantSheet(assist, assistMon) { assistOpen = false }
+        if (assistOpen) {
+            LaunchedEffect(Unit) { session.refreshAssist() } // the latest read and the map, with the game waiting
+            AssistantSheet(assist, assistMap, assistMon) { assistOpen = false }
+        }
         if (menu) GameMenu(game, speed, { speed = it }, skin, { skin = it; settings.padSkin = it }, { menu = false; editing = true }) { menu = false }
     }
 
