@@ -116,7 +116,7 @@ struct CompatView: View {
     }
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "Tous", official = "Officiels", hacks = "Hacks", pokedaisy = "PokeDaisy"
+        case all = "Tous", official = "Officiels", hacks = "Hacks", pokedaisy = "Assistant"
         var id: String { rawValue }
     }
 
@@ -190,7 +190,7 @@ struct CompatView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Se joue : tous les jeux de la liste, et les autres aussi", systemImage: "play.circle")
             Label("iPhone / PC : le compagnon de Capsule (équipe, combats, carte, guide pendant le jeu)", systemImage: "iphone")
-            Label("PokeDaisy : le compagnon de l'app PokeDaisy, celui de Capsule sur Android", systemImage: "sparkles")
+            Label("Assistant : le jeu est reconnu (HUD, assistant)", systemImage: "sparkles")
             Label("Banque : boîtes, banque, Pokédex et échanges", systemImage: "archivebox")
             HStack(spacing: 12) {
                 CompatBadge(state: .yes, text: "oui")
@@ -276,7 +276,7 @@ private struct CompatRow: View {
             }
             HStack(spacing: 12) {
                 CompatBadge(state: game.companion ? .yes : .no, text: "iPhone / PC")
-                CompatBadge(state: game.pokedaisy ? .yes : .no, text: "PokeDaisy")
+                CompatBadge(state: game.pokedaisy ? .yes : .no, text: "Assistant")
                 CompatBadge(state: game.bank == "yes" ? .yes : game.bank == "likely" ? .likely : .no, text: "Banque")
             }
             if let base = game.base {

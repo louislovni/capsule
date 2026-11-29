@@ -12,3 +12,4 @@ android/app/build/
 android/app/.cxx/
 android/keystore.properties
 android/local.properties
+__pycache__/

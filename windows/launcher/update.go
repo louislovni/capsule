@@ -221,7 +221,7 @@ func install(dir, zipPath string) error {
 			if err := os.Rename(target, old); err != nil {
 				os.Remove(tmp)
 				undo()
-				return fmt.Errorf("%s est utilisé (ferme PokeDaisy) : %v", name, err)
+				return fmt.Errorf("%s est utilisé (ferme le jeu) : %v", name, err)
 			}
 		}
 		if err := os.Rename(tmp, target); err != nil {

@@ -120,5 +120,6 @@ Bon à savoir
   - La banque, le Pokédex et les échanges sont sur la page web :
     https://louislovni.github.io/capsule
 
-Capsule est un logiciel libre (GPL 3), construit sur PokeDaisy, mGBA et
-DSperate : voir le dossier "licenses". Aucun jeu n'est fourni.
+Capsule est un logiciel libre (GPL 3), construit sur mGBA, DSperate et
+le moteur de PokeDaisy : voir le dossier "licenses". Aucun jeu n'est fourni.
+Based on PokeDaisy by Lidor Itzhari - https://github.com/lidor30/pokedaisy

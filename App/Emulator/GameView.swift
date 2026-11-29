@@ -484,7 +484,7 @@ struct GameView: View {
     @ViewBuilder
     private var moreMenu: some View {
         if let info = session.companionInfo {
-            Section("PokeDaisy") {
+            Section("Jeu") {
                 Text(info)
             }
         }

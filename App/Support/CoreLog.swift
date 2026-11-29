@@ -38,7 +38,7 @@ enum CoreLog {
     /// PokeDaisy's reasons, in French.
     private static let reasons = [
         "Not a version the companion knows": "version que le compagnon ne connaît pas",
-        "ROM hacks aren't supported on 3DS yet": "hack dont cette version n'est pas reconnue (PokeDaisy identifie chaque hack par l'empreinte exacte de sa ROM)",
+        "ROM hacks aren't supported on 3DS yet": "hack dont cette version n'est pas reconnue (Capsule identifie chaque hack par l'empreinte exacte de sa ROM)",
         "This revision isn't supported yet": "révision du jeu pas encore prise en charge",
         "Not a game the 3DS companion knows yet": "jeu que le compagnon ne connaît pas",
         "Not a Game Boy game the companion knows": "jeu Game Boy que le compagnon ne connaît pas",
@@ -51,8 +51,8 @@ enum CoreLog {
         if isDS {
             guard let line = lines.last(where: { $0.contains("PokeDaisy DS: companion") }) else { return nil }
             return line.contains("enabled")
-                ? (true, "Compagnon PokeDaisy actif")
-                : (false, "PokeDaisy ne connaît pas cette cartouche : le jeu tourne sans son compagnon")
+                ? (true, "Jeu reconnu : HUD et assistant actifs")
+                : (false, "Capsule ne connaît pas cette cartouche : le jeu tourne sans HUD ni assistant")
         }
         // "pokedaisy: TITLE, sha1 HEX" then " - REASON" when the companion can't read the game.
         guard let line = lines.last(where: { $0.hasPrefix("pokedaisy: ") }) else { return nil }
@@ -64,8 +64,8 @@ enum CoreLog {
         let sha1 = reasonParts.first ?? ""
         if reasonParts.count > 1 {
             let reason = reasonParts.dropFirst().joined(separator: " - ")
-            return (false, "Compagnon PokeDaisy indisponible pour cette ROM (\(title)) : \(reasons[reason] ?? reason). SHA-1 \(sha1)")
+            return (false, "HUD et assistant indisponibles pour cette ROM (\(title)) : \(reasons[reason] ?? reason). SHA-1 \(sha1)")
         }
-        return (true, "PokeDaisy : \(title)")
+        return (true, "Jeu reconnu : \(title)")
     }
 }

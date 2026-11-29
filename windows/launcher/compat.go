@@ -96,7 +96,7 @@ func compatDetails(g compatGame, owned []compatOwned, sha string) string {
 		kind = "Hack"
 	}
 	lines := []string{kind, "Compagnon sur PC : " + yesNo(map[bool]string{true: "yes"}[g.Companion]),
-		"Compagnon PokeDaisy (Android) : " + yesNo(map[bool]string{true: "yes"}[g.Pokedaisy]),
+		"Assistant : " + yesNo(map[bool]string{true: "yes"}[g.Pokedaisy]),
 		"Banque Capsule : " + yesNo(g.Bank)}
 	if g.Base != nil {
 		lines = append(lines, "ROM d'origine : "+g.Base.Title)

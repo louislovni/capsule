@@ -70,7 +70,7 @@ struct PokeDaisySettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Le HUD, l'image et les écrans DS de PokeDaisy. Ils s'appliquent au prochain lancement d'un jeu. Le compagnon, c'est l'assistant de Capsule (bouton X, ou une touche sur le HUD).")
+                Text("Le HUD, l'image et les écrans DS. Ils s'appliquent au prochain lancement d'un jeu. L'assistant s'ouvre avec le bouton X ou une touche sur le HUD.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -130,7 +130,7 @@ struct PokeDaisySettingsView: View {
                 Text("Le bouton ÉCRANS change aussi la disposition en jeu.")
             }
         }
-        .navigationTitle("Réglages PokeDaisy")
+        .navigationTitle("Réglages du jeu")
         .onAppear {
             gba.load()
             ds.load()

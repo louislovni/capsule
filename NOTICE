@@ -7,25 +7,25 @@ version 3 (see LICENSE).
 It builds on the work of others:
 
 PokeDaisy  -  https://pokedaisy.com  -  https://github.com/lidor30/pokedaisy
-  The game runs on PokeDaisy's libretro core (pokedaisy_gbc_libretro): mGBA
-  with PokeDaisy's companion, HUD, quick menu, EXPAND and field shortcuts built
-  in. Copyright (c) PokeDaisy's authors. GNU GPL v3. It is not copied into this
-  repository: scripts/build_core.sh downloads a pinned revision of our fork,
-  https://github.com/louislovni/pokedaisy (branch capsule: upstream PokeDaisy
-  plus Capsule's changes, listed in its CAPSULE.md, under the same GPL v3).
-  Its own NOTICE lists what it bundles.
+  Based on PokeDaisy by Lidor Itzhari - https://github.com/lidor30/pokedaisy
+  Capsule's engine (Engine/: the GBA / Game Boy and DS cores, the HUD, the quick
+  menu, EXPAND, the DS on one screen, co-op) is PokeDaisy's code, taken from
+  our former fork https://github.com/louislovni/pokedaisy with Capsule's changes
+  and what Capsule doesn't use left out. Copyright (c) PokeDaisy's authors.
+  GNU GPL v3 with its section 7(b) attribution term (Engine/NOTICE, kept
+  whole: it also lists what the engine bundles).
   Core/pkcore/pk_profiles_gen.c (per-game memory addresses) is generated from
   PokeDaisy's gamedata by tools/gen_profiles.py.
   Capsule is not made or endorsed by PokeDaisy's authors.
 
 DSperate  -  https://github.com/lidor30/pokedaisy (third_party/dsperate-lr)
-  The Nintendo DS emulator inside PokeDaisy's DS core (pokedaisy_ds_libretro),
-  built without its JIT. GNU GPL v3. Fetched by PokeDaisy's build; the fork
-  changes its 3D engine for EXPAND (third_party/patches/dsperate-capsule.patch).
+  The Nintendo DS emulator inside the engine's DS core (pokedaisy_ds_libretro),
+  built without its JIT. GNU GPL v3. A submodule (Engine/third_party/dsperate-lr);
+  Engine/third_party/patches/dsperate-capsule.patch changes its 3D engine for EXPAND.
 
 mGBA  -  https://mgba.io  -  https://github.com/mgba-emu/mgba
-  The emulator inside PokeDaisy's core. Copyright (c) Jeffrey Pfau and
-  contributors. Mozilla Public License 2.0. Fetched by PokeDaisy's build.
+  The emulator inside the engine's GBA core. Copyright (c) Jeffrey Pfau and
+  contributors. Mozilla Public License 2.0. A submodule (Engine/third_party/mgba).
 
 pret disassemblies  -  https://github.com/pret/pokered, https://github.com/pret/pokecrystal
   Core/pkcore/pk_gbdata_gen.c (base stats, species order, items, places of the

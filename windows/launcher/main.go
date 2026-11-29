@@ -79,9 +79,9 @@ func main() {
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	if account != nil {
-		fmt.Println("PokeDaisy est lancé. Chaque sauvegarde faite dans le jeu part dans le cloud quelques secondes après.")
+		fmt.Println("Le jeu est lancé. Chaque sauvegarde faite dans le jeu part dans le cloud quelques secondes après.")
 	} else {
-		fmt.Println("PokeDaisy est lancé.")
+		fmt.Println("Le jeu est lancé.")
 	}
 	done := make(chan struct{})
 	watching := make(chan struct{})
@@ -94,7 +94,7 @@ func main() {
 		close(watching)
 	}
 	if err := cmd.Run(); err != nil {
-		fmt.Println("PokeDaisy s'est arrêté :", err)
+		fmt.Println("Le jeu s'est arrêté :", err)
 	}
 	close(done)
 	<-watching // a push under way ends before the last sync

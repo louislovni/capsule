@@ -1,12 +1,14 @@
 # Capsule
 
-Le compagnon de [PokeDaisy](https://pokedaisy.com) sur iPhone, avec une banque Pokémon en plus.
+Jouer aux Pokémon GBA, Game Boy et DS sur iPhone, Android et PC, avec un assistant (IV, EV, zone, sac,
+carte), un HUD, le jeu à deux et une banque Pokémon.
 
-Les jeux tournent sur le cœur libretro de PokeDaisy : mGBA avec, intégrés, son compagnon (équipe,
-sac, carte, Pokédex, guide, combat), son HUD, son menu rapide (PC, Vol, Repousse, vélo, rencontres),
-EXPAND et ses autres outils. Capsule fournit l'enveloppe iOS (image, son, boutons, toucher,
-sauvegardes, états, vitesse) et la **banque** : déposer les Pokémon du PC d'une partie et les
-retirer dans une autre de la même génération, avec une fiche détaillée.
+Les jeux tournent sur le moteur de Capsule (`Engine/`) : mGBA et DSperate avec, intégrés, le HUD, le
+menu rapide (PC, Vol, Repousse, vélo, rencontres), EXPAND, la DS sur un seul écran et le jeu à deux.
+Ce moteur vient de PokeDaisy. Capsule fournit les applications (image, son, boutons, toucher,
+sauvegardes, cloud), l'**assistant** et la **banque**.
+
+Based on PokeDaisy by Lidor Itzhari - https://github.com/lidor30/pokedaisy
 
 Game Boy Advance, Game Boy, Game Boy Color et Nintendo DS. Aucun jeu n'est fourni : il faut tes
 propres ROM.
@@ -14,8 +16,8 @@ Capsule n'est ni fait ni approuvé par les auteurs de PokeDaisy.
 
 ## Commandes
 
-- **GBA / Game Boy** : **X** ouvre le compagnon de PokeDaisy, **Y** son menu rapide.
-- **DS** : A, B, X, Y sont ceux du jeu. La rangée entre L et R donne COMPAGNON, MENU (menu
+- **GBA / Game Boy** : **X** ouvre l'assistant, **Y** le menu rapide.
+- **DS** : A, B, X, Y sont ceux du jeu. La rangée entre L et R donne ASSISTANT, MENU (menu
   rapide), ÉCRANS (passe d'une disposition à l'autre : un seul écran, côte à côte...) et TACTILE
   (fait apparaître l'écran tactile). Le cœur DS tourne sans JIT (iOS l'interdit) : il lui faut un
   iPhone récent.

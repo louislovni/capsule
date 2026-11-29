@@ -238,7 +238,7 @@ struct LibraryView: View {
                 .buttonStyle(SquishStyle())
                 HStack(spacing: 10) {
                     NavigationLink(value: Route.settings) {
-                        pill("slider.horizontal.3", "Réglages PokeDaisy")
+                        pill("slider.horizontal.3", "Réglages du jeu")
                     }
                     NavigationLink(value: Route.gamepad) {
                         pill("gamecontroller", "Manette")

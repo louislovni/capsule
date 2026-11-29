@@ -135,7 +135,7 @@ struct GamepadSettingsView: View {
             Section("Les autres boutons") {
                 row("Croix et stick gauche", "Directions")
                 row("L1 / R1", "L / R")
-                row("L2 / R2", "L2 / R2 de PokeDaisy")
+                row("L2 / R2", "DS : assistant (L2), écrans (R2)")
                 row("Menu (Options, ≡)", "Start")
                 row("Vue (Share, ⧉)", "Select")
                 row("Stick droit enfoncé", "Change la vitesse")

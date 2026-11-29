@@ -1,34 +1,25 @@
 #!/bin/sh
-# Fetches PokeDaisy - our fork's capsule branch, upstream plus Capsule's changes (CAPSULE.md there) -
-# with the mGBA and DSperate it pins, and builds the C side of the app.
+# Builds the C side of the app from Engine/ (Capsule's engine: the two cores, the HUD, the quick menu, EXPAND, the DS on
+# one screen, co-op, the assistant's reads; first taken from PokeDaisy, GPL-3.0, credited in Engine/NOTICE) with the mGBA
+# and DSperate it pins as submodules.
 #   scripts/build_core.sh ios    -> build/core-ios/libcapsulecore.a
 #                                   build/frameworks/{pokedaisy_gbc,pokedaisy_ds}.framework
 #   scripts/build_core.sh host   -> build/core-host, then runs the tests (any Unix)
-#   scripts/build_core.sh android -> PokeDaisy fetched and prepared only (android/'s Gradle build compiles it)
-#   scripts/build_core.sh windows -> build/Capsule-Windows.zip: PokeDaisy's desktop frontend, the two cores,
+#   scripts/build_core.sh android -> the engine prepared only (android/'s Gradle build compiles it)
+#   scripts/build_core.sh windows -> build/Capsule-Windows.zip: the desktop frontend, the two cores,
 #                                   SDL2 and Capsule.exe (windows/launcher: sign-in and cloud saves).
 #                                   Needs mingw-w64 and Go; GOOGLE_DESKTOP_CLIENT_ID / _SECRET for the sign-in.
 set -eu
 
-POKEDAISY_COMMIT=07c69afac197d2659acf562c3ca4572318b43b6a
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TARGET="${1:-host}"
-SRC="$ROOT/Vendor/pokedaisy"
+SRC="$ROOT/Engine"
 OUT="$ROOT/build/core-$TARGET"
 
-if [ ! -d "$SRC/.git" ]; then
-	mkdir -p "$ROOT/Vendor"
-	git init -q "$SRC"
-	git -C "$SRC" remote add origin https://github.com/louislovni/pokedaisy.git
-fi
-if [ "$(git -C "$SRC" rev-parse HEAD 2>/dev/null || true)" != "$POKEDAISY_COMMIT" ]; then
-	git -C "$SRC" fetch -q --depth 1 origin "$POKEDAISY_COMMIT"
-	git -C "$SRC" checkout -q --force FETCH_HEAD
-fi
-git -C "$SRC" submodule update -q --init --depth 1 third_party/mgba
-git -C "$SRC" submodule update -q --init --recursive --depth 1 third_party/dsperate-lr
+git -C "$ROOT" submodule update -q --init --depth 1 Engine/third_party/mgba
+git -C "$ROOT" submodule update -q --init --recursive --depth 1 Engine/third_party/dsperate-lr
 
-# Start from the files as committed: the fork's CMake applies its DSperate patch at configure time
+# Start from the files as committed: the engine's CMake applies its DSperate patch at configure time
 # (third_party/patches/dsperate-capsule.patch), and the steps below change a few more.
 git -C "$SRC/third_party/mgba" checkout -q -- CMakeLists.txt
 git -C "$SRC/third_party/dsperate-lr/DSperate" checkout -q -- \
@@ -98,8 +89,8 @@ PLIST
 	ls -l "$OUT/libcapsulecore.a"
 	;;
 android)
-	# Capsule for Android (android/, scripts/build_android.sh): PokeDaisy fetched and prepared; Gradle's CMake builds it.
-	echo "PokeDaisy ready for Android in $SRC"
+	# Capsule for Android (android/, scripts/build_android.sh): the engine prepared; Gradle's CMake builds it.
+	echo "Engine ready for Android in $SRC"
 	;;
 host)
 	cmake -S "$ROOT/Core" -B "$OUT" -DCMAKE_BUILD_TYPE=Release
@@ -122,7 +113,7 @@ windows)
 	# shellcheck disable=SC2086
 	cmake --build "$OUT" --target $CORES -j 4
 	cmake -S "$ROOT/windows" -B "$ROOT/build/win-frontend" -DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_TOOLCHAIN_FILE="$ROOT/Core/win/mingw.cmake" -DPOKEDAISY_DIR="$SRC" -DSDL2_ROOT="$SDL_ROOT"
+		-DCMAKE_TOOLCHAIN_FILE="$ROOT/Core/win/mingw.cmake" -DSDL2_ROOT="$SDL_ROOT"
 	cmake --build "$ROOT/build/win-frontend" -j 4
 	VERSION="${CAPSULE_VERSION:-dev}"
 	# The cloud sync against a fake Firestore first (cloud_test.go): two devices, clock footers, conflicts.
@@ -142,16 +133,15 @@ windows)
 	cp "$ROOT/windows/roms-LISEZMOI.txt" "$PKG/roms/LISEZMOI.txt"
 	cp "$ROOT/LICENSE" "$PKG/licenses/Capsule-GPL-3.0.txt"
 	cp "$ROOT/NOTICE" "$PKG/licenses/Capsule-NOTICE.txt"
-	cp "$SRC/LICENSE" "$PKG/licenses/PokeDaisy-LICENSE.txt"
-	cp "$SRC/NOTICE" "$PKG/licenses/PokeDaisy-NOTICE.txt"
+	cp "$SRC/LICENSE" "$PKG/licenses/Engine-GPL-3.0.txt"
+	cp "$SRC/NOTICE" "$PKG/licenses/Engine-NOTICE.txt"
 	cp "$SRC/third_party/mgba/LICENSE" "$PKG/licenses/mGBA-MPL-2.0.txt"
 	cp "$SDL_DIR/SDL2-$SDL_VERSION/LICENSE.txt" "$PKG/licenses/SDL2-zlib.txt"
 	cp "$ROOT/Core/third_party/monocypher/LICENCE.md" "$PKG/licenses/Monocypher-LICENCE.md"
 	cp "$ROOT/Core/third_party/mdns/LICENSE" "$PKG/licenses/mdns-Unlicense.txt"
 	(cd "$SRC/third_party/dsperate-lr" && find . -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) \
 		-not -path './.git/*' | while read -r f; do mkdir -p "$PKG/licenses/dsperate-lr/$(dirname "$f")"; cp "$f" "$PKG/licenses/dsperate-lr/$f"; done)
-	printf 'Capsule %s pour Windows\nSource : https://github.com/louislovni/capsule\nPokeDaisy : https://github.com/louislovni/pokedaisy (%s)\n' \
-		"$VERSION" "$POKEDAISY_COMMIT" > "$PKG/SOURCE.txt"
+	printf 'Capsule %s pour Windows\nSource : https://github.com/louislovni/capsule\n' "$VERSION" > "$PKG/SOURCE.txt"
 	rm -f "$ROOT/build/Capsule-Windows.zip"
 	(cd "$ROOT/build/win-package" && zip -qr9 "$ROOT/build/Capsule-Windows.zip" Capsule)
 	ls -l "$ROOT/build/Capsule-Windows.zip"

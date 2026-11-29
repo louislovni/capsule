@@ -1,0 +1,8 @@
+[submodule "Engine/third_party/mgba"]
+	path = Engine/third_party/mgba
+	url = https://github.com/mgba-emu/mgba.git
+	ignore = dirty
+[submodule "Engine/third_party/dsperate-lr"]
+	path = Engine/third_party/dsperate-lr
+	url = https://github.com/thwonp/dsperate-lr.git
+	ignore = dirty

@@ -11,9 +11,9 @@
 cmake_minimum_required(VERSION 3.18)
 project(CapsuleCore C CXX)
 
-set(POKEDAISY_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Vendor/pokedaisy" CACHE PATH "PokeDaisy source tree")
-if(NOT EXISTS "${POKEDAISY_DIR}/libretro/CMakeLists.txt")
-	message(FATAL_ERROR "PokeDaisy not found in ${POKEDAISY_DIR}. Run scripts/build_core.sh, which fetches it.")
+set(ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../Engine" CACHE PATH "Capsule's engine (the two cores)")
+if(NOT EXISTS "${ENGINE_DIR}/third_party/mgba/CMakeLists.txt")
+	message(FATAL_ERROR "The engine's emulators aren't there: git submodule update --init --recursive Engine/third_party")
 endif()
 if(WIN32)
 	# Windows: the few POSIX calls PokeDaisy's sources make (win/compat.h), and libraries with no "lib" prefix.
@@ -25,12 +25,12 @@ if(WIN32)
 	# Self-contained DLLs: the C/C++ runtimes and threads linked in; files open in binary mode.
 	set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -static-libgcc -static-libstdc++ -Wl,-Bstatic,--whole-archive -lwinpthread -Wl,--no-whole-archive,-Bdynamic")
 endif()
-add_subdirectory("${POKEDAISY_DIR}/libretro" pokedaisy EXCLUDE_FROM_ALL)
+add_subdirectory("${ENGINE_DIR}/gba" engine-gba EXCLUDE_FROM_ALL)
 set(DSPERATE_JIT OFF CACHE BOOL "" FORCE)
 # No EGL / OpenGL ES on iOS: the DS core draws its 3D in software.
 set(DSPERATE_GLES OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
-add_subdirectory("${POKEDAISY_DIR}/linux/libretro-ds" pokedaisy-ds EXCLUDE_FROM_ALL)
+add_subdirectory("${ENGINE_DIR}/ds" engine-ds EXCLUDE_FROM_ALL)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -62,7 +62,7 @@ target_compile_options(xdelta PRIVATE -w)
 
 add_library(bridge OBJECT bridge/lr_bridge.c)
 target_include_directories(bridge PUBLIC bridge)
-target_include_directories(bridge PRIVATE "${POKEDAISY_DIR}/third_party/mgba/src/platform/libretro")
+target_include_directories(bridge PRIVATE "${ENGINE_DIR}/third_party/mgba/src/platform/libretro")
 target_compile_options(bridge PRIVATE -Wall -Wextra)
 
 # Co-op (PokeDaisy's link, its bytes on the wire): crypto, Noise IK, the transport, pairing and the link; Monocypher's X25519.
@@ -111,7 +111,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 	target_include_directories(test_bridge PRIVATE bridge)
 	target_compile_definitions(test_bridge PRIVATE
 		GBC_CORE="$<TARGET_FILE:pokedaisy_gbc_libretro>" DS_CORE="$<TARGET_FILE:pokedaisy_ds_libretro>"
-		DS_DIAGNOSTIC_SCRIPT="${POKEDAISY_DIR}/linux/dsperate/make_diagnostic.py")
+		DS_DIAGNOSTIC_SCRIPT="${ENGINE_DIR}/dsdata/make_diagnostic.py")
 	add_dependencies(test_bridge pokedaisy_gbc_libretro pokedaisy_ds_libretro)
 	add_test(NAME bridge COMMAND test_bridge)
 endif()
