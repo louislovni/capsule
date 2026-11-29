@@ -59,6 +59,14 @@ class Settings(context: Context) {
             7 to "Toutes les 20 min de jeu", 8 to "Selon la zone", 3 to "Printemps", 4 to "Été", 5 to "Automne", 6 to "Hiver")
         /** RENDU DE L'IMAGE. */
         val LOOKS = listOf(0 to "Original", 1 to "Lissé HD", 2 to "Écran LCD", 3 to "Télé CRT", 4 to "Remaster")
+        /** The graphics presets (as on iPhone): look, animated sprites, DS weather, dynamic weather, living nature,
+         *  seasons, the following Pokémon. */
+        data class Preset(val look: Int, val sprites: Boolean, val dsWeather: Boolean, val dynamic: Boolean, val nature: Boolean,
+                          val seasons: Int, val follower: Boolean)
+        val PRESETS = listOf(
+            "Performance" to Preset(0, false, false, false, false, 0, false),
+            "Équilibré" to Preset(0, true, true, false, false, 0, true),
+            "Graphismes et effets" to Preset(4, true, true, true, true, 1, true))
         val SKINS = listOf("capsule" to "Capsule", "plain" to "Vierge (plein écran)")
     }
 }

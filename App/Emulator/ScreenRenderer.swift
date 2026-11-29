@@ -3,6 +3,33 @@ import QuartzCore
 import UIKit
 
 /// How the game picture is drawn (Réglages > Rendu de l'image), and whether the weather and lights go over it.
+/// The game menu's graphics presets: the picture's look, the animated battle sprites and the ambience in one choice.
+enum GraphicsPreset: Int, CaseIterable, Identifiable {
+    case performance, balanced, graphics, custom
+
+    static var allCases: [GraphicsPreset] { [.performance, .balanced, .graphics] }
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .performance: return "Performance"
+        case .balanced: return "Équilibré"
+        case .graphics: return "Graphismes et effets"
+        case .custom: return "Personnalisé"
+        }
+    }
+
+    /// look, animated sprites, weather and lights over the picture, DS weather, dynamic weather, living nature,
+    /// seasons (Seasons' raw value), the following Pokémon.
+    var values: (look: Int, sprites: Bool, effects: Bool, dsWeather: Bool, dynamic: Bool, nature: Bool, seasons: Int, follower: Bool) {
+        switch self {
+        case .performance: return (ScreenLook.original.rawValue, false, false, false, false, false, 0, false)
+        case .balanced: return (ScreenLook.original.rawValue, true, true, true, false, false, 0, true)
+        case .graphics, .custom: return (ScreenLook.remaster.rawValue, true, true, true, true, true, 1, true)
+        }
+    }
+}
+
 enum ScreenLook: Int, CaseIterable, Identifiable {
     case original = 0, smooth = 1, lcd = 2, crt = 3, remaster = 4
 

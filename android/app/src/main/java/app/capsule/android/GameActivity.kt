@@ -376,6 +376,20 @@ class GameActivity : ComponentActivity() {
                             Choice("Coin du HUD", HudLook.CORNERS, settings.hudCorner) { settings.hudCorner = it; look() }
                         }
                     }
+                    run {
+                        // Presets: the look and every effect at once (a setting changed by hand: Personnalisé).
+                        val now = Settings.Companion.Preset(settings.screenLook, settings.battleSprites, settings.dsWeather,
+                            settings.dynamicWeather && settings.dsWeather, settings.nature, settings.seasons, settings.follower)
+                        val at = Settings.PRESETS.indexOfFirst { it.second == now }
+                        val options = Settings.PRESETS.mapIndexed { i, p -> i to p.first } + if (at < 0) listOf(-1 to "Personnalisé") else emptyList()
+                        Choice("Préréglage graphique", options, at) { i ->
+                            val p = Settings.PRESETS.getOrNull(i)?.second ?: return@Choice
+                            settings.screenLook = p.look; screenView.look = p.look
+                            settings.battleSprites = p.sprites; settings.dsWeather = p.dsWeather; settings.dynamicWeather = p.dynamic
+                            settings.nature = p.nature; settings.seasons = p.seasons; settings.follower = p.follower
+                            changed()
+                        }
+                    }
                     Choice("Rendu de l'image", Settings.LOOKS, settings.screenLook) { settings.screenLook = it; screenView.look = it; tick++ }
                     Toggle(if (bw == null) "Sprites animés (ajoute Noir/Blanc)" else "Sprites animés en combat", null,
                         settings.battleSprites, bw != null) { settings.battleSprites = it; changed() }

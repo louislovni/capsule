@@ -548,6 +548,18 @@ struct GameView: View {
             Text("Ce qui n'est pas sauvegardé dans le jeu sera perdu.")
         }
         Section {
+            // Presets: everything about the look and the effects at once (one setting changed by hand: Personnalisé).
+            Picker(selection: Binding(get: { currentPreset }, set: { applyPreset($0) })) {
+                ForEach(GraphicsPreset.allCases) { preset in
+                    Text(preset.title).tag(preset)
+                }
+                if currentPreset == .custom {
+                    Text("Personnalisé").tag(GraphicsPreset.custom)
+                }
+            } label: {
+                Label("Préréglage graphique", systemImage: "dial.medium")
+            }
+            .pickerStyle(.menu)
             // The picture's look (Metal shaders).
             Picker(selection: $screenLook) {
                 ForEach(ScreenLook.allCases) { look in
@@ -600,6 +612,32 @@ struct GameView: View {
                 Label("Personnaliser les boutons", systemImage: "slider.horizontal.3")
             }
         }
+    }
+
+    /// The preset the settings now match (Personnalisé when none).
+    private var currentPreset: GraphicsPreset {
+        GraphicsPreset.allCases.first { preset in
+            let v = preset.values
+            return v.look == screenLook && v.sprites == battleSprites && v.effects == weatherEffects && v.dsWeather == dsWeather
+                && v.dynamic == (dynamicWeather && dsWeather) && v.nature == nature && v.seasons == seasons && v.follower == follower
+        } ?? .custom
+    }
+
+    private func applyPreset(_ preset: GraphicsPreset) {
+        guard preset != .custom else { return }
+        let v = preset.values
+        screenLook = v.look
+        weatherEffects = v.effects
+        battleSprites = v.sprites
+        dsWeather = v.dsWeather
+        dynamicWeather = v.dynamic
+        nature = v.nature
+        seasons = v.seasons
+        follower = v.follower
+        session.setBattleSprites(v.sprites)
+        session.setAmbience(dsWeather: v.dsWeather, seasons: Seasons(rawValue: v.seasons) ?? .off, dynamicWeather: v.dynamic)
+        session.setNature(v.nature)
+        session.setFollower(v.follower)
     }
 
     /// AMBIANCE's page: the weather and lights over the picture, HeartGold's weather (the game's own, or coming and going
