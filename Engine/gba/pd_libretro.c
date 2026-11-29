@@ -2866,9 +2866,9 @@ static void bs_after_run(void) {
         if (!(pos[b] & 1) && anims[b])
           bsTrainerBack = anims[b];
       bsWasInBattle = true;
-      bsBattleCb2 = cb2;
     }
-    if (!bsBattleCb2) { // a battle resumed from a state: its callback when it waits for the player
+    { // The battle's own callback: the one that runs while it waits for the player's pick (a hack's opening callbacks,
+      // CFRU's, aren't it; a bag or a party menu's are not either).
       int w = -1;
       enum pd_battle_state now = pd_battle_state_read(game.cfg, pd_lr_read_memory, core, &w);
       if (now == PD_BATTLE_ACTION || now == PD_BATTLE_MOVE)
@@ -2910,7 +2910,7 @@ static void bs_after_run(void) {
       if (status2 & (0x01000000u | 0x00200000u)) // behind a substitute, or transformed: the game's own picture
         continue;
       int species = mon[0] | mon[1] << 8;
-      bool isMon = pos[b] & 1 ? (bsFrontTable && species > 0 && species <= 411 &&
+      bool isMon = pos[b] & 1 ? (bsFrontTable && species > 0 && species <= 2048 && // a hack's species past 411 (CFRU)
                                  anims[b] == bs_rom32(bsFrontTable + 4u * (uint32_t)species)) ||
                                     (bsMonFront && anims[b] == bsMonFront)
                               : bsMonBack && anims[b] == bsMonBack;
