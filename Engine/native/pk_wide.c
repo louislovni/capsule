@@ -3026,6 +3026,8 @@ static void playerBox(const uint16_t* oam, int base, struct PlayerBox* b) {
         int t = a2 & 0x3FF, shape = a0 >> 14, size = a1 >> 14;
         if (shape > 2) continue;
         if (t < base || t >= base + 16) continue;
+        // Its reflection (ice, still water) shows the same tiles upside down (or through a matrix): not the player.
+        if ((a0 & 0x0100) || (a1 & 0x2000)) continue;
         int x = a1 & 0x1FF, yy = a0 & 0xFF;
         if (x >= 256) x -= 512;
         if (yy >= 160) yy -= 256;

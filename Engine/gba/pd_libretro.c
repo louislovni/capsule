@@ -915,13 +915,18 @@ static void draw_hud(void) {
 /* The EXPAND window for the canvas and a fw x fh game: the canvas over the game's whole scale (one less for
  * ZOOM OUT), within pk_wide's largest view, never smaller than the game, even margins. */
 static int zoomStep; /* Capsule's ZOOM (retro_pd_zoom): the canvas a whole panel scale finer (-: more of the map) or coarser */
+/* The map's only: a battle keeps its normal size. */
+static int zoom_now(void) {
+  return snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) && pk_wide_scene() != PK_WIDE_SCENE_BATTLE_START
+             ? zoomStep : 0;
+}
 static void wide_window(int aspect, unsigned fw, unsigned fh, unsigned *w, unsigned *h) {
   int width = CW / canvasScale, height = CH / canvasScale;
   int sx = width / (int)fw, sy = height / (int)fh;
   int scale = sx < sy ? sx : sy;
   if (aspect == PD_ASPECT_ZOOM_OUT)
     scale--;
-  if (zoomStep < 0) // Capsule's ZOOM out: the finer canvas shows the map at its own pixels, more of it
+  if (zoom_now() < 0) // Capsule's ZOOM out: the finer canvas shows the map at its own pixels, more of it
     scale = 1;
   if (scale < 1)
     scale = 1;
@@ -1090,7 +1095,7 @@ static void canvas_for(int fw, int fh, int kind, int *w, int *h) {
   if (kind != CANVAS_EXPAND && s > 1)
     s--;
   if (kind != CANVAS_MENU && PD_BE_IS_GBA() && settings.aspect != PD_ASPECT_ORIGINAL) {
-    s += zoomStep; /* -: a finer canvas, more of the map */
+    s += zoom_now(); /* -: a finer canvas, more of the map */
     if (s < 1)
       s = 1;
   }
@@ -1100,7 +1105,7 @@ static void canvas_for(int fw, int fh, int kind, int *w, int *h) {
     s--;
   int x = panelW / s, y = panelH / s;
   const int capH = kind == CANVAS_MENU ? MENU_MAX_H : CANVAS_MAX_H;
-  if (zoomStep && y > capH) { // ZOOM's finer canvas at its tallest: the panel's shape kept (no bars)
+  if (zoom_now() && y > capH) { // ZOOM's finer canvas at its tallest: the panel's shape kept (no bars)
     x = x * capH / y;
     y = capH;
   }
@@ -1980,7 +1985,12 @@ RETRO_API void retro_run(void) {
   if (quickSel >= quickN)
     quickSel = 0;
   quick_set_grid(settings.quickGrid);
-  if (down(quickBtn) && !companion && !hudFocus) {
+  if (down(quickBtn) && !companion && !hudFocus && !quickOpen && quickN == 1 &&
+      quick[0].action == QUICK_COMPANION) {
+    // Capsule: a game where the ring would hold the companion alone (Unbound...) opens it straight away.
+    if (!assist_instead(0, 0))
+      companion = true;
+  } else if (down(quickBtn) && !companion && !hudFocus) {
     quickOpen = !quickOpen;
     flyList = repelList = false;
     flyAsk = 0;
