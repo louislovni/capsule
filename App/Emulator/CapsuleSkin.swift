@@ -287,8 +287,6 @@ struct CapsuleWheel: View {
     @State private var captionTask: DispatchWorkItem?
 
     private let item: CGFloat = 34
-    /// A pixel of the Gen 3 frames and icons.
-    private var px: CGFloat { Pixel.unit(1) }
     /// The window's middle, where the pill is.
     private let middle: CGFloat = 59
 
@@ -304,9 +302,11 @@ struct CapsuleWheel: View {
 
     var body: some View {
         ZStack(alignment: horizontal ? .topLeading : .topTrailing) {
-            // A Gen 3 menu box, the tools listed in it.
-            PixelFrame(p: px)
-                .frame(width: horizontal ? 164 : 52, height: horizontal ? 52 : 164)
+            NotchShape()
+                .fill(Color(red: 0.043, green: 0.051, blue: 0.047))
+                .frame(width: 56, height: 164)
+                .rotationEffect(.degrees(horizontal ? -90 : 0))
+                .frame(width: horizontal ? 164 : 56, height: horizontal ? 56 : 164)
             window
                 .padding(horizontal ? .leading : .top, 23)
         }
@@ -314,13 +314,13 @@ struct CapsuleWheel: View {
         .overlay(alignment: horizontal ? .top : .topTrailing) {
             if let caption = caption {
                 Text(caption)
-                    .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                    .foregroundStyle(Pixel.ink)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                     .fixedSize()
-                    .padding(.horizontal, px * 5)
-                    .padding(.vertical, px * 4)
-                    .background(PixelFrame(p: px))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color(red: 0.043, green: 0.051, blue: 0.047).opacity(0.88), in: Capsule())
                     .offset(x: horizontal ? 0 : -60, y: horizontal ? 62 : 23 + middle - 14)
                     .transition(.opacity.combined(with: .offset(x: 12)))
                     .allowsHitTesting(false)
@@ -330,35 +330,32 @@ struct CapsuleWheel: View {
     }
 
     private var window: some View {
+        let accent = CardColors.accent(tint.value)
         let rolled = self.rolled
         return ZStack(alignment: horizontal ? .topLeading : .top) {
-            // The picked tool: a red-rimmed box, the games' red cursor pointing at it.
-            PixelFrame(p: px, rim: Color(red: 0.88, green: 0.31, blue: 0.22), fill: Color(red: 0.98, green: 0.93, blue: 0.84))
-                .frame(width: horizontal ? 50 : 32, height: horizontal ? 32 : 50)
-                .scaleEffect(bounce ? 1.1 : 1)
-                .offset(x: horizontal ? middle - 25 : 8, y: horizontal ? 12 : middle - 25)
-            PixelIcon(rows: Pixel.cursor, p: px)
-                .rotationEffect(.degrees(horizontal ? 90 : 0))
-                .offset(x: horizontal ? middle - px * 1.5 : 1, y: horizontal ? 4 : middle - px * 2.5)
+            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                .fill(LinearGradient(colors: [Color(accent.mixed(with: .white, 0.25)), Color(accent)],
+                                     startPoint: .top, endPoint: .bottom))
+                .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(.white.opacity(0.3), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.35), radius: 5, y: 4)
+                .frame(width: horizontal ? 54 : 38, height: horizontal ? 38 : 54)
+                .scaleEffect(bounce ? 1.14 : 1)
+                .offset(x: horizontal ? middle - 27 : 0, y: horizontal ? 4 : middle - 27)
             ForEach(Array(tools.enumerated()), id: \.offset) { offset, tool in
                 let distance = abs(CGFloat(offset) - rolled)
                 let picked = distance < 0.5
                 VStack(spacing: 2) {
-                    if let art = Pixel.tools[tool.icon] {
-                        PixelIcon(rows: art, p: px)
-                    } else {
-                        Image(systemName: tool.icon)
-                            .font(.system(size: 14, weight: .bold))
-                    }
+                    Image(systemName: tool.icon)
+                        .font(.system(size: picked ? 15 : 12, weight: .semibold))
                     Text(tool.short)
-                        .font(.system(size: 7, weight: .heavy, design: .monospaced))
+                        .font(.system(size: 7, weight: .heavy))
+                        .tracking(0.3)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.7)
                         .opacity(picked ? 1 : 0)
                 }
-                .foregroundStyle(Pixel.ink)
-                .opacity(distance < 0.5 ? 1 : max(0, 0.55 - (distance - 0.5) * 0.4))
-                .offset(x: horizontal ? 0 : 1, y: horizontal ? 5 : 0)
+                .foregroundStyle(picked ? Color.white : Color(red: 0.75, green: 0.8, blue: 0.77))
+                .opacity(distance < 0.5 ? 1 : max(0, 0.65 - (distance - 0.5) * 0.45))
                 .frame(width: horizontal ? item : 46, height: horizontal ? 46 : item)
                 .offset(x: horizontal ? middle - item / 2 + (CGFloat(offset) - rolled) * item : 0,
                         y: horizontal ? 0 : middle - item / 2 + (CGFloat(offset) - rolled) * item)
