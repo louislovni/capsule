@@ -2568,6 +2568,7 @@ RETRO_API void retro_run(void) {
       quickFrames++;
     struct pd_canvas qc;
     pd_canvas_init(&qc, quick_width(), quick_height(), ovPixels);
+    quick_set_small(true); // Capsule: the small tiles
     const char *const *rows = flyList ? flyNames : repelList ? repelNames : NULL;
     bool drawn = true;
     if (rows)

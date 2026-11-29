@@ -28,6 +28,7 @@ struct quick_item {
 bool quick_draw(struct pd_canvas *c, const struct pd_game *g, const struct quick_item *items, int n, int sel, int look);
 /* FLY's places / REPEL's kinds (QuickMenu.kt's PickList): a titled list over QUICK_CLEAR, row sel highlighted,
  * scrolled to keep it in view. */
+void quick_set_small(bool small);
 void quick_list_draw(struct pd_canvas *c, const char *title, const char *const *rows, int n, int sel, int look);
 /* The tile a D-pad press (dx, dy: -1 / 0 / 1) moves to from sel: the nearest one that way round the ring. */
 int quick_step(int n, int sel, int dx, int dy, int w, int h);

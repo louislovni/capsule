@@ -344,7 +344,9 @@ static double open_ease(void) {
   const double c = 1.4, u = openT - 1;
   return 1 + (c + 1) * u * u * u + c * u * u;
 }
-static bool square(void) { return !gridMode && pd_font_text_small(); }
+static bool smallTiles; // Capsule: the small ring (its MINI_FONT labels) whatever the font
+void quick_set_small(bool small) { smallTiles = small; }
+static bool square(void) { return !gridMode && (smallTiles || pd_font_text_small()); }
 static void grid_shape(int n, int w, int *cols, int *rows) {
   int fit = (w - 24 + TILE_GAP) / (TILE_W + TILE_GAP);
   if (fit < 1)
@@ -591,9 +593,16 @@ bool quick_draw(struct pd_canvas *c, const struct pd_game *g, const struct quick
         pd_text(c, x + (TW - pd_text_width(lb)) / 2, ly + LABEL_LINE, lb, col, shadow);
     }
     if (items[i].off) { // WILD switched off: an OFF tag on its corner
-      int tw = pd_text_width("OFF") + 6;
-      pd_round_rect(c, x + TW - tw - 2, y + 2, tw, 13, 2, ink->accent);
-      pd_text(c, x + TW - tw + 1, y, "OFF", ink->onAccent, PD_NO_SHADOW);
+      if (square()) {
+        const char *off = pd_tr("OFF");
+        int tw = mini_width(off) + 4;
+        pd_round_rect(c, x + TW - tw - 2, y + 2, tw, 9, 1, ink->accent);
+        mini_text(c, x + TW - tw, y - 1, off, ink->onAccent, ink->accent);
+      } else {
+        int tw = pd_text_width("OFF") + 6;
+        pd_round_rect(c, x + TW - tw - 2, y + 2, tw, 13, 2, ink->accent);
+        pd_text(c, x + TW - tw + 1, y, "OFF", ink->onAccent, PD_NO_SHADOW);
+      }
     }
   }
   // The middle: the highlighted one's name, and why it's dimmed (or WILD's state). Once the tiles are nearly out.
@@ -602,18 +611,25 @@ bool quick_draw(struct pd_canvas *c, const struct pd_game *g, const struct quick
     const char *name = it->action == QUICK_WILD ? "WILD ENCOUNTERS" : it->label ? it->label : quick_label(it->action);
     const char *note = it->why ? it->why : it->action == QUICK_WILD ? (it->off ? "OFF" : "ON")
                      : it->action == QUICK_FF ? (it->lit ? "ON" : "OFF") : NULL;
-    int nw = pd_text_width(name), ow = note ? pd_text_width(note) : 0;
-    int w = (nw > ow ? nw : ow) + 16, h = note ? 40 : 24;
+    const bool mini = square();
+    int nw = mini ? mini_width(name) : pd_text_width(name), ow = !note ? 0 : mini ? mini_width(note) : pd_text_width(note);
+    int w = (nw > ow ? nw : ow) + (mini ? 12 : 16), h = mini ? (note ? 26 : 16) : note ? 40 : 24;
     int x = (c->w - w) / 2, y = (c->h - h) / 2;
     if (gridMode) { // under the tiles
       int cols, rows;
       grid_shape(n, c->w, &cols, &rows);
       y = (c->h - (rows * TILE_H + (rows - 1) * TILE_GAP + 52)) / 2 + rows * (TILE_H + TILE_GAP) + 6;
     }
-    hud_panel(c, ink, x, y, w, h, 3);
-    pd_text(c, x + (w - nw) / 2, y + 4, name, text, shadow);
-    if (note)
-      pd_text(c, x + (w - ow) / 2, y + 20, note, it->why ? ink->muted : ink->accent, shadow);
+    hud_panel(c, ink, x, y, w, h, mini ? 2 : 3);
+    if (mini) { // the capitals MINI_TOP under the line's y
+      mini_text(c, x + (w - nw) / 2, y + 1, name, text, shadow);
+      if (note)
+        mini_text(c, x + (w - ow) / 2, y + 11, note, it->why ? ink->muted : ink->accent, shadow);
+    } else {
+      pd_text(c, x + (w - nw) / 2, y + 4, name, text, shadow);
+      if (note)
+        pd_text(c, x + (w - ow) / 2, y + 20, note, it->why ? ink->muted : ink->accent, shadow);
+    }
   }
   return true;
 }
