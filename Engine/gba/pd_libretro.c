@@ -918,15 +918,31 @@ static int zoomStep; /* Capsule's ZOOM (retro_pd_zoom): the canvas a whole panel
 /* The map's only (its dialogues too): a battle and a whole-screen menu (the bag, the party, the PC) keep their normal
  * size. A fade keeps what was there before it: the battle's opening swirl is still the map's, a fade out of a menu still
  * the menu's. */
+static bool zoomStartMenu; /* the START menu is up (zoom_tick): at its normal size, like the other menus */
 static int zoom_now(void) {
   static int last;
   const int scene = pk_wide_scene();
   if (scene == PK_WIDE_SCENE_FADE && snap.valid)
     return last;
   const bool map = snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
-                   (scene == PK_WIDE_SCENE_FIELD || scene == PK_WIDE_SCENE_TEXT);
+                   (scene == PK_WIDE_SCENE_FIELD || (scene == PK_WIDE_SCENE_TEXT && !zoomStartMenu));
   last = map ? zoomStep : 0;
   return last;
+}
+/* Each frame: the START menu (and what it opens) from a START pressed on the free field, its window coming up after it
+ * (a hack's - Unbound's - and the game's own look alike to the scene's reading: windows over the map, as a dialogue's). */
+static bool down(int k);
+static void zoom_tick(void) {
+  static int pending;
+  const int scene = pk_wide_scene();
+  if (down(START) && scene == PK_WIDE_SCENE_FIELD)
+    pending = 30;
+  else if (pending > 0)
+    pending--;
+  if (pending > 0 && scene == PK_WIDE_SCENE_TEXT)
+    zoomStartMenu = true;
+  else if (pending == 0 && scene == PK_WIDE_SCENE_FIELD)
+    zoomStartMenu = false;
 }
 static void wide_window(int aspect, unsigned fw, unsigned fh, unsigned *w, unsigned *h) {
   int width = CW / canvasScale, height = CH / canvasScale;
@@ -2303,6 +2319,7 @@ RETRO_API void retro_run(void) {
     }
   }
 
+  zoom_tick();
   canvas_update(true);
 #ifdef PD_NOSKIP
   frameLate = false;
