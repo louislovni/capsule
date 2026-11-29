@@ -537,17 +537,30 @@ struct GameView: View {
                 } label: {
                     Label("Personnaliser le HUD", systemImage: "slider.horizontal.3")
                 }
-            } footer: {
-                Text("Équipe (IV, EV, nature, stats) et Pokémon de la zone avec leurs chances.")
             }
         }
         Section {
             Button("Redémarrer le jeu", role: .destructive) {
                 session.reset()
             }
-        } footer: {
-            Text("Ce qui n'est pas sauvegardé dans le jeu sera perdu.")
         }
+        // The long settings live in two submenus, so the menu fits on a phone screen without scrolling.
+        Section {
+            Menu {
+                graphicsMenu
+            } label: {
+                Label("Graphismes et effets", systemImage: "sparkles.tv")
+            }
+            Menu {
+                padMenu
+            } label: {
+                Label("Manette", systemImage: "gamecontroller")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var graphicsMenu: some View {
         Section {
             // Presets: everything about the look and the effects at once (one setting changed by hand: Personnalisé).
             Picker(selection: Binding(get: { currentPreset }, set: { applyPreset($0) })) {
@@ -604,6 +617,10 @@ struct GameView: View {
                 Label("Ambiance", systemImage: "cloud.sun.rain")
             }
         }
+    }
+
+    @ViewBuilder
+    private var padMenu: some View {
         Section {
             // One line that opens the choice, so the menu stays short.
             Picker(selection: $skinName) {
