@@ -2700,7 +2700,9 @@ RETRO_API int retro_pd_scene(int *out, int n) {
   v[0] = snap.valid ? snap.weather : -1;
   v[1] = snap.valid && snap.posOk ? snap.mapType : -1;
   v[2] = (snap.valid && snap.inBattle) || (fieldFlags & PK_FIELD_BATTLE);
-  v[3] = haveGame && !COMPANION_OVER && !quickOpen && !v[2] && (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD);
+  // Capsule: a dialogue (the field under its text box) keeps the weather and the lights.
+  v[3] = haveGame && !COMPANION_OVER && !quickOpen && !v[2] &&
+         (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD || pk_wide_scene() == PK_WIDE_SCENE_TEXT);
   v[4] = snap.valid ? snap.flashLevel : -1;
   v[5] = dayTint[0];
   v[6] = dayTint[1];
@@ -3126,10 +3128,13 @@ static bool amb_outdoors(void) {
   return type < 0 || type == 1 || type == 2 || type == 3 || type == 6;
 }
 /* The free field outdoors (no battle, menu, companion or quick menu over it), in a game whose screens are known. */
-static bool amb_field(void) {
+static bool amb_field_or_text(bool text) {
+  const int scene = pk_wide_scene();
   return haveGame && PD_BE_IS_GBA() && wideSupported && snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
-         !COMPANION_OVER && !quickOpen && pk_wide_scene() == PK_WIDE_SCENE_FIELD && amb_outdoors();
+         !COMPANION_OVER && !quickOpen && (scene == PK_WIDE_SCENE_FIELD || (text && scene == PK_WIDE_SCENE_TEXT)) &&
+         amb_outdoors();
 }
+static bool amb_field(void) { return amb_field_or_text(false); }
 static int amb_kind(int weather) {
   switch (weather) {
   case 3: return DSW_RAIN;
@@ -3184,7 +3189,10 @@ static void amb_camera(void) {
 /* After each frame: what the next one draws, and the game's sprites it hides. */
 static void amb_after_run(void) {
   const bool field = amb_field();
-  ambKind = ambDsWeather && dsw_ready() && field && amb_hides() ? amb_kind(snap.weather) : DSW_NONE;
+  // Capsule: the weather goes on during a dialogue (the field under its text box); the seasons' colours stay field-only
+  // (the box's own palettes).
+  const bool outside = amb_field_or_text(true);
+  ambKind = ambDsWeather && dsw_ready() && outside && amb_hides() ? amb_kind(snap.weather) : DSW_NONE;
   pk_wide_weather_hide(ambKind >= 0 ? amb_game_sprites(ambKind) : 0);
   const bool gameWeather = ambKind >= 0;
   if (field)
@@ -3228,19 +3236,19 @@ static void amb_after_run(void) {
   const bool fine = w == 0 || w == 1 || w == 2;
   // DYNAMIC WEATHER: on a fine day the area's own sky (a season's winter brings snow); the game's weather goes first.
   // Under DS WEATHER: turned off, no HeartGold weather is drawn at all.
-  if (ambDsWeather && !gameWeather && field && fine && dsw_ready())
+  if (ambDsWeather && !gameWeather && outside && fine && dsw_ready())
     ambKind = amb_dynamic(season);
   ambSky = !gameWeather && (ambKind == DSW_RAIN || ambKind == DSW_STORM || ambKind == DSW_SNOW) && !snap.inBattle
                ? (ambKind == DSW_STORM ? 2 : 1)
                : 0;
-  if (field)
+  if (outside)
     amb_camera();
   else
     ambCamH = ambCamV = -1, ambCamDx = ambCamDy = 0;
-  ambSeasonDrawn = field && fine && ambKind < 0 && ambSeasonShown >= 0 && ambSeasonShown != SEASON_SUMMER ? ambSeasonShown : -1;
-  nat_after_run(field && !snap.inBattle, field && fine && ambKind < 0 && !snap.inBattle, season,
+  ambSeasonDrawn = outside && fine && ambKind < 0 && ambSeasonShown >= 0 && ambSeasonShown != SEASON_SUMMER ? ambSeasonShown : -1;
+  nat_after_run(outside && !snap.inBattle, outside && fine && ambKind < 0 && !snap.inBattle, season,
                    ambSky && (ambKind == DSW_RAIN || ambKind == DSW_STORM) ? (ambKind == DSW_STORM ? 2 : 1) : 0,
-                   field && !snap.inBattle && ambSky && ambKind == DSW_SNOW);
+                   outside && !snap.inBattle && ambSky && ambKind == DSW_SNOW);
   if (!haveGame) {
     dsw_reset();
     ambPlayFrames = 0;
