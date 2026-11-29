@@ -2804,6 +2804,27 @@ static uint32_t bs_rom32(uint32_t a) {
   return romData[o] | romData[o + 1] << 8 | romData[o + 2] << 16 | (uint32_t)romData[o + 3] << 24;
 }
 
+/* A hack's form (Unbound's Alolan Sandshrew...): a species whose National number an earlier species has already. */
+static bool bs_is_form(int species, int national) {
+  static uint8_t known[2048]; /* 0 unknown, 1 the species itself, 2 a form */
+  static const struct pd_config *forCfg;
+  if (forCfg != game.cfg) {
+    memset(known, 0, sizeof known);
+    forCfg = game.cfg;
+  }
+  if (species <= 411 || species >= 2048)
+    return false;
+  if (!known[species]) {
+    known[species] = 1;
+    for (int s2 = 1; s2 < species; s2++)
+      if (pd_dex_national(&game, s2) == national) {
+        known[species] = 2;
+        break;
+      }
+  }
+  return known[species] == 2;
+}
+
 /* gMonFrontAnimsPtrTable from a foe known to be a Pokémon: [anims] at [species]'s entry, every entry a ROM pointer. */
 static void bs_find_front(uint32_t anims, int species) {
   // Capsule: a scan of the whole ROM (32 MB for a hack): once per anims, not every frame of a battle where it finds
@@ -2948,6 +2969,10 @@ static void bs_after_run(void) {
         continue;
       int national = species > 0 ? pd_dex_national(&game, species) : 0;
       if (national < 1 || national > 649)
+        continue;
+      // Capsule: a fainted one (its picture gone, a level-up after it) and a form (an Alolan one...: a hack's species
+      // past the first with its National number) keep the game's own picture.
+      if ((mon[0x28] | mon[0x29] << 8) == 0 || bs_is_form(species, national))
         continue;
       uint16_t tile = (uint16_t)((spr[4] | spr[5] << 8) & 0x3FF);
       if (tile != bsMon[b].tile || species != bsMon[b].species) {
