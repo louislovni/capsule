@@ -32,6 +32,7 @@ struct LRCore {
 	unsigned audioRate;
 	double fps;
 	bool discardAudio;
+	bool hideVideo; /* a fast-forward frame nobody will see: the core may skip its drawing */
 
 	atomic_uint keys;
 	atomic_int pointerX, pointerY;
@@ -276,6 +277,9 @@ static bool environment(unsigned cmd, void* data) {
 		return core != NULL;
 	case RETRO_ENVIRONMENT_GET_CAN_DUPE:
 		*(bool*) data = true;
+		return true;
+	case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: /* bit 0 video, bit 1 audio */
+		if (data) *(int*) data = sCore && sCore->hideVideo ? 2 : 3;
 		return true;
 	case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
 		return true;
@@ -606,13 +610,17 @@ void lr_reset(LRCore* core) {
 	}
 }
 
-void lr_run_frame(LRCore* core, bool discardAudio) {
+void lr_run_frame(LRCore* core, bool discardAudio) { lr_run_frame_hidden(core, discardAudio, false); }
+
+void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	if (!core || core != sCore) {
 		return;
 	}
 	core->discardAudio = discardAudio;
+	core->hideVideo = hideVideo;
 	api.run();
 	core->discardAudio = false;
+	core->hideVideo = false;
 	if (atomic_exchange(&core->pointerPolled, false)) {
 		atomic_store(&core->pointerLatch, false);
 	}

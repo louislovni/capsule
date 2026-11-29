@@ -533,8 +533,8 @@ final class EmulatorSession: ObservableObject {
             // Fast-forward: the fast frames are silent; with SON EN ACCÉLÉRÉ the core then gives one frame of real time's
             // music and sounds (a Gen 3 game; false elsewhere, which stays silent).
             let steady = lr_ff_sound(core, ffSound && speed > 1)
-            for _ in 0..<speed {
-                lr_run_frame(core, speed > 1)
+            for i in 0..<speed {
+                lr_run_frame_hidden(core, speed > 1, i < speed - 1) // only the last fast frame is drawn
                 if coop {
                     coopFrame(core)
                 }

@@ -65,6 +65,9 @@ void lr_destroy(LRCore* core);
 void lr_reset(LRCore* core);
 /* One video frame. With discardAudio (fast-forward) its sound is dropped. */
 void lr_run_frame(LRCore* core, bool discardAudio);
+/* The same, for a fast-forward frame that won't be shown (hideVideo): the core may leave its drawing out (the last
+ * shown picture stays). */
+void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo);
 
 void lr_set_keys(LRCore* core, uint32_t keys);
 /* Touch on the frame, in libretro's -32767..32767 range on both axes. */

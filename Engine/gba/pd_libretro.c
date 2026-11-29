@@ -2857,6 +2857,16 @@ static void bs_after_run(void) {
       pk_wide_battle_hide(tiles, centres, 0);
       return;
     }
+    // Capsule: the battle decided (a catch's nickname, the win's last words): the game's own pictures again (its
+    // sprites move on their own then, the animated ones would stay where they were).
+    uint8_t outcome = 0;
+    const uint32_t outcomeAt = game.cfg->battleMons == 0x02024084u ? 0x0202433Au : game.cfg->battleMons == 0x02023BE4u ? 0x02023E8Au : 0;
+    if (outcomeAt && pd_lr_read_memory(core, outcomeAt, &outcome, 1) && outcome) {
+      for (int b = 0; b < 4; b++)
+        bsMon[b].on = false;
+      pk_wide_battle_hide(tiles, centres, 0);
+      return;
+    }
     // A battle opens with the trainer's back picture on the player's side, the foe's picture (other anims) facing it -
     // once both are up (FireRed's first frames hold two placeholder sprites with the same anims).
     uint32_t cb2 = 0;
@@ -3116,7 +3126,10 @@ static void follow_after_run(void) {
     pk_follower_set(ok ? frames : NULL, ok ? pal : NULL);
     followKey = key;
   }
-  const bool show = followKey > 0 && wideSupported && snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE);
+  // Capsule: on the field only (a dialogue's too): not over a menu's screen (the region map...).
+  const int scene = pk_wide_scene();
+  const bool show = followKey > 0 && wideSupported && snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
+                    scene != PK_WIDE_SCENE_MENU && scene != PK_WIDE_SCENE_OVERLAY && scene != PK_WIDE_SCENE_OFF;
   // Also every second while shown: the renderer's hook comes back with a reset.
   if (show != followShown || (show && ++followFrames % 60 == 0)) {
     pk_follower_show(core, show);

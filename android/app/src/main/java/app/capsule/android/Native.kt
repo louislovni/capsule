@@ -26,6 +26,7 @@ object Native {
     @JvmStatic external fun setPanel(core: Long, panel: String)
     @JvmStatic external fun setLanguage(core: Long, code: String)
     @JvmStatic external fun runFrame(core: Long, discardAudio: Boolean)
+    @JvmStatic external fun runFrameHidden(core: Long, discardAudio: Boolean, hideVideo: Boolean)
     @JvmStatic external fun setKeys(core: Long, keys: Int)
     @JvmStatic external fun setPointer(core: Long, down: Boolean, x: Int, y: Int)
     @JvmStatic external fun videoWidth(core: Long): Int

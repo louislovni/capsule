@@ -182,7 +182,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             val coop = coopReady && CoopService.isLinked
             val steady = Native.ffSound(made, ffSound && s > 1)
             for (i in 0 until s) {
-                Native.runFrame(made, s > 1)
+                Native.runFrameHidden(made, s > 1, i < s - 1) // only the last fast frame is drawn
                 if (coop) coopFrame(made)
             }
             if (steady) Native.ffAudio(made)

@@ -62,6 +62,11 @@ JNIEXPORT void JNICALL FN(runFrame)(JNIEnv* env, jclass cls, jlong h, jboolean d
 	lr_run_frame(CORE(h), discardAudio);
 }
 
+JNIEXPORT void JNICALL FN(runFrameHidden)(JNIEnv* env, jclass cls, jlong h, jboolean discardAudio, jboolean hideVideo) {
+	(void)env, (void)cls;
+	lr_run_frame_hidden(CORE(h), discardAudio, hideVideo);
+}
+
 JNIEXPORT void JNICALL FN(setKeys)(JNIEnv* env, jclass cls, jlong h, jint keys) {
 	(void)env, (void)cls;
 	lr_set_keys(CORE(h), (uint32_t)keys);
