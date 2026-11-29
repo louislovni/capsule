@@ -443,8 +443,8 @@ struct CapsuleHud: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 96 * size)
-                        .clipShape(RoundedRectangle(cornerRadius: 8 * size, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 8 * size, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
+                        .padding(Pixel.unit(size) * 3)
+                        .background(PixelFrame(p: Pixel.unit(size)))
                 }
                 .buttonStyle(.plain)
             }
@@ -456,13 +456,13 @@ struct CapsuleHud: View {
     @ViewBuilder private var buttons: some View {
         HStack(spacing: 5 * size) {
             if showPC, data.pc == true {
-                HudButton(icon: "desktopcomputer", badge: nil, size: size, action: pc)
+                HudButton(icon: Pixel.pc, badge: nil, size: size, action: pc)
             }
             if showBag {
-                HudButton(icon: "bag", badge: data.balls.flatMap { $0 > 0 ? "\($0)" : nil }, size: size) { open(2) }
+                HudButton(icon: Pixel.ball, badge: data.balls.flatMap { $0 > 0 ? "\($0)" : nil }, size: size) { open(2) }
             }
             if showZone, !data.wild.isEmpty {
-                HudButton(icon: "leaf", badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },
+                HudButton(icon: Pixel.grass, badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },
                           done: data.missing == 0, size: size) { open(1) }
             }
         }
@@ -470,49 +470,165 @@ struct CapsuleHud: View {
 
     @ViewBuilder private var repelLine: some View {
         if showRepel, let repel = data.repel, repel > 0 {
-            Label("\(repel)", systemImage: "drop")
-                .font(.system(size: 10 * size, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 7 * size)
-                .padding(.vertical, 3 * size)
-                .background(Color.black.opacity(0.4), in: Capsule())
+            let p = Pixel.unit(size)
+            HStack(spacing: p * 2) {
+                PixelIcon(rows: Pixel.repel, p: p)
+                Text("\(repel)")
+                    .font(.system(size: 11 * size, weight: .heavy, design: .monospaced))
+                    .foregroundStyle(Pixel.ink)
+            }
+            .padding(.horizontal, p * 4)
+            .padding(.vertical, p * 3)
+            .background(PixelFrame(p: p))
         }
     }
 }
 
-/// A small round HUD button: an icon, a number at its top right (a count), or a check.
+/// The HUD's pixel art: the frames of the Gen 3 menus (a dark edge, a light rim, a cream inside, corners in steps) and
+/// icons drawn pixel by pixel, so the buttons look like they belong to the game.
+enum Pixel {
+    static let ink = Color(red: 0.19, green: 0.22, blue: 0.25)
+    static let rim = Color(red: 0.66, green: 0.72, blue: 0.82)
+    static let paper = Color(red: 0.97, green: 0.97, blue: 0.94)
+    static let palette: [Character: Color] = [
+        "k": ink, "w": Color(red: 0.97, green: 0.97, blue: 0.97), "r": Color(red: 0.88, green: 0.25, blue: 0.22),
+        "b": Color(red: 0.35, green: 0.56, blue: 0.88), "g": Color(red: 0.35, green: 0.72, blue: 0.28),
+        "p": Color(red: 0.56, green: 0.35, blue: 0.75),
+    ]
+    /// One game pixel in points, on whole screen pixels so the edges stay sharp.
+    static func unit(_ size: Double) -> CGFloat {
+        let scale = UIScreen.main.scale
+        return max(1, (2 * size * scale).rounded()) / scale
+    }
+
+    static let ball = [
+        "...kkkk...",
+        ".kkrrrrkk.",
+        ".krrwrrrk.",
+        "krrrrrrrrk",
+        "kkkkwwkkkk",
+        "kwwkwwkwwk",
+        "kwwwkkwwwk",
+        ".kwwwwwwk.",
+        ".kkwwwwkk.",
+        "...kkkk...",
+    ]
+    static let pc = [
+        "kkkkkkkkkk",
+        "kbbbbbbbbk",
+        "kbwwbbbbbk",
+        "kbwbbbbbbk",
+        "kbbbbbbbbk",
+        "kbbbbbbbbk",
+        "kkkkkkkkkk",
+        "....kk....",
+        "..kkkkkk..",
+        "..........",
+    ]
+    static let grass = [
+        "....k.....",
+        "...kgk..k.",
+        ".k.kgk.kgk",
+        "kgkkgkkggk",
+        "kgkgggkggk",
+        "kggggggggk",
+        "kggggggggk",
+        "kgggwggggk",
+        "kkkkkkkkkk",
+        "..........",
+    ]
+    static let repel = [
+        "....kk....",
+        "...kwwk...",
+        "...kkkk...",
+        "..kppppk..",
+        "..kpwppk..",
+        "..kpwppk..",
+        "..kppppk..",
+        "..kppppk..",
+        "..kkkkkk..",
+        "..........",
+    ]
+}
+
+/// A Gen 3 menu frame filling its space: `p` points a pixel; the edge, the rim and the inside each a stepped rectangle.
+struct PixelFrame: View {
+    let p: CGFloat
+    var edge = Pixel.ink
+    var rim: Color? = Pixel.rim
+    var fill = Pixel.paper
+
+    var body: some View {
+        Canvas { ctx, size in
+            let w = (size.width / p).rounded(.down), h = (size.height / p).rounded(.down)
+            func stepped(_ i: CGFloat, _ color: Color) {
+                let x = i, y = i, ww = w - 2 * i, hh = h - 2 * i
+                guard ww >= 2, hh >= 2 else { return }
+                for r in [CGRect(x: x + 2, y: y, width: max(0, ww - 4), height: hh), CGRect(x: x, y: y + 2, width: ww, height: max(0, hh - 4)),
+                          CGRect(x: x + 1, y: y + 1, width: ww - 2, height: hh - 2)] where r.width > 0 && r.height > 0 {
+                    ctx.fill(Path(CGRect(x: r.minX * p, y: r.minY * p, width: r.width * p, height: r.height * p)), with: .color(color))
+                }
+            }
+            stepped(0, edge)
+            if let rim {
+                stepped(1, rim)
+                stepped(2, fill)
+            } else {
+                stepped(1, fill)
+            }
+        }
+    }
+}
+
+/// A pixel icon from rows of palette letters ("." clear).
+struct PixelIcon: View {
+    let rows: [String]
+    let p: CGFloat
+
+    var body: some View {
+        Canvas { ctx, _ in
+            for (y, row) in rows.enumerated() {
+                for (x, c) in row.enumerated() {
+                    guard let color = Pixel.palette[c] else { continue }
+                    ctx.fill(Path(CGRect(x: CGFloat(x) * p, y: CGFloat(y) * p, width: p, height: p)), with: .color(color))
+                }
+            }
+        }
+        .frame(width: CGFloat(rows.first?.count ?? 0) * p, height: CGFloat(rows.count) * p)
+    }
+}
+
+/// A HUD button: a 16-pixel Gen 3 frame with its pixel icon, a number in a small red frame at its top right (a count), or
+/// a green pixel square (all done).
 private struct HudButton: View {
-    let icon: String
+    let icon: [String]
     let badge: String?
     var done = false
     var size = 1.0
     let action: () -> Void
 
     var body: some View {
+        let p = Pixel.unit(size)
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 14 * size, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 32 * size, height: 32 * size)
-                .background(Color.black.opacity(0.4), in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+            PixelIcon(rows: icon, p: p)
+                .frame(width: p * 16, height: p * 16)
+                .background(PixelFrame(p: p))
                 .overlay(alignment: .topTrailing) {
                     if let badge {
                         Text(badge)
-                            .font(.system(size: 9 * size, weight: .bold))
+                            .font(.system(size: 9 * size, weight: .heavy, design: .monospaced))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 4 * size)
-                            .frame(minWidth: 15 * size, minHeight: 15 * size)
-                            .background(Color.capsuleAccent, in: Capsule())
-                            .offset(x: 5 * size, y: -3 * size)
+                            .padding(.horizontal, p * 2.5)
+                            .padding(.vertical, p * 1.5)
+                            .background(PixelFrame(p: p, rim: nil, fill: Pixel.palette["r"]!))
+                            .offset(x: p * 4, y: -p * 3)
                     } else if done {
-                        Circle()
-                            .fill(Color(red: 0.45, green: 0.82, blue: 0.45))
-                            .frame(width: 8 * size, height: 8 * size)
-                            .offset(x: 1, y: 1)
+                        PixelFrame(p: p, rim: nil, fill: Pixel.palette["g"]!)
+                            .frame(width: p * 6, height: p * 6)
+                            .offset(x: p * 2, y: -p * 2)
                     }
                 }
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

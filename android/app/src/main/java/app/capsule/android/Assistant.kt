@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -370,46 +371,111 @@ data class HudLook(
     }
 }
 
-/** Capsule's HUD: the region map with the player (a tap: the assistant's map), small round buttons - the game's PC, the bag
- *  (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps. Minimal: icons and a
- *  number; each part, the size, the opacity and the corner are the player's (HudLook). */
+/** Capsule's HUD: the region map with the player (a tap: the assistant's map), Gen 3 menu-frame buttons with pixel icons -
+ *  the game's PC, the bag (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps.
+ *  Each part, the size, the opacity and the corner are the player's (HudLook). */
 @Composable
 fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, look: HudLook, modifier: Modifier = Modifier,
                open: (Int) -> Unit, pc: () -> Unit) {
     val k = look.size
+    val p = Pixel.unit(k)
     Column(modifier.alpha(look.opacity), horizontalAlignment = if (look.leading) Alignment.Start else Alignment.End,
         verticalArrangement = Arrangement.spacedBy((5 * k).dp)) {
         val buttons = @Composable {
             Row(horizontalArrangement = Arrangement.spacedBy((5 * k).dp)) {
-                if (look.pc && data.pc) HudButton("PC", null, k, onClick = pc)
-                if (look.bag) HudButton("◓", data.balls.takeIf { it > 0 }?.toString(), k) { open(2) }
+                if (look.pc && data.pc) HudButton(Pixel.PC, null, k, onClick = pc)
+                if (look.bag) HudButton(Pixel.BALL, data.balls.takeIf { it > 0 }?.toString(), k) { open(2) }
                 if (look.zone && data.wild.isNotEmpty())
-                    HudButton("✿", data.missing?.takeIf { it > 0 }?.toString(), k, done = data.missing == 0) { open(1) }
+                    HudButton(Pixel.GRASS, data.missing?.takeIf { it > 0 }?.toString(), k, done = data.missing == 0) { open(1) }
             }
-            if (look.repel && data.repel > 0) Text("◇ ${data.repel}", Modifier.clip(CircleShape).background(Color(0x66000000))
-                .padding(horizontal = (7 * k).dp, vertical = (3 * k).dp), color = Color.White, fontSize = (10 * k).sp,
-                fontWeight = FontWeight.Bold)
+            if (look.repel && data.repel > 0)
+                Row(Modifier.pixelFrame(p).padding(horizontal = p * 4, vertical = p * 3), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(p * 2)) {
+                    PixelIcon(Pixel.REPEL, p)
+                    Text("${data.repel}", color = Pixel.INK, fontSize = (11 * k).sp, fontWeight = FontWeight.Black,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
         }
         if (!look.top) buttons()
         if (look.map && map != null)
-            androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.width((96 * k).dp)
-                .aspectRatio(map.width.toFloat() / map.height).clip(RoundedCornerShape((8 * k).dp)).clickable { open(3) },
+            androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.clickable { open(3) }.pixelFrame(p)
+                .padding(p * 3).width((96 * k).dp).aspectRatio(map.width.toFloat() / map.height),
                 filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
                 contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         if (look.top) buttons()
     }
 }
 
+/** The HUD's pixel art (AssistantView.swift's Pixel): Gen 3 menu frames - a dark edge, a light rim, a cream inside,
+ *  corners in steps - and icons drawn pixel by pixel. */
+object Pixel {
+    val INK = Color(0xFF303840)
+    val RIM = Color(0xFFA8B8D0)
+    val PAPER = Color(0xFFF8F8F0)
+    val PALETTE = mapOf('k' to INK, 'w' to Color(0xFFF8F8F8), 'r' to Color(0xFFE04038), 'b' to Color(0xFF598FE0),
+        'g' to Color(0xFF59B847), 'p' to Color(0xFF8F59BF))
+
+    /** One game pixel, on whole screen pixels so the edges stay sharp. */
+    @Composable
+    fun unit(k: Float): androidx.compose.ui.unit.Dp {
+        val d = androidx.compose.ui.platform.LocalDensity.current.density
+        return (maxOf(1f, Math.round(2 * k * d).toFloat()) / d).dp
+    }
+
+    val BALL = listOf("...kkkk...", ".kkrrrrkk.", ".krrwrrrk.", "krrrrrrrrk", "kkkkwwkkkk",
+        "kwwkwwkwwk", "kwwwkkwwwk", ".kwwwwwwk.", ".kkwwwwkk.", "...kkkk...")
+    val PC = listOf("kkkkkkkkkk", "kbbbbbbbbk", "kbwwbbbbbk", "kbwbbbbbbk", "kbbbbbbbbk",
+        "kbbbbbbbbk", "kkkkkkkkkk", "....kk....", "..kkkkkk..", "..........")
+    val GRASS = listOf("....k.....", "...kgk..k.", ".k.kgk.kgk", "kgkkgkkggk", "kgkgggkggk",
+        "kggggggggk", "kggggggggk", "kgggwggggk", "kkkkkkkkkk", "..........")
+    val REPEL = listOf("....kk....", "...kwwk...", "...kkkk...", "..kppppk..", "..kpwppk..",
+        "..kpwppk..", "..kppppk..", "..kppppk..", "..kkkkkk..", "..........")
+}
+
+/** A Gen 3 menu frame behind the content: `p` a pixel; the edge, the rim (or none) and the inside each a stepped rectangle. */
+fun Modifier.pixelFrame(p: androidx.compose.ui.unit.Dp, edge: Color = Pixel.INK, rim: Color? = Pixel.RIM,
+                        fill: Color = Pixel.PAPER) = drawBehind {
+    val px = p.toPx()
+    val w = (size.width / px).toInt().toFloat(); val h = (size.height / px).toInt().toFloat()
+    fun stepped(i: Float, c: Color) {
+        val ww = w - 2 * i; val hh = h - 2 * i
+        if (ww < 2 || hh < 2) return
+        for ((x, y, rw, rh) in listOf(listOf(i + 2, i, ww - 4, hh), listOf(i, i + 2, ww, hh - 4), listOf(i + 1, i + 1, ww - 2, hh - 2)))
+            if (rw > 0 && rh > 0) drawRect(c, androidx.compose.ui.geometry.Offset(x * px, y * px),
+                androidx.compose.ui.geometry.Size(rw * px, rh * px))
+    }
+    stepped(0f, edge)
+    if (rim != null) { stepped(1f, rim); stepped(2f, fill) } else stepped(1f, fill)
+}
+
+/** A pixel icon from rows of palette letters ("." clear). */
 @Composable
-private fun HudButton(label: String, badge: String?, k: Float, done: Boolean = false, onClick: () -> Unit) {
-    Box {
-        Box(Modifier.size((32 * k).dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center) {
-            Text(label, color = Color.White, fontSize = (if (label.length > 1) 10 else 15).times(k).sp, fontWeight = FontWeight.Bold)
+fun PixelIcon(rows: List<String>, p: androidx.compose.ui.unit.Dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(p * (rows.firstOrNull()?.length ?: 0), p * rows.size)) {
+        val px = p.toPx()
+        rows.forEachIndexed { y, row ->
+            row.forEachIndexed { x, c ->
+                Pixel.PALETTE[c]?.let { drawRect(it, androidx.compose.ui.geometry.Offset(x * px, y * px),
+                    androidx.compose.ui.geometry.Size(px, px)) }
+            }
         }
-        if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).offset(x = (5 * k).dp, y = (-3 * k).dp).clip(CircleShape)
-            .background(Capsule.accent).padding(horizontal = (4 * k).dp), color = Color.White, fontSize = (9 * k).sp,
-            fontWeight = FontWeight.Bold)
-        else if (done) Box(Modifier.align(Alignment.TopEnd).size((8 * k).dp).clip(CircleShape).background(Color(0xFF73D173)))
+    }
+}
+
+/** A HUD button: a 16-pixel Gen 3 frame with its pixel icon, a number in a small red frame at its top right (a count), or a
+ *  green pixel square (all done). */
+@Composable
+private fun HudButton(icon: List<String>, badge: String?, k: Float, done: Boolean = false, onClick: () -> Unit) {
+    val p = Pixel.unit(k)
+    Box {
+        Box(Modifier.size(p * 16).pixelFrame(p).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+            PixelIcon(icon, p)
+        }
+        if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).offset(x = p * 4, y = -p * 3)
+            .pixelFrame(p, rim = null, fill = Pixel.PALETTE.getValue('r')).padding(horizontal = p * 2.5f, vertical = p * 1.5f),
+            color = Color.White, fontSize = (9 * k).sp, fontWeight = FontWeight.Black,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        else if (done) Box(Modifier.align(Alignment.TopEnd).offset(x = p * 2, y = -p * 2).size(p * 6)
+            .pixelFrame(p, rim = null, fill = Pixel.PALETTE.getValue('g')))
     }
 }
