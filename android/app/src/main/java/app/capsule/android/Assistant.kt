@@ -49,11 +49,15 @@ import org.json.JSONObject
  * same on iPhone and PC) - the team with IVs / EVs / nature / stats, and the place's wild Pokémon with their odds. */
 object Assist {
     class Move(val name: String, val pp: Int)
+    class NextMove(val name: String, val level: Int)
+    class Evolution(val name: String, val national: Int, val how: String, val level: Int)
     class Mon(
         val national: Int, val name: String, val nickname: String, val level: Int, val hp: Int, val maxHp: Int,
         val status: String, val shiny: Boolean, val egg: Boolean, val item: String?, val moves: List<Move>,
         val ivs: List<Int>?, val evs: List<Int>?, val stats: List<Int>?, val nature: String?, val natureUp: Int,
         val natureDown: Int, val hiddenPower: String?,
+        /** What comes next: the moves at the levels ahead, and its evolutions. */
+        val nextMoves: List<NextMove> = emptyList(), val evolutions: List<Evolution> = emptyList(),
     ) {
         val title get() = if (egg) "Œuf" else nickname.ifBlank { name }
         /** The IVs added up, out of 186 (6 x 31). */
@@ -80,6 +84,9 @@ object Assist {
         ints(o.optJSONArray("ivs")), ints(o.optJSONArray("evs")), ints(o.optJSONArray("stats")),
         o.optString("nature").ifBlank { null }, o.optInt("natureUp", -1), o.optInt("natureDown", -1),
         o.optString("hiddenPower").ifBlank { null },
+        o.optJSONArray("nextMoves")?.let { a -> (0 until a.length()).map { NextMove(a.getJSONObject(it).optString("name"), a.getJSONObject(it).optInt("level")) } } ?: emptyList(),
+        o.optJSONArray("evolutions")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { e ->
+            Evolution(e.optString("name"), e.optInt("national"), e.optString("how"), e.optInt("level")) } } } ?: emptyList(),
     )
 
     fun parse(json: String): Data? = runCatching {
@@ -313,6 +320,28 @@ private fun MonCard(m: Assist.Mon) {
                             }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (m.nextMoves.isNotEmpty() || m.evolutions.isNotEmpty()) {
+            // The moves ahead and the evolutions in one list by level (one without a level - a stone, a trade - last).
+            class Step(val level: Int, val order: Int, val whenText: String, val what: String, val how: String?, val dex: Int?)
+            val steps = (m.nextMoves.mapIndexed { i, mv -> Step(mv.level, i, "N. ${mv.level}", mv.name, null, null) } +
+                m.evolutions.mapIndexed { i, e ->
+                    Step(if (e.level > 0) e.level else 999, 100 + i, if (e.level > 0) "N. ${e.level}" else "Évol.", "→ ${e.name}",
+                        if (e.level > 0 && e.how == "N. ${e.level}") null else e.how, e.national.takeIf { it > 0 })
+                }).sortedWith(compareBy({ it.level }, { it.order }))
+            Head("Prochains paliers", 0, Modifier.padding(top = 4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                steps.forEach { st ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF26221F))
+                        .padding(10.dp, if (st.dex == null) 7.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.whenText, Modifier.width(48.dp), color = Capsule.cream.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        st.dex?.let { PokemonSprite(it, Modifier.size(28.dp)); Spacer(Modifier.width(6.dp)) }
+                        Text(st.what, Modifier.weight(1f), color = if (st.dex == null) Capsule.cream else Capsule.accent, fontSize = 13.sp,
+                            fontWeight = if (st.dex == null) FontWeight.Normal else FontWeight.Bold, maxLines = 1)
+                        st.how?.let { Text(it, color = Capsule.cream.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1) }
                     }
                 }
             }

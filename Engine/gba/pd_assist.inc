@@ -53,6 +53,7 @@ static void ab_ints(struct assist_buf *b, const char *key, const int *v, int n) 
 /* An English cart's names for a French player (Unbound...): PKHeX's French, species by national number, moves and items
  * by the English name (a French cart's own names aren't found there: they stay). */
 #include "pd_assist_fr_gen.h"
+#include "pd_dex_details.h"
 extern const struct pd_text pd_text_unbound_fr, pd_text_unbound_with_dex; /* Unbound, its French patch too: English names */
 static bool assist_fr(void) {
   const char *lang = pd_tr_language();
@@ -127,6 +128,115 @@ static const char *assist_nature(int nature) {
   return lang && !strcmp(lang, "fr") && nature < 25 ? FR[nature] : pd_nature_names[nature];
 }
 
+/* How a family's step happens, in the player's language. */
+static void assist_evo_how(const struct pd_evo *e, char *out, size_t len) {
+  const bool fr = pd_tr_language() && !strcmp(pd_tr_language(), "fr");
+  const int p = e->param;
+  switch (e->method) {
+  case 1: snprintf(out, len, fr ? "Bonheur" : "Friendship"); break;
+  case 2: snprintf(out, len, fr ? "Bonheur, de jour" : "Friendship, day"); break;
+  case 3: snprintf(out, len, fr ? "Bonheur, de nuit" : "Friendship, night"); break;
+  case 4: case 13: snprintf(out, len, fr ? "N. %d" : "Lv. %d", p); break;
+  case 5: snprintf(out, len, fr ? "Échange" : "Trade"); break;
+  case 6: snprintf(out, len, fr ? "Échange, en tenant %s" : "Trade holding %s", assist_fr_items(pd_item_name(&game, p))); break;
+  case 7: snprintf(out, len, "%s", assist_fr_items(pd_item_name(&game, p))); break;
+  case 8: snprintf(out, len, fr ? "N. %d, Attaque > Défense" : "Lv. %d, Atk > Def", p); break;
+  case 9: snprintf(out, len, fr ? "N. %d, Attaque = Défense" : "Lv. %d, Atk = Def", p); break;
+  case 10: snprintf(out, len, fr ? "N. %d, Défense > Attaque" : "Lv. %d, Def > Atk", p); break;
+  case 11: case 12: snprintf(out, len, fr ? "N. %d, au hasard" : "Lv. %d, by chance", p); break;
+  case 14: snprintf(out, len, fr ? "N. %d, une place libre" : "Lv. %d, a free slot", p); break;
+  case 15: snprintf(out, len, fr ? "Beauté" : "Beauty"); break;
+  default: snprintf(out, len, fr ? "Condition spéciale" : "Special condition"); break;
+  }
+}
+
+/* gEvolutionTable where the game's config doesn't place it (Emerald, FireRed, a CFRU hack): found by Bulbasaur's,
+ * Ivysaur's and Charmander's rows (level 16 -> 2, level 32 -> 3, level 16 -> 5), with the row's size (5 entries of 8
+ * bytes in the games, 16 in Unbound's, whose table isn't 4-aligned). Once per game. */
+static uint32_t evoBase;
+static int evoStride, evoFor = -1;
+static void assist_find_evos(void) {
+  if (evoFor == (int)(intptr_t)game.cfg)
+    return;
+  evoFor = (int)(intptr_t)game.cfg;
+  evoBase = 0;
+  evoStride = 0;
+  if (!romData || romLen < 0x1000)
+    return;
+  static const int strides[] = {40, 64, 80, 128, 40 * 2};
+  for (size_t o = 0; o + 1024 <= romLen; o += 2) {
+    const unsigned char *r = romData + o;
+    if (!(r[0] == 4 && r[1] == 0 && r[2] == 16 && r[3] == 0 && r[4] == 2 && r[5] == 0))
+      continue;
+    for (size_t k = 0; k < sizeof strides / sizeof *strides; k++) {
+      const size_t st = (size_t)strides[k];
+      if (o < st || o + 3 * st + 6 > romLen)
+        continue;
+      const unsigned char *b = r + st, *c = r + 3 * st;
+      if (b[0] == 4 && b[2] == 32 && b[4] == 3 && c[0] == 4 && c[2] == 16 && c[4] == 5) {
+        evoBase = 0x08000000u + (uint32_t)(o - st);
+        evoStride = (int)st;
+        return;
+      }
+    }
+  }
+}
+static int assist_evos(int species, struct pd_evo *out, int max) {
+  if (pd_dex_has_details(&game)) {
+    struct pd_evo all[PD_EVO_MAX];
+    int n = pd_dex_family(&game, species, all, PD_EVO_MAX), k = 0;
+    for (int i = 0; i < n && k < max; i++)
+      if (all[i].from == species)
+        out[k++] = all[i];
+    return k;
+  }
+  assist_find_evos();
+  if (!evoBase || species <= 0 || species > 2048)
+    return 0;
+  const size_t at = evoBase - 0x08000000u + (size_t)species * (size_t)evoStride;
+  if (at + (size_t)evoStride > romLen)
+    return 0;
+  int k = 0;
+  for (int i = 0; i < evoStride / 8 && k < max; i++) {
+    const unsigned char *e = romData + at + (size_t)i * 8;
+    int method = e[0] | e[1] << 8, param = e[2] | e[3] << 8, to = e[4] | e[5] << 8;
+    if (method && to && to <= 2048)
+      out[k++] = (struct pd_evo){species, to, method, param};
+  }
+  return k;
+}
+
+/* What comes next for a Pokémon: the moves it learns at the levels ahead (the first few), and its evolutions. */
+static void assist_next(struct assist_buf *b, const struct pd_mon *m) {
+  if (m->egg || m->species <= 0)
+    return;
+  char name[64], how[96];
+  struct pd_level_move lm[PD_LEVEL_MOVES_MAX];
+  int n = pd_dex_level_moves(&game, m->species, lm, PD_LEVEL_MOVES_MAX), k = 0;
+  ab_raw(b, ",\"nextMoves\":[");
+  for (int i = 0; i < n && k < 6; i++) {
+    if (lm[i].level <= m->level || lm[i].move <= 0)
+      continue;
+    ab_raw(b, k++ ? ",{\"name\":" : "{\"name\":");
+    ab_str(b, assist_fr_moves(pd_move_name(&game, lm[i].move, name, sizeof name)));
+    ab_fmt(b, ",\"level\":%d}", lm[i].level);
+  }
+  ab_raw(b, "],\"evolutions\":[");
+  struct pd_evo ev[PD_EVO_MAX];
+  int ne = assist_evos(m->species, ev, PD_EVO_MAX);
+  k = 0;
+  for (int i = 0; i < ne; i++) {
+    int national = pd_dex_national(&game, ev[i].to);
+    assist_evo_how(&ev[i], how, sizeof how);
+    ab_raw(b, k++ ? ",{\"name\":" : "{\"name\":");
+    ab_str(b, assist_species(ev[i].to, national, name, sizeof name));
+    ab_fmt(b, ",\"national\":%d,\"how\":", national);
+    ab_str(b, how);
+    ab_fmt(b, ",\"level\":%d}", ev[i].method == 4 || ev[i].method == 13 || (ev[i].method >= 8 && ev[i].method <= 12) || ev[i].method == 14 ? ev[i].param : 0);
+  }
+  ab_raw(b, "]");
+}
+
 static void assist_mon(struct assist_buf *b, const struct pd_mon *m) {
   char name[64], move[64];
   int national = m->egg ? 0 : pd_dex_national(&game, m->species);
@@ -175,6 +285,7 @@ static void assist_mon(struct assist_buf *b, const struct pd_mon *m) {
       ab_str(b, assist_type(pd_type_name(&game, st->hiddenPowerType)));
     }
   }
+  assist_next(b, m);
   ab_raw(b, "}");
 }
 

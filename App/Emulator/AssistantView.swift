@@ -8,6 +8,18 @@ struct AssistData: Decodable, Equatable {
         let pp: Int
     }
 
+    struct NextMove: Decodable, Equatable {
+        let name: String
+        let level: Int
+    }
+
+    struct Evolution: Decodable, Equatable {
+        let name: String
+        let national: Int
+        let how: String
+        let level: Int
+    }
+
     struct Mon: Decodable, Equatable {
         let national: Int
         let name: String
@@ -27,6 +39,9 @@ struct AssistData: Decodable, Equatable {
         let natureUp: Int?
         let natureDown: Int?
         let hiddenPower: String?
+        /// What comes next: the moves at the levels ahead, and its evolutions.
+        let nextMoves: [NextMove]?
+        let evolutions: [Evolution]?
 
         var title: String { egg ? "Œuf" : (nickname.isEmpty ? name : nickname) }
         /// The IVs added up, out of 186 (6 x 31).
@@ -388,8 +403,45 @@ private struct MonCard: View {
                 }
             }
         }
+            if !(mon.nextMoves ?? []).isEmpty || !(mon.evolutions ?? []).isEmpty {
+                head("Prochains paliers").padding(.top, 4)
+                ForEach(steps, id: \.id) { step in
+                    HStack(spacing: 10) {
+                        Text(step.when).font(.caption.weight(.bold)).foregroundStyle(Color.capsuleCream.opacity(0.6))
+                            .frame(width: 48, alignment: .leading)
+                        if let dex = step.dex {
+                            PokedexSprite(dex: dex).frame(width: 28, height: 28)
+                        }
+                        Text(step.what).font(.footnote.weight(step.dex == nil ? .regular : .bold))
+                            .foregroundStyle(step.dex == nil ? Color.capsuleCream : Color.capsuleAccent).lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let how = step.how {
+                            Text(how).font(.caption).foregroundStyle(Color.capsuleCream.opacity(0.55)).lineLimit(1)
+                        }
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, step.dex == nil ? 7 : 4)
+                    .background(Color(red: 0.15, green: 0.13, blue: 0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
         .padding(16)
         .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    /// The moves ahead and the evolutions in one list by level (an evolution without a level - a stone, a trade - last).
+    private struct Step { let id: Int; let level: Int; let when: String; let what: String; let how: String?; let dex: Int? }
+    private var steps: [Step] {
+        var all: [Step] = []
+        for (i, m) in (mon.nextMoves ?? []).enumerated() {
+            all.append(Step(id: i, level: m.level, when: "N. \(m.level)", what: m.name, how: nil, dex: nil))
+        }
+        for (i, e) in (mon.evolutions ?? []).enumerated() {
+            all.append(Step(id: 100 + i, level: e.level > 0 ? e.level : 999, when: e.level > 0 ? "N. \(e.level)" : "Évol.",
+                            what: "→ \(e.name)", how: e.level > 0 && e.how == "N. \(e.level)" ? nil : e.how,
+                            dex: e.national > 0 ? e.national : nil))
+        }
+        return all.sorted { ($0.level, $0.id) < ($1.level, $1.id) }
     }
 
     private func head(_ text: String) -> some View {
