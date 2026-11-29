@@ -384,97 +384,193 @@ private struct MonCard: View {
     }
 }
 
-/// Capsule's HUD, top right of the picture: the region map with the player (a tap opens the assistant's map), then the
-/// buttons - the game's PC, the bag (the Poké Balls it holds), the place's wild Pokémon (how many are left to catch) - and
-/// the REPEL's steps. The team is TeamStrip, top left.
+/// The HUD's choices (HudSettingsView): which parts show, their size, how see-through, which corner.
+enum HudPrefs {
+    static let map = "hudMap", pc = "hudPC", bag = "hudBag", zone = "hudZone", repel = "hudRepel"
+    static let size = "hudSize", opacity = "hudOpacity", corner = "hudCorner"
+
+    enum Corner: Int, CaseIterable {
+        case topTrailing, topLeading, bottomTrailing, bottomLeading
+        var alignment: Alignment {
+            switch self {
+            case .topTrailing: return .topTrailing
+            case .topLeading: return .topLeading
+            case .bottomTrailing: return .bottomTrailing
+            case .bottomLeading: return .bottomLeading
+            }
+        }
+        var name: String {
+            switch self {
+            case .topTrailing: return "En haut à droite"
+            case .topLeading: return "En haut à gauche"
+            case .bottomTrailing: return "En bas à droite"
+            case .bottomLeading: return "En bas à gauche"
+            }
+        }
+        var leading: Bool { self == .topLeading || self == .bottomLeading }
+        var top: Bool { self == .topLeading || self == .topTrailing }
+    }
+}
+
+/// Capsule's HUD: the region map with the player (a tap: the assistant's map), small round buttons - the game's PC, the
+/// bag (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps. Minimal: icons,
+/// a number where there's one. Each part, the size, the opacity and the corner are the player's (HudSettingsView).
 struct CapsuleHud: View {
     let data: AssistData
     let map: CGImage?
     let open: (Int) -> Void
     let pc: () -> Void
+    @AppStorage(HudPrefs.map) private var showMap = true
+    @AppStorage(HudPrefs.pc) private var showPC = true
+    @AppStorage(HudPrefs.bag) private var showBag = true
+    @AppStorage(HudPrefs.zone) private var showZone = true
+    @AppStorage(HudPrefs.repel) private var showRepel = true
+    @AppStorage(HudPrefs.size) private var size = 1.0
+    @AppStorage(HudPrefs.opacity) private var opacity = 0.85
+    @AppStorage(HudPrefs.corner) private var cornerRaw = HudPrefs.Corner.topTrailing.rawValue
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 6) {
-            if let map {
+        let corner = HudPrefs.Corner(rawValue: cornerRaw) ?? .topTrailing
+        let side: HorizontalAlignment = corner.leading ? .leading : .trailing
+        VStack(alignment: side, spacing: 5 * size) {
+            if !corner.top { buttons; repelLine }
+            if showMap, let map {
                 Button {
                     open(3)
                 } label: {
-                    VStack(spacing: 0) {
-                        Image(decorative: map, scale: 1)
-                            .interpolation(.none)
-                            .resizable()
-                            .aspectRatio(contentMode: .fit)
-                            .frame(width: 124)
-                        if !data.place.isEmpty {
-                            Text(data.place)
-                                .font(.system(size: 10, weight: .heavy))
-                                .foregroundStyle(Color.capsuleCream)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 3)
-                        }
-                    }
-                    .frame(width: 124)
-                    .background(Color.black.opacity(0.5))
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    Image(decorative: map, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 96 * size)
+                        .clipShape(RoundedRectangle(cornerRadius: 8 * size, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8 * size, style: .continuous).stroke(Color.white.opacity(0.25), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
-            HStack(spacing: 6) {
-                if data.pc == true {
-                    HudButton(icon: "desktopcomputer", badge: nil, action: pc)
-                }
-                HudButton(icon: "bag.fill", badge: data.balls.flatMap { $0 > 0 ? "\($0)" : nil }) { open(2) }
-                if !data.wild.isEmpty {
-                    HudButton(icon: "leaf.fill", badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },
-                              done: data.missing == 0) { open(1) }
-                }
+            if corner.top { buttons; repelLine }
+        }
+        .opacity(opacity)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        HStack(spacing: 5 * size) {
+            if showPC, data.pc == true {
+                HudButton(icon: "desktopcomputer", badge: nil, size: size, action: pc)
             }
-            if let repel = data.repel, repel > 0 {
-                Text("Repousse · \(repel) pas")
-                    .font(.system(size: 10, weight: .heavy))
-                    .foregroundStyle(Color.capsuleCream)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.black.opacity(0.5), in: Capsule())
+            if showBag {
+                HudButton(icon: "bag", badge: data.balls.flatMap { $0 > 0 ? "\($0)" : nil }, size: size) { open(2) }
             }
+            if showZone, !data.wild.isEmpty {
+                HudButton(icon: "leaf", badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },
+                          done: data.missing == 0, size: size) { open(1) }
+            }
+        }
+    }
+
+    @ViewBuilder private var repelLine: some View {
+        if showRepel, let repel = data.repel, repel > 0 {
+            Label("\(repel)", systemImage: "drop")
+                .font(.system(size: 10 * size, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7 * size)
+                .padding(.vertical, 3 * size)
+                .background(Color.black.opacity(0.4), in: Capsule())
         }
     }
 }
 
-/// A round glass button of the HUD, with a small badge (a count) at its top right.
+/// A small round HUD button: an icon, a number at its top right (a count), or a check.
 private struct HudButton: View {
     let icon: String
     let badge: String?
     var done = false
+    var size = 1.0
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: icon)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color.capsuleCream)
-                .frame(width: 40, height: 40)
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 1))
+                .font(.system(size: 14 * size, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 32 * size, height: 32 * size)
+                .background(Color.black.opacity(0.4), in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
                     if let badge {
                         Text(badge)
-                            .font(.system(size: 10, weight: .heavy))
+                            .font(.system(size: 9 * size, weight: .bold))
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 18, minHeight: 18)
+                            .padding(.horizontal, 4 * size)
+                            .frame(minWidth: 15 * size, minHeight: 15 * size)
                             .background(Color.capsuleAccent, in: Capsule())
-                            .offset(x: 6, y: -4)
+                            .offset(x: 5 * size, y: -3 * size)
                     } else if done {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(Color(red: 0.5, green: 0.85, blue: 0.5))
-                            .offset(x: 5, y: -4)
+                        Circle()
+                            .fill(Color(red: 0.45, green: 0.82, blue: 0.45))
+                            .frame(width: 8 * size, height: 8 * size)
+                            .offset(x: 1, y: 1)
                     }
                 }
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The HUD's customisation: each part on or off, the size, the opacity, the corner.
+struct HudSettingsView: View {
+    @AppStorage(AssistData.hudKey) private var hud = true
+    @AppStorage(AssistData.teamStripKey) private var teamStrip = true
+    @AppStorage(HudPrefs.map) private var showMap = true
+    @AppStorage(HudPrefs.pc) private var showPC = true
+    @AppStorage(HudPrefs.bag) private var showBag = true
+    @AppStorage(HudPrefs.zone) private var showZone = true
+    @AppStorage(HudPrefs.repel) private var showRepel = true
+    @AppStorage(HudPrefs.size) private var size = 1.0
+    @AppStorage(HudPrefs.opacity) private var opacity = 0.85
+    @AppStorage(HudPrefs.corner) private var corner = HudPrefs.Corner.topTrailing.rawValue
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("HUD de Capsule", isOn: $hud)
+                } footer: {
+                    Text("Coupé, c'est le HUD d'origine du jeu qui revient.")
+                }
+                Section("À l'écran") {
+                    Toggle(isOn: $teamStrip) { Label("Équipe", systemImage: "person.3") }
+                    Toggle(isOn: $showMap) { Label("Carte", systemImage: "map") }
+                    Toggle(isOn: $showPC) { Label("PC", systemImage: "desktopcomputer") }
+                    Toggle(isOn: $showBag) { Label("Sac (Poké Balls)", systemImage: "bag") }
+                    Toggle(isOn: $showZone) { Label("Zone (à attraper)", systemImage: "leaf") }
+                    Toggle(isOn: $showRepel) { Label("Repousse", systemImage: "drop") }
+                }
+                .disabled(!hud)
+                Section("Apparence") {
+                    Picker("Taille", selection: $size) {
+                        Text("Petite").tag(0.8)
+                        Text("Normale").tag(1.0)
+                        Text("Grande").tag(1.25)
+                    }
+                    .pickerStyle(.segmented)
+                    VStack(alignment: .leading) {
+                        Text("Opacité : \(Int(opacity * 100)) %")
+                        Slider(value: $opacity, in: 0.3...1, step: 0.05)
+                    }
+                    Picker("Coin", selection: $corner) {
+                        ForEach(HudPrefs.Corner.allCases, id: \.rawValue) { Text($0.name).tag($0.rawValue) }
+                    }
+                }
+                .disabled(!hud)
+            }
+            .navigationTitle("HUD")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+            }
+        }
     }
 }

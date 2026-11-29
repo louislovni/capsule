@@ -96,6 +96,7 @@ class GameActivity : ComponentActivity() {
     private var assistMap by mutableStateOf<android.graphics.Bitmap?>(null)
     private var teamStrip by mutableStateOf(true)
     private var capsuleHud by mutableStateOf(true)
+    private var hudLook by mutableStateOf(HudLook())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +124,7 @@ class GameActivity : ComponentActivity() {
         session.onAssistRequest = { tab, slot -> assistTab = tab; assistMon = slot; assistOpen = true }
         teamStrip = settings.teamStrip
         capsuleHud = settings.capsuleHud
+        hudLook = settings.hudLook
         session.setCapsuleHud(capsuleHud)
         var frames = 0
         val screen = ScreenView(this)
@@ -245,11 +247,14 @@ class GameActivity : ComponentActivity() {
                 TeamStrip(data, Modifier.align(Alignment.TopStart).padding(start = 8.dp,
                     top = with(density) { topInset.toDp() } + 6.dp)) { assistTab = 0; assistMon = it; assistOpen = true }
             }
-            // Capsule's HUD, top right: the map and the buttons (the core's HUD hidden while it's on).
+            // Capsule's HUD, in the player's corner: the map and the buttons (the core's HUD hidden while it's on).
             if (capsuleHud && data != null && !editing) {
-                CapsuleHud(data, assistMap, Modifier.align(Alignment.TopEnd).padding(end = 8.dp,
-                    top = with(density) { topInset.toDp() } + 6.dp), open = { tab -> assistTab = tab; assistMon = 0; assistOpen = true },
-                    pc = { session.hudAction(1) })
+                val look = hudLook
+                val corner = when (look.corner) { 1 -> Alignment.TopStart; 2 -> Alignment.BottomEnd; 3 -> Alignment.BottomStart; else -> Alignment.TopEnd }
+                CapsuleHud(data, assistMap, look, Modifier.align(corner).padding(horizontal = 8.dp)
+                    .padding(top = if (look.top) with(density) { topInset.toDp() } + (if (look.corner == 1 && teamStrip) 64.dp else 6.dp) else 0.dp,
+                        bottom = if (look.top) 0.dp else 150.dp),
+                    open = { tab -> assistTab = tab; assistMon = 0; assistOpen = true }, pc = { session.hudAction(1) })
             }
             if (editing) PadEditor(pad, game, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp)) { editing = false }
         }
@@ -348,8 +353,19 @@ class GameActivity : ComponentActivity() {
                             trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
                         Toggle("Équipe en petit à l'écran", "Les PV de ton équipe en haut de l'image ; touche-la pour l'assistant",
                             settings.teamStrip, true) { settings.teamStrip = it; teamStrip = it; tick++ }
-                        Toggle("Carte et boutons à l'écran", "La carte, le PC, le sac et la zone en haut à droite de l'image",
+                        Toggle("HUD de Capsule", "Coupé, le HUD d'origine du jeu revient",
                             settings.capsuleHud, true) { settings.capsuleHud = it; capsuleHud = it; session.setCapsuleHud(it); tick++ }
+                        if (settings.capsuleHud) {
+                            fun look() { hudLook = settings.hudLook; tick++ }
+                            Toggle("Carte", null, settings.hudMap, true) { settings.hudMap = it; look() }
+                            Toggle("PC", null, settings.hudPC, true) { settings.hudPC = it; look() }
+                            Toggle("Sac (Poké Balls)", null, settings.hudBag, true) { settings.hudBag = it; look() }
+                            Toggle("Zone (à attraper)", null, settings.hudZone, true) { settings.hudZone = it; look() }
+                            Toggle("Repousse", null, settings.hudRepel, true) { settings.hudRepel = it; look() }
+                            Choice("Taille du HUD", HudLook.SIZES, settings.hudSize) { settings.hudSize = it; look() }
+                            Choice("Opacité du HUD", HudLook.OPACITIES, settings.hudOpacity) { settings.hudOpacity = it; look() }
+                            Choice("Coin du HUD", HudLook.CORNERS, settings.hudCorner) { settings.hudCorner = it; look() }
+                        }
                     }
                     Choice("Rendu de l'image", Settings.LOOKS, settings.screenLook) { settings.screenLook = it; screenView.look = it; tick++ }
                     Toggle(if (bw == null) "Sprites animés (ajoute Noir/Blanc)" else "Sprites animés en combat", null,

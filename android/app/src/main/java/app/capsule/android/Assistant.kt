@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -353,43 +354,62 @@ private fun ZonePage(data: Assist.Data) {
     }
 }
 
-/** Capsule's HUD, top right of the picture: the region map with the player (a tap: the assistant's map), the buttons - the
- *  game's PC, the bag (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps. */
+/** The HUD's choices: which parts show, the size, how see-through, the corner (0 top right, 1 top left, 2 bottom right,
+ *  3 bottom left). */
+data class HudLook(
+    val map: Boolean = true, val pc: Boolean = true, val bag: Boolean = true, val zone: Boolean = true, val repel: Boolean = true,
+    val size: Float = 1f, val opacity: Float = 0.85f, val corner: Int = 0,
+) {
+    val leading get() = corner == 1 || corner == 3
+    val top get() = corner <= 1
+
+    companion object {
+        val SIZES = listOf(0 to "Petite", 1 to "Normale", 2 to "Grande")
+        val OPACITIES = listOf(40, 55, 70, 85, 100).map { it to "$it %" }
+        val CORNERS = listOf(0 to "En haut à droite", 1 to "En haut à gauche", 2 to "En bas à droite", 3 to "En bas à gauche")
+    }
+}
+
+/** Capsule's HUD: the region map with the player (a tap: the assistant's map), small round buttons - the game's PC, the bag
+ *  (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps. Minimal: icons and a
+ *  number; each part, the size, the opacity and the corner are the player's (HudLook). */
 @Composable
-fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, modifier: Modifier = Modifier, open: (Int) -> Unit, pc: () -> Unit) {
-    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (map != null) {
-            Column(Modifier.width(124.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x80000000)).clickable { open(3) }) {
-                androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.fillMaxWidth()
-                    .aspectRatio(map.width.toFloat() / map.height), filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-                if (data.place.isNotBlank()) Text(data.place, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
-                    color = Capsule.cream, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, look: HudLook, modifier: Modifier = Modifier,
+               open: (Int) -> Unit, pc: () -> Unit) {
+    val k = look.size
+    Column(modifier.alpha(look.opacity), horizontalAlignment = if (look.leading) Alignment.Start else Alignment.End,
+        verticalArrangement = Arrangement.spacedBy((5 * k).dp)) {
+        val buttons = @Composable {
+            Row(horizontalArrangement = Arrangement.spacedBy((5 * k).dp)) {
+                if (look.pc && data.pc) HudButton("PC", null, k, onClick = pc)
+                if (look.bag) HudButton("◓", data.balls.takeIf { it > 0 }?.toString(), k) { open(2) }
+                if (look.zone && data.wild.isNotEmpty())
+                    HudButton("✿", data.missing?.takeIf { it > 0 }?.toString(), k, done = data.missing == 0) { open(1) }
             }
+            if (look.repel && data.repel > 0) Text("◇ ${data.repel}", Modifier.clip(CircleShape).background(Color(0x66000000))
+                .padding(horizontal = (7 * k).dp, vertical = (3 * k).dp), color = Color.White, fontSize = (10 * k).sp,
+                fontWeight = FontWeight.Bold)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (data.pc) HudButton("PC", null, onClick = pc)
-            HudButton("Sac", data.balls.takeIf { it > 0 }?.toString()) { open(2) }
-            if (data.wild.isNotEmpty()) HudButton("Zone", data.missing?.takeIf { it > 0 }?.toString(), done = data.missing == 0) { open(1) }
-        }
-        if (data.repel > 0) Text("Repousse · ${data.repel} pas", Modifier.clip(CircleShape).background(Color(0x80000000))
-            .padding(horizontal = 8.dp, vertical = 4.dp), color = Capsule.cream, fontSize = 10.sp, fontWeight = FontWeight.Black)
+        if (!look.top) buttons()
+        if (look.map && map != null)
+            androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.width((96 * k).dp)
+                .aspectRatio(map.width.toFloat() / map.height).clip(RoundedCornerShape((8 * k).dp)).clickable { open(3) },
+                filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        if (look.top) buttons()
     }
 }
 
 @Composable
-private fun HudButton(label: String, badge: String?, done: Boolean = false, onClick: () -> Unit) {
+private fun HudButton(label: String, badge: String?, k: Float, done: Boolean = false, onClick: () -> Unit) {
     Box {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x99202028)).clickable(onClick = onClick),
+        Box(Modifier.size((32 * k).dp).clip(CircleShape).background(Color(0x66000000)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center) {
-            Text(label, color = Capsule.cream, fontSize = 11.sp, fontWeight = FontWeight.Black)
+            Text(label, color = Color.White, fontSize = (if (label.length > 1) 10 else 15).times(k).sp, fontWeight = FontWeight.Bold)
         }
-        if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).clip(CircleShape)
-            .background(Capsule.accent).padding(horizontal = 5.dp, vertical = 1.dp), color = Color.White, fontSize = 10.sp,
-            fontWeight = FontWeight.Black)
-        else if (done) Text("✓", Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp).clip(CircleShape)
-            .background(Color(0xFF6FB86F)).padding(horizontal = 5.dp, vertical = 1.dp), color = Color.White, fontSize = 10.sp,
-            fontWeight = FontWeight.Black)
+        if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).offset(x = (5 * k).dp, y = (-3 * k).dp).clip(CircleShape)
+            .background(Capsule.accent).padding(horizontal = (4 * k).dp), color = Color.White, fontSize = (9 * k).sp,
+            fontWeight = FontWeight.Bold)
+        else if (done) Box(Modifier.align(Alignment.TopEnd).size((8 * k).dp).clip(CircleShape).background(Color(0xFF73D173)))
     }
 }

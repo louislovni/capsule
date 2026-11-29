@@ -14,6 +14,23 @@ class Settings(context: Context) {
     var teamStrip by flag("teamStrip", true)
     /** Capsule's HUD (the map and the buttons) in place of the core's. */
     var capsuleHud by flag("capsuleHud", true)
+    /** The HUD's parts, size (0 small, 1 normal, 2 large), opacity (percent) and corner (Assist.HudLook). */
+    var hudMap by flag("hudMap", true)
+    var hudPC by flag("hudPC", true)
+    var hudBag by flag("hudBag", true)
+    var hudZone by flag("hudZone", true)
+    var hudRepel by flag("hudRepel", true)
+    var hudSize: Int
+        get() = prefs.getInt("hudSize", 1)
+        set(v) = prefs.edit().putInt("hudSize", v).apply()
+    var hudOpacity: Int
+        get() = prefs.getInt("hudOpacity", 85)
+        set(v) = prefs.edit().putInt("hudOpacity", v).apply()
+    var hudCorner: Int
+        get() = prefs.getInt("hudCorner", 0)
+        set(v) = prefs.edit().putInt("hudCorner", v).apply()
+    val hudLook get() = HudLook(hudMap, hudPC, hudBag, hudZone, hudRepel, listOf(0.8f, 1f, 1.25f)[hudSize.coerceIn(0, 2)],
+        hudOpacity / 100f, hudCorner)
     var dsWeather by flag("dsWeather", true)
     var dynamicWeather by flag("dynamicWeather", true)
     var nature by flag("nature", true)
