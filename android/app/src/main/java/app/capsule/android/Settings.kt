@@ -38,6 +38,10 @@ class Settings(context: Context) {
     var seasons: Int
         get() = prefs.getInt("seasons", 1)
         set(v) = prefs.edit().putInt("seasons", v).apply()
+    /** ZOOM DE L'IMAGE: whole scales more (+) or fewer (-) than the picture fills the screen (a GBA game). */
+    var zoom: Int
+        get() = prefs.getInt("zoom", 0)
+        set(v) = prefs.edit().putInt("zoom", v).apply()
     var screenLook: Int
         get() = prefs.getInt("screenLook", 0)
         set(v) = prefs.edit().putInt("screenLook", v).apply()
@@ -67,6 +71,7 @@ class Settings(context: Context) {
             "Performance" to Preset(0, false, false, false, false, 0, false),
             "Équilibré" to Preset(0, true, true, false, false, 0, true),
             "Graphismes et effets" to Preset(4, true, true, true, true, 1, true))
+        val ZOOMS = listOf(-2 to "Très dézoomé", -1 to "Dézoomé", 0 to "Normal", 1 to "Zoomé")
         val SKINS = listOf("capsule" to "Capsule", "plain" to "Vierge (plein écran)")
     }
 }

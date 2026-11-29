@@ -96,6 +96,7 @@ typedef struct {
 	void (*pd_companion_off)(int);           /* PokeDaisy's companion off: the app's assistant asked for instead */
 	int (*pd_assist_request)(int*, int*);
 	void (*pd_hud_hidden)(int);              /* the core's HUD off: the app draws its own */
+	void (*pd_zoom)(int);                    /* EXPAND's picture whole scales bigger or smaller */
 	int (*pd_action)(int);                   /* the app's HUD buttons (1: the game's PC) */
 	void (*pd_weather_cart)(const char*);   /* MÉTÉO DS's HeartGold / SoulSilver cart, NULL elsewhere */
 	void (*pd_ambience)(int, int);          /* MÉTÉO DS / SAISONS on or off, NULL elsewhere */
@@ -202,6 +203,7 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_companion_off = dlsym(h, "retro_pd_companion_off");
 	*(void**) &loaded.pd_assist_request = dlsym(h, "retro_pd_assist_request");
 	*(void**) &loaded.pd_hud_hidden = dlsym(h, "retro_pd_hud_hidden");
+	*(void**) &loaded.pd_zoom = dlsym(h, "retro_pd_zoom");
 	*(void**) &loaded.pd_action = dlsym(h, "retro_pd_action");
 	*(void**) &loaded.pd_weather_cart = dlsym(h, "retro_pd_weather_cart");
 	*(void**) &loaded.pd_ambience = dlsym(h, "retro_pd_ambience");
@@ -886,6 +888,11 @@ int lr_assist(LRCore* core, char* out, int cap) {
 void lr_companion_off(LRCore* core, bool off) {
 	if (core && api.pd_companion_off)
 		api.pd_companion_off(off ? 1 : 0);
+}
+
+void lr_zoom(LRCore* core, int step) {
+	if (core && api.pd_zoom)
+		api.pd_zoom(step);
 }
 
 void lr_hud_hidden(LRCore* core, bool hidden) {

@@ -48,6 +48,7 @@ object Native {
     @JvmStatic external fun companionOff(core: Long, off: Boolean)
     /** The core's HUD hidden: the app draws its own (team, map, buttons). */
     @JvmStatic external fun hudHidden(core: Long, hidden: Boolean)
+    @JvmStatic external fun zoom(core: Long, step: Int)
     /** The app's HUD buttons: 1 = the game's PC. Emulation thread. */
     @JvmStatic external fun action(core: Long, action: Int): Int
     /** What the core asked the assistant to open: tab * 16 + slot, or -1. Emulation thread. */

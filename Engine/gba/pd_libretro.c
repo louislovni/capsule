@@ -914,12 +914,15 @@ static void draw_hud(void) {
 
 /* The EXPAND window for the canvas and a fw x fh game: the canvas over the game's whole scale (one less for
  * ZOOM OUT), within pk_wide's largest view, never smaller than the game, even margins. */
+static int zoomStep; /* Capsule's ZOOM (retro_pd_zoom): the canvas a whole panel scale finer (-: more of the map) or coarser */
 static void wide_window(int aspect, unsigned fw, unsigned fh, unsigned *w, unsigned *h) {
   int width = CW / canvasScale, height = CH / canvasScale;
   int sx = width / (int)fw, sy = height / (int)fh;
   int scale = sx < sy ? sx : sy;
   if (aspect == PD_ASPECT_ZOOM_OUT)
     scale--;
+  if (zoomStep < 0) // Capsule's ZOOM out: the finer canvas shows the map at its own pixels, more of it
+    scale = 1;
   if (scale < 1)
     scale = 1;
   unsigned x = (unsigned)width / scale, y = (unsigned)height / scale;
@@ -1086,11 +1089,21 @@ static void canvas_for(int fw, int fh, int kind, int *w, int *h) {
     s = 1;
   if (kind != CANVAS_EXPAND && s > 1)
     s--;
+  if (kind != CANVAS_MENU && PD_BE_IS_GBA() && settings.aspect != PD_ASPECT_ORIGINAL) {
+    s += zoomStep; /* -: a finer canvas, more of the map */
+    if (s < 1)
+      s = 1;
+  }
   // The companion and its menus are laid out for 320x240 at least: a Game Boy game's ZOOM OUT on a 1024x768 panel is
   // 256x192, where text overran its boxes. Menus step down until the canvas holds them.
   while (kind == CANVAS_MENU && s > 1 && (panelW / s < 320 || panelH / s < 240))
     s--;
   int x = panelW / s, y = panelH / s;
+  const int capH = kind == CANVAS_MENU ? MENU_MAX_H : CANVAS_MAX_H;
+  if (zoomStep && y > capH) { // ZOOM's finer canvas at its tallest: the panel's shape kept (no bars)
+    x = x * capH / y;
+    y = capH;
+  }
   *w = x < fw ? fw : x > CANVAS_MAX_W ? CANVAS_MAX_W : x;
   const int maxH = kind == CANVAS_MENU ? MENU_MAX_H : CANVAS_MAX_H;
   *h = y < fh ? fh : y > maxH ? maxH : y;
@@ -1525,6 +1538,9 @@ RETRO_API void retro_pd_companion_off(int off) {
     companion = false;
 }
 RETRO_API void retro_pd_hud_hidden(int hidden) { hudHidden = hidden != 0; }
+/* Capsule's ZOOM: EXPAND's picture whole scales bigger (+1: less of the map) or smaller (-1, -2: more of it); 0 = as
+ * EXPAND has it. Never smaller than the game's own picture. */
+RETRO_API void retro_pd_zoom(int step) { zoomStep = step < -3 ? -3 : step > 2 ? 2 : step; }
 
 static void hud_press(int id);
 /* The app's own HUD buttons: 1 = the game's PC (as the HUD's PC button). 1 = started, 0 = not here. */

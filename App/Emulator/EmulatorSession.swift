@@ -243,6 +243,7 @@ final class EmulatorSession: ObservableObject {
         // Capsule's own HUD (CapsuleHud: the team, the map, the buttons) in place of the core's.
         capsuleHudOnThread = UserDefaults.standard.object(forKey: AssistData.hudKey) as? Bool ?? true
         lr_hud_hidden(created, capsuleHudOnThread)
+        lr_zoom(created, Int32(UserDefaults.standard.integer(forKey: Self.zoomKey)))
         dockAvailable = false
         dockAvailableOnThread = false
         if BattleSprites.enabled, let cart = BattleSprites.cartURL() {
@@ -446,6 +447,14 @@ final class EmulatorSession: ObservableObject {
     }
 
     /// BATTLE SPRITES switched in the menu: the DS cart's pictures from now, or the game's own.
+    /// ZOOM DE L'IMAGE: whole scales more (+) or fewer (-) than the picture fills the screen (a GBA game).
+    static let zoomKey = "pictureZoom"
+    static let zooms = [(-2, "Très dézoomé"), (-1, "Dézoomé"), (0, "Normal"), (1, "Zoomé")]
+
+    func setZoom(_ step: Int) {
+        perform { core in lr_zoom(core, Int32(step)) }
+    }
+
     func setBattleSprites(_ on: Bool) {
         let path = on ? BattleSprites.cartURL()?.path : nil
         perform { core in

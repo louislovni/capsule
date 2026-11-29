@@ -27,6 +27,7 @@ struct GameView: View {
     @State private var hudSettings = false
     @ObservedObject private var social = Social.shared
     @AppStorage(HudPrefs.size) private var hudSize = 1.0
+    @AppStorage(EmulatorSession.zoomKey) private var pictureZoom = 0
     /// The assistant open, on which member.
     @State private var assistMon: Int?
     @State private var assistTab = 0
@@ -560,6 +561,14 @@ struct GameView: View {
                 Label("Préréglage graphique", systemImage: "dial.medium")
             }
             .pickerStyle(.menu)
+            if !session.game.isDS {
+                Picker(selection: Binding(get: { pictureZoom }, set: { pictureZoom = $0; session.setZoom($0) })) {
+                    ForEach(EmulatorSession.zooms, id: \.0) { Text($0.1).tag($0.0) }
+                } label: {
+                    Label("Zoom de l'image", systemImage: "plus.magnifyingglass")
+                }
+                .pickerStyle(.menu)
+            }
             // The picture's look (Metal shaders).
             Picker(selection: $screenLook) {
                 ForEach(ScreenLook.allCases) { look in

@@ -216,6 +216,11 @@ JNIEXPORT void JNICALL FN(companionOff)(JNIEnv* env, jclass cls, jlong h, jboole
 }
 
 /* The core's HUD hidden (lr_hud_hidden): the app draws its own. */
+JNIEXPORT void JNICALL FN(zoom)(JNIEnv* env, jclass cls, jlong h, jint step) {
+	(void)env, (void)cls;
+	lr_zoom(CORE(h), step);
+}
+
 JNIEXPORT void JNICALL FN(hudHidden)(JNIEnv* env, jclass cls, jlong h, jboolean hidden) {
 	(void)env, (void)cls;
 	lr_hud_hidden(CORE(h), hidden);

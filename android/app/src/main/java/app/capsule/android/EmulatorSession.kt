@@ -106,6 +106,8 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     /** Capsule's own HUD on: the core's hidden, and the map read every two seconds for it. */
     @Volatile private var hudOn = true
 
+    fun setZoom(step: Int) = perform { Native.zoom(it, step) }
+
     fun setCapsuleHud(on: Boolean) {
         hudOn = on
         perform { core -> Native.hudHidden(core, on); if (on) postMap(core) }
@@ -153,6 +155,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
         Native.companionOff(made, true) // Capsule's assistant in place of PokeDaisy's companion
         Native.hudHidden(made, hudOn) // Capsule's own HUD (CapsuleHud) in place of the core's
+        Native.zoom(made, Settings(context).zoom)
         Native.setKeys(made, keys)
         applyAmbience(made)
         // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.

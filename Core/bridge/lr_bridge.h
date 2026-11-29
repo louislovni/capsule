@@ -144,6 +144,9 @@ void lr_companion_off(LRCore* core, bool off);
 int lr_assist_request(LRCore* core, int* tab, int* slot);
 /* The core's own HUD hidden: the app draws its own (team, map, buttons). */
 void lr_hud_hidden(LRCore* core, bool hidden);
+/* The picture's zoom (a GBA game in EXPAND): whole scales bigger (+) or smaller (-) than it fills the screen, 0 = as it
+ * fills it. Emulation thread. */
+void lr_zoom(LRCore* core, int step);
 /* The app's HUD buttons: 1 = the game's PC. 1 = started, 0 = not here. Emulation thread. */
 int lr_action(LRCore* core, int action);
 
