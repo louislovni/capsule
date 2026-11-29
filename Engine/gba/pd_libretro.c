@@ -1598,7 +1598,15 @@ static void quick_size(int *w, int *h) {
   const long unit = (long)panelW * 1024 / menuW < (long)panelH * 1024 / menuH ? (long)panelW * 1024 / menuW : (long)panelH * 1024 / menuH;
   if (fit >= unit) // shown no larger than the companion: 1:1 (scaling up would leave the menu bigger than it)
     return;
-  const int qw = (int)((CW * fit + unit / 2) / unit), qh = (int)((CH * fit + unit / 2) / unit);
+  int qw = (int)((CW * fit + unit / 2) / unit), qh = (int)((CH * fit + unit / 2) / unit);
+  // Capsule: the menu a fifth smaller than the companion's size (more canvas, so smaller once spread), at most 1:1.
+  double more = 1.25;
+  if (qw * more > CW)
+    more = (double)CW / qw;
+  if (qh * more > CH)
+    more = (double)CH / qh;
+  qw = (int)(qw * more);
+  qh = (int)(qh * more);
   if (qw >= CW - 1 && qh >= CH - 1)
     return;
   *w = qw < 1 ? 1 : qw;
@@ -2563,9 +2571,9 @@ RETRO_API void retro_run(void) {
     const char *const *rows = flyList ? flyNames : repelList ? repelNames : NULL;
     bool drawn = true;
     if (rows)
-      quick_list_draw(&qc, flyList ? "FLY" : "REPEL", rows, flyList ? flyT.count : repelKindCount, flyList ? flySel : repelSel, settings.hudLook);
+      quick_list_draw(&qc, flyList ? "FLY" : "REPEL", rows, flyList ? flyT.count : repelKindCount, flyList ? flySel : repelSel, PD_HUD_WINDOW);
     else
-      drawn = quick_draw(&qc, &game, quick, quickN, quickSel, settings.hudLook);
+      drawn = quick_draw(&qc, &game, quick, quickN, quickSel, PD_HUD_WINDOW); // Capsule: the game's own window frames
     if (drawn) {
       quick_finish(&qc);
       if (qc.w == CW && qc.h == CH)
