@@ -402,7 +402,6 @@ private struct MonCard: View {
                     }
                 }
             }
-        }
             if !(mon.nextMoves ?? []).isEmpty || !(mon.evolutions ?? []).isEmpty {
                 head("Prochains paliers").padding(.top, 4)
                 ForEach(steps, id: \.id) { step in
