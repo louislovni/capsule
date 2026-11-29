@@ -1665,7 +1665,8 @@ static void cb_draw(void) {
   if (w * h > (int)(sizeof px / sizeof px[0]))
     return;
   pd_canvas_init(&small, w, h, px);
-  int boxH = l2[0] ? 34 : 20, y = h - boxH - 6;
+  // Capsule: above the middle, where a phone's controls (over the picture's lower part) never cover it.
+  int boxH = l2[0] ? 34 : 20, y = h * 2 / 5 - boxH / 2;
   /* drawn small, then scaled onto the canvas: the box and its text at the game's own pixel size */
   for (int i = 0; i < w * h; i++)
     px[i] = 0xFF00FF;
