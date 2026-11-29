@@ -101,8 +101,9 @@ A = Host("a", Save(1234, 4321, (C.c_uint8*8)(0xBB,0xCC,0xDD,0xFF,0xFF,0xFF,0xFF,
 B = Host("b", Save(777, 888, (C.c_uint8*8)(0xC5,0xC6,0xC7,0xC8,0xFF,0xFF,0xFF,0xFF)))
 time.sleep(1)
 lib.coop_pair_open(A.h, now()); lib.coop_pair_open(B.h, now())
-code = json.load(urllib.request.urlopen(urllib.request.Request(RELAY + "/code", json.dumps({"key": A.key}).encode(), method="POST")))["code"]
-key = json.load(urllib.request.urlopen(f"{RELAY}/code/{code}"))["key"]
+UA = {"User-Agent": "capsule-test/1.0", "Content-Type": "application/json"}  # Cloudflare turns away Python-urllib's
+code = json.load(urllib.request.urlopen(urllib.request.Request(RELAY + "/code", json.dumps({"key": A.key}).encode(), UA, method="POST")))["code"]
+key = json.load(urllib.request.urlopen(urllib.request.Request(f"{RELAY}/code/{code}", headers=UA)))["key"]
 print("code", code, "->", key == A.key)
 lib.coop_pair_join_lan(B.h, key.encode(), now())
 print("confirm", pump(15, lambda: lib.coop_pair_step(A.h) == 3 and lib.coop_pair_step(B.h) == 3), lib.coop_pair_step(A.h), lib.coop_pair_step(B.h), lib.coop_pair_fail(B.h))
