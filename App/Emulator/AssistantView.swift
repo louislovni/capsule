@@ -489,7 +489,7 @@ struct CapsuleHud: View {
                 HudButton(icon: Pixel.pc, badge: nil, size: size, action: pc)
             }
             if showBag {
-                HudButton(icon: Pixel.ball, badge: data.balls.flatMap { $0 > 0 ? "\($0)" : nil }, size: size) { open(2) }
+                HudButton(icon: Pixel.ball, badge: nil, size: size) { open(2) }
             }
             if showZone, !data.wild.isEmpty {
                 HudButton(icon: Pixel.grass, badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },

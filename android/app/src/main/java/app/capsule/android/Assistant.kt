@@ -404,7 +404,7 @@ fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, look: HudLook, 
         val buttons = @Composable {
             Row(horizontalArrangement = Arrangement.spacedBy((5 * k).dp)) {
                 if (look.pc && data.pc) HudButton(Pixel.PC, null, k, onClick = pc)
-                if (look.bag) HudButton(Pixel.BALL, data.balls.takeIf { it > 0 }?.toString(), k) { open(2) }
+                if (look.bag) HudButton(Pixel.BALL, null, k) { open(2) }
                 if (look.zone && data.wild.isNotEmpty())
                     HudButton(Pixel.GRASS, data.missing?.takeIf { it > 0 }?.toString(), k, done = data.missing == 0) { open(1) }
             }
