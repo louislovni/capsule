@@ -145,7 +145,7 @@ class CoopActivity : ComponentActivity() {
                     item { Caption("TON PARTENAIRE") }
                     item {
                         Text("✓ ${current.partner}", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les combats et les échanges à deux sont pour Émeraude.",
+                        Text("Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.",
                             color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                         TextButton({ CoopService.forget(current) }) { Text("Oublier ce partenaire", color = Color(0xFFFF8A80)) }
                     }

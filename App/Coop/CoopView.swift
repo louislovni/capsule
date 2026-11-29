@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Jouer à deux": pick your Emerald (or FireRed / LeafGreen: seeing each other only) game, pair it with a player nearby (both on the same Wi-Fi), then play: each sees
+/// "Jouer à deux": pick your Emerald (or FireRed / LeafGreen: seeing each other and trades) game, pair it with a player nearby (both on the same Wi-Fi), then play: each sees
 /// the other's hero on the map. PokeDaisy's co-op, so it also pairs with its Android app.
 struct CoopView: View {
     let games: [Game]
@@ -60,7 +60,7 @@ struct CoopView: View {
             if let current = coop.pairs.first(where: { $0.current }), picked != nil {
                 Section("Ton partenaire") {
                     Label(current.partner, systemImage: "person.fill.checkmark")
-                    Text("Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les combats et les échanges à deux sont pour Émeraude.")
+                    Text("Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Button("Oublier ce partenaire", role: .destructive) {
