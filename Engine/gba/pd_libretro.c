@@ -915,10 +915,18 @@ static void draw_hud(void) {
 /* The EXPAND window for the canvas and a fw x fh game: the canvas over the game's whole scale (one less for
  * ZOOM OUT), within pk_wide's largest view, never smaller than the game, even margins. */
 static int zoomStep; /* Capsule's ZOOM (retro_pd_zoom): the canvas a whole panel scale finer (-: more of the map) or coarser */
-/* The map's only: a battle keeps its normal size. */
+/* The map's only (its dialogues too): a battle and a whole-screen menu (the bag, the party, the PC) keep their normal
+ * size. A fade keeps what was there before it: the battle's opening swirl is still the map's, a fade out of a menu still
+ * the menu's. */
 static int zoom_now(void) {
-  return snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) && pk_wide_scene() != PK_WIDE_SCENE_BATTLE_START
-             ? zoomStep : 0;
+  static int last;
+  const int scene = pk_wide_scene();
+  if (scene == PK_WIDE_SCENE_FADE && snap.valid)
+    return last;
+  const bool map = snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
+                   (scene == PK_WIDE_SCENE_FIELD || scene == PK_WIDE_SCENE_TEXT);
+  last = map ? zoomStep : 0;
+  return last;
 }
 static void wide_window(int aspect, unsigned fw, unsigned fh, unsigned *w, unsigned *h) {
   int width = CW / canvasScale, height = CH / canvasScale;
@@ -2839,10 +2847,14 @@ static bool bs_is_form(int species, int national) {
 static void bs_find_front(uint32_t anims, int species) {
   // Capsule: a scan of the whole ROM (32 MB for a hack): once per anims, not every frame of a battle where it finds
   // nothing (FireRed and its hacks: one anims for every foe, no table) - that slowed a fast-forwarded battle to a crawl.
-  static uint32_t tried;
-  if (!romData || species < 1 || species > 411 || anims == tried)
+  static uint32_t tried[8];
+  static int triedN;
+  if (!romData || species < 1 || species > 411)
     return;
-  tried = anims;
+  for (int i = 0; i < 8; i++)
+    if (tried[i] == anims)
+      return;
+  tried[triedN++ % 8] = anims;
   for (size_t o = 0; o + 4 <= romLen; o += 4) {
     if ((romData[o] | romData[o + 1] << 8 | romData[o + 2] << 16 | (uint32_t)romData[o + 3] << 24) != anims)
       continue;
@@ -2953,9 +2965,11 @@ static void bs_after_run(void) {
         continue;
       if (!(pos[b] & 1) && !bsMonBack && ((bsTrainerBack && anims[b] != bsTrainerBack) || picking))
         bsMonBack = anims[b];
-      if ((pos[b] & 1) && !bsFrontTable && !bsMonFront && (!(type[0] & 0x08) || picking)) { // a wild battle's foe is its Pokémon from the start
+      // A wild battle's foe is its Pokémon from the start - but its first frames can hold another picture's anims: the
+      // table is looked for again with each new anims (once each), and FireRed's one anims is only learnt at a pick.
+      if ((pos[b] & 1) && !bsFrontTable && (!(type[0] & 0x08) || picking)) {
         bs_find_front(anims[b], sp[0] | sp[1] << 8);
-        if (!bsFrontTable) // FireRed: one anims for every foe's picture
+        if (!bsFrontTable && picking && !bsMonFront) // FireRed: one anims for every foe's picture
           bsMonFront = anims[b];
       }
     }
