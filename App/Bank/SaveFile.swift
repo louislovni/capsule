@@ -82,7 +82,7 @@ final class SaveFile: PCStorage {
     /// Every Pokémon stored in the given box.
     func mons(inBox box: Int) -> [Slot] {
         var result: [Slot] = []
-        for slot in 0..<Self.slotsPerBox {
+        for slot in 0..<Self.slotsPerBox where box < boxCount {
             guard let pointer = pk_save_box_mon(handle, Int32(box), Int32(slot)), !pk_mon_is_empty(pointer) else {
                 continue
             }
@@ -108,7 +108,12 @@ final class SaveFile: PCStorage {
         let decoded = raw.withUnsafeBytes { bytes in
             pk_mon_decode(bytes.bindMemory(to: UInt8.self).baseAddress, raw.count, &mon)
         }
-        if decoded {
+        if decoded && isCFRU {
+            // CFRU keeps a move in 10 bits; its species and items go far past the official games'.
+            if [mon.moves.0, mon.moves.1, mon.moves.2, mon.moves.3].contains(where: { $0 > 1023 }) {
+                throw GameLacksError(reason: "Il connaît une capacité qui n'existe pas dans ce jeu.")
+            }
+        } else if decoded {
             if mon.species > 411 {
                 throw GameLacksError(reason: "Ce Pokémon n'existe pas dans ce jeu.")
             }
@@ -157,13 +162,23 @@ final class SaveFile: PCStorage {
 
     // MARK: - PCStorage
 
-    /// Names come from the game's ROM, when it could be read.
-    var rom: RomData?
+    /// Names come from the game's ROM, when it could be read (a CFRU save takes its moves' PP from it too).
+    var rom: RomData? {
+        didSet {
+            if isCFRU, let rom = rom {
+                rom.withBytes { bytes, size in pk_save_cfru_rom(handle, bytes, size) }
+            }
+        }
+    }
 
     var generation: Int { 3 }
-    var boxCount: Int { Self.boxCount }
+    var boxCount: Int { Int(pk_save_box_count(handle)) }
+    /// CFRU's expanded PC (Pokémon Unbound): 19 of its 25 boxes, its Pokémon converted both ways.
+    var isCFRU: Bool { pk_save_is_cfru(handle) }
     var summaryLine: String { "Dresseur \(trainerName) · \(playTime)" }
-    var footnote: String? { nil }
+    var footnote: String? {
+        isCFRU ? "Les boîtes 1 à 19 sont utilisées par la banque (les 6 dernières d'Unbound restent à part)." : nil
+    }
 
     func listMons(inBox box: Int) -> [BoxedMon] {
         mons(inBox: box).map { item in

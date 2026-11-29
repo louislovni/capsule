@@ -86,6 +86,9 @@ final class RomData {
         locationCount = count
     }
 
+    /// The ROM's bytes, for a call that copies what it needs.
+    func withBytes<T>(_ body: (UnsafePointer<UInt8>?, Int) -> T) -> T { withROM(body) }
+
     private func withROM<T>(_ body: (UnsafePointer<UInt8>?, Int) -> T) -> T {
         data.withUnsafeBytes { raw in
             body(raw.bindMemory(to: UInt8.self).baseAddress, raw.count)

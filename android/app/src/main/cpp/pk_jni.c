@@ -132,7 +132,7 @@ JNIEXPORT jint JNICALL FN(boxCount)(JNIEnv* env, jclass cls, jlong h) {
 	(void)env, (void)cls;
 	Save* s = SAVE(h);
 	if (s->gba)
-		return PK_BOX_COUNT;
+		return (jint)pk_save_box_count(s->gba); /* 14, or 19 of CFRU's (Unbound) */
 	if (s->gb)
 		return (jint)pk_gb_box_count(s->gb);
 	return (jint)pk_nds_box_count(s->nds);
@@ -195,6 +195,29 @@ JNIEXPORT jbyteArray JNICALL FN(boxMon)(JNIEnv* env, jclass cls, jlong h, jint b
 }
 
 /* Into the first free slot (a Game Boy save: the first box with room). 0, else a PK_ERR_*. */
+/* CFRU (Unbound): true, and its moves' PP read from the ROM at path. */
+JNIEXPORT jboolean JNICALL FN(cfruRom)(JNIEnv* env, jclass cls, jlong h, jstring path) {
+	(void)cls;
+	Save* s = SAVE(h);
+	if (!s->gba || !pk_save_is_cfru(s->gba))
+		return JNI_FALSE;
+	const char* p = (*env)->GetStringUTFChars(env, path, NULL);
+	FILE* f = p ? fopen(p, "rb") : NULL;
+	if (p)
+		(*env)->ReleaseStringUTFChars(env, path, p);
+	if (f) {
+		fseek(f, 0, SEEK_END);
+		long n = ftell(f);
+		fseek(f, 0, SEEK_SET);
+		uint8_t* rom = n > 0 ? malloc((size_t)n) : NULL;
+		if (rom && fread(rom, 1, (size_t)n, f) == (size_t)n)
+			pk_save_cfru_rom(s->gba, rom, (size_t)n);
+		free(rom);
+		fclose(f);
+	}
+	return JNI_TRUE;
+}
+
 JNIEXPORT jint JNICALL FN(deposit)(JNIEnv* env, jclass cls, jlong h, jbyteArray data) {
 	(void)cls;
 	Save* s = SAVE(h);

@@ -21,6 +21,7 @@ object Pk {
     @JvmStatic external fun trainerName(h: Long): String
     @JvmStatic external fun playTime(h: Long): Int
     @JvmStatic external fun boxCount(h: Long): Int
+    @JvmStatic external fun cfruRom(h: Long, romPath: String): Boolean
     @JvmStatic external fun currentBox(h: Long): Int
     @JvmStatic external fun boxName(h: Long, box: Int): String
     @JvmStatic external fun boxSlots(h: Long, box: Int): Int
@@ -96,6 +97,9 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
                                     private val backups: File) {
     val generation = Pk.generation(handle)
     val boxCount = Pk.boxCount(handle)
+    /** CFRU's expanded PC (Pokémon Unbound): its moves' PP from the ROM; its species, moves and items past the
+     *  official games'. */
+    private val cfru = generation == 3 && Pk.cfruRom(handle, game.file.path)
     private val rom = if (generation == 3) RomTables.of(game.file) else null
     private var backedUp = false
 
@@ -155,10 +159,13 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
      * game's last one) stays out, as on iPhone. */
     fun deposit(raw: ByteArray) {
         if (raw.size != Pk.dataSize(generation)) throw PcError(Pk.errorText(6))
-        MonInfo.of(generation, raw)?.let { missing(it) }?.let { throw PcError(it) }
+        MonInfo.of(generation, raw)?.let { if (cfru) cfruMissing(it) else missing(it) }?.let { throw PcError(it) }
         val code = Pk.deposit(handle, raw)
         if (code != 0) throw PcError(Pk.errorText(code))
     }
+
+    private fun cfruMissing(m: MonInfo): String? =
+        m.moves.firstOrNull { it > 1023 }?.let { "Il connaît une capacité (n° $it) qui n'existe pas dans ce jeu." }
 
     private fun missing(m: MonInfo): String? {
         val (species, move, ability, item) = when (generation) {

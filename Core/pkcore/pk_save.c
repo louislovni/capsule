@@ -15,6 +15,7 @@
 #define SLOT_SIZE (SECTION_SIZE * SECTIONS_PER_SLOT)
 #define MIN_SAVE_SIZE (SLOT_SIZE * 2)
 #define SIGNATURE 0x08012025u
+#define CFRU_SIGNATURE 0x01121999u
 #define FOOTER_ID 0xFF4
 #define FOOTER_CHECKSUM 0xFF6
 #define FOOTER_SIGNATURE 0xFF8
@@ -28,6 +29,15 @@
 #define PC_MONS_OFFSET 4
 #define PC_NAMES_OFFSET (PC_MONS_OFFSET + PK_BOX_COUNT * PK_BOX_SLOTS * PK_BOX_MON_SIZE)
 
+/* CFRU's expanded PC (Pokémon Unbound): the storage spans whole sections (0xFF0 bytes each, the last 0x450), its
+ * Pokémon are 58-byte records in the clear (CompressedPokemon), 19 boxes in place (the other 6 are elsewhere, left
+ * alone). The bank sees them as ordinary 80-byte structures, converted both ways. */
+#define CFRU_CHUNK 0xFF0
+#define CFRU_LAST_CHUNK 0x450
+#define CFRU_RECORD 58
+#define CFRU_BOXES 19
+#define CFRU_NAMES_OFFSET 0x8344
+
 struct PKSave {
 	uint8_t* data;
 	size_t size;
@@ -35,6 +45,9 @@ struct PKSave {
 	int sectionIndex[SECTIONS_PER_SLOT]; /* section id -> physical index inside the slot */
 	uint8_t pc[PC_SIZE];
 	bool pcDirty;
+	bool cfru;
+	uint8_t movePP[1024]; /* CFRU: each move's base PP (from the ROM; pk_save_cfru_rom) */
+	uint8_t shown[PK_BOX_MON_SIZE]; /* CFRU: the last record shown as an 80-byte structure */
 };
 
 static uint16_t rd16(const uint8_t* p) {
@@ -58,7 +71,9 @@ static uint16_t section_checksum(const uint8_t* data, size_t size) {
 	return (uint16_t) ((sum >> 16) + (sum & 0xFFFF));
 }
 
-static size_t pc_chunk_size(int pcIndex) {
+static size_t pc_chunk_size_for(bool cfru, int pcIndex) {
+	if (cfru)
+		return pcIndex == PC_SECTION_COUNT - 1 ? CFRU_LAST_CHUNK : CFRU_CHUNK;
 	return pcIndex == PC_SECTION_COUNT - 1 ? PC_LAST_CHUNK : PC_CHUNK;
 }
 
@@ -68,7 +83,8 @@ static bool read_slot(const uint8_t* data, int slot, int index[SECTIONS_PER_SLOT
 	const uint8_t* base = data + (size_t) slot * SLOT_SIZE;
 	for (int i = 0; i < SECTIONS_PER_SLOT; ++i) {
 		const uint8_t* section = base + (size_t) i * SECTION_SIZE;
-		if (rd32(section + FOOTER_SIGNATURE) != SIGNATURE) {
+		uint32_t sig = rd32(section + FOOTER_SIGNATURE);
+		if (sig != SIGNATURE && sig != CFRU_SIGNATURE) { /* CFRU (Unbound) signs its sections its own way */
 			return false;
 		}
 		uint16_t id = rd16(section + FOOTER_ID);
@@ -88,7 +104,20 @@ static const uint8_t* section_ptr(const PKSave* save, int id) {
 	return save->data + (size_t) save->slot * SLOT_SIZE + (size_t) save->sectionIndex[id] * SECTION_SIZE;
 }
 
+static PKSave* open_as(const uint8_t* data, size_t size, int* err, bool cfru);
+
 PKSave* pk_save_open(const uint8_t* data, size_t size, int* err) {
+	PKSave* save = open_as(data, size, err, false);
+	if (!save && err && *err == PK_ERR_CHECKSUM) { /* not the vanilla PC: CFRU's (Unbound)? */
+		int again = PK_OK;
+		save = open_as(data, size, &again, true);
+		if (save)
+			*err = PK_OK;
+	}
+	return save;
+}
+
+static PKSave* open_as(const uint8_t* data, size_t size, int* err, bool cfru) {
 	int dummy;
 	if (!err) {
 		err = &dummy;
@@ -130,13 +159,14 @@ PKSave* pk_save_open(const uint8_t* data, size_t size, int* err) {
 	save->size = size;
 	save->slot = slot;
 	memcpy(save->sectionIndex, index[slot], sizeof(save->sectionIndex));
+	save->cfru = cfru;
 
 	/* Rebuild the PC buffer and make sure the layout is the one we know:
 	 * if the checksums do not match, we refuse to work on this file. */
 	size_t offset = 0;
 	for (int i = 0; i < PC_SECTION_COUNT; ++i) {
 		const uint8_t* section = section_ptr(save, PC_FIRST_SECTION + i);
-		size_t chunk = pc_chunk_size(i);
+		size_t chunk = pc_chunk_size_for(cfru, i);
 		if (section_checksum(section, chunk) != rd16(section + FOOTER_CHECKSUM)) {
 			pk_save_free(save);
 			*err = PK_ERR_CHECKSUM;
@@ -203,53 +233,180 @@ uint32_t pk_save_play_time(const PKSave* save) {
 	return ((uint32_t) rd16(s + 0x0E) << 16) | s[0x10];
 }
 
-static bool slot_in_range(int box, int slot) {
-	return box >= 0 && box < PK_BOX_COUNT && slot >= 0 && slot < PK_BOX_SLOTS;
+int pk_save_box_count(const PKSave* save) { return save && save->cfru ? CFRU_BOXES : PK_BOX_COUNT; }
+
+bool pk_save_is_cfru(const PKSave* save) { return save && save->cfru; }
+
+static bool slot_in(const PKSave* save, int box, int slot) {
+	return box >= 0 && box < pk_save_box_count(save) && slot >= 0 && slot < PK_BOX_SLOTS;
 }
 
-static size_t mon_offset(int box, int slot) {
-	return PC_MONS_OFFSET + ((size_t) box * PK_BOX_SLOTS + (size_t) slot) * PK_BOX_MON_SIZE;
+static size_t mon_offset_in(const PKSave* save, int box, int slot) {
+	size_t record = save->cfru ? CFRU_RECORD : PK_BOX_MON_SIZE;
+	return PC_MONS_OFFSET + ((size_t) box * PK_BOX_SLOTS + (size_t) slot) * record;
+}
+
+static bool slot_empty(const PKSave* save, int box, int slot) {
+	const uint8_t* at = save->pc + mon_offset_in(save, box, slot);
+	return save->cfru ? rd16(at + 0x1C) == 0 : pk_mon_is_empty(at);
+}
+
+/* ---- CFRU's 58-byte records <-> 80-byte structures ---- */
+
+static void wr32le(uint8_t* p, uint32_t v) {
+	p[0] = (uint8_t) v, p[1] = (uint8_t) (v >> 8), p[2] = (uint8_t) (v >> 16), p[3] = (uint8_t) (v >> 24);
+}
+
+static const uint8_t kOrderSave[24][4] = {
+	{ 0, 1, 2, 3 }, { 0, 1, 3, 2 }, { 0, 2, 1, 3 }, { 0, 3, 1, 2 }, { 0, 2, 3, 1 }, { 0, 3, 2, 1 },
+	{ 1, 0, 2, 3 }, { 1, 0, 3, 2 }, { 2, 0, 1, 3 }, { 3, 0, 1, 2 }, { 2, 0, 3, 1 }, { 3, 0, 2, 1 },
+	{ 1, 2, 0, 3 }, { 1, 3, 0, 2 }, { 2, 1, 0, 3 }, { 3, 1, 0, 2 }, { 2, 3, 0, 1 }, { 3, 2, 0, 1 },
+	{ 1, 2, 3, 0 }, { 1, 3, 2, 0 }, { 2, 1, 3, 0 }, { 3, 1, 2, 0 }, { 2, 3, 1, 0 }, { 3, 2, 1, 0 },
+};
+
+/* Record -> structure: CFRU keeps no PP (the ROM's base PP with the bonuses), contest stats or ribbons; its ball is
+ * its own byte (0 Master Ball...: the games' item number less one). */
+static void cfru_expand(const PKSave* save, const uint8_t* r, uint8_t out[PK_BOX_MON_SIZE]) {
+	memset(out, 0, PK_BOX_MON_SIZE);
+	if (!rd16(r + 0x1C))
+		return;
+	memcpy(out, r, 0x1C); /* personality, OT id, nickname, language, flags, OT name, markings */
+	out[19] |= 0x02; /* has a species */
+	uint8_t data[48] = { 0 };
+	uint32_t pid = rd32(r);
+	const uint8_t* order = kOrderSave[pid % 24];
+	uint8_t *growth = data + order[0] * 12, *attacks = data + order[1] * 12, *evs = data + order[2] * 12,
+	        *misc = data + order[3] * 12;
+	memcpy(growth, r + 0x1C, 8); /* species, item, experience */
+	growth[8] = r[0x24]; /* PP bonuses */
+	growth[9] = r[0x25]; /* friendship */
+	uint64_t packed = 0;
+	for (int i = 0; i < 5; i++)
+		packed |= (uint64_t) r[0x27 + i] << (8 * i);
+	for (int i = 0; i < 4; i++) {
+		unsigned move = (unsigned) (packed >> (10 * i) & 0x3FF);
+		wr16(attacks + 2 * i, (uint16_t) move);
+		unsigned base = move ? save->movePP[move] : 0, up = r[0x24] >> (2 * i) & 3;
+		attacks[8 + i] = (uint8_t) (base + base * up / 5);
+	}
+	memcpy(evs, r + 0x2C, 6);
+	misc[0] = r[0x32]; /* Pokérus */
+	misc[1] = r[0x33]; /* met location */
+	uint16_t origins = rd16(r + 0x34) & ~(uint16_t) (0xF << 11);
+	unsigned ball = r[0x26] < 12 ? r[0x26] + 1u : 4u; /* past Premier Ball: a Poké Ball for the other games */
+	wr16(misc + 2, (uint16_t) (origins | ball << 11));
+	memcpy(misc + 4, r + 0x36, 4); /* IVs, egg, ability */
+	uint16_t sum = 0;
+	for (int i = 0; i < 48; i += 2)
+		sum = (uint16_t) (sum + rd16(data + i));
+	wr16(out + 28, sum);
+	uint32_t key = pid ^ rd32(r + 4);
+	for (int i = 0; i < 48; i += 4)
+		wr32le(out + 32 + i, rd32(data + i) ^ key);
+}
+
+/* Structure -> record; false when it doesn't fit (a move past 1023). */
+static bool cfru_pack(const uint8_t raw[PK_BOX_MON_SIZE], uint8_t r[CFRU_RECORD]) {
+	uint8_t data[48];
+	uint32_t pid = rd32(raw), key = pid ^ rd32(raw + 4);
+	for (int i = 0; i < 48; i += 4)
+		wr32le(data + i, rd32(raw + 32 + i) ^ key);
+	const uint8_t* order = kOrderSave[pid % 24];
+	const uint8_t *growth = data + order[0] * 12, *attacks = data + order[1] * 12, *evs = data + order[2] * 12,
+	              *misc = data + order[3] * 12;
+	memset(r, 0, CFRU_RECORD);
+	memcpy(r, raw, 0x1C);
+	memcpy(r + 0x1C, growth, 8);
+	r[0x24] = growth[8];
+	r[0x25] = growth[9];
+	uint16_t origins = rd16(misc + 2);
+	unsigned ball = origins >> 11 & 0xF;
+	r[0x26] = (uint8_t) (ball ? ball - 1 : 3);
+	uint64_t packed = 0;
+	for (int i = 0; i < 4; i++) {
+		unsigned move = rd16(attacks + 2 * i);
+		if (move > 0x3FF)
+			return false;
+		packed |= (uint64_t) move << (10 * i);
+	}
+	for (int i = 0; i < 5; i++)
+		r[0x27 + i] = (uint8_t) (packed >> (8 * i));
+	memcpy(r + 0x2C, evs, 6);
+	r[0x32] = misc[0];
+	r[0x33] = misc[1];
+	wr16(r + 0x34, (uint16_t) (origins & ~(uint16_t) (0xF << 11)));
+	memcpy(r + 0x36, misc + 4, 4);
+	return true;
+}
+
+void pk_save_cfru_rom(PKSave* save, const uint8_t* rom, size_t size) {
+	if (!save || !save->cfru || !rom)
+		return;
+	/* The battle moves (12 bytes each, the PP at +4): Pound, Karate Chop's PP and Double Slap where they start. */
+	static const uint8_t pound[4] = { 40, 0, 100, 35 }, slap[4] = { 15, 0, 85, 10 };
+	for (size_t o = 0; o + 12 * 1024 <= size; o++) {
+		if (memcmp(rom + o + 12 + 1, pound, 4) || rom[o + 24 + 4] != 25 || memcmp(rom + o + 36 + 1, slap, 4))
+			continue;
+		for (int m = 0; m < 1024; m++)
+			save->movePP[m] = rom[o + 12 * (size_t) m + 4];
+		return;
+	}
 }
 
 const uint8_t* pk_save_box_mon(const PKSave* save, int box, int slot) {
-	if (!save || !slot_in_range(box, slot)) {
+	if (!save || !slot_in(save, box, slot)) {
 		return NULL;
 	}
-	return save->pc + mon_offset(box, slot);
+	if (save->cfru) {
+		PKSave* s = (PKSave*) save; /* the shown copy only */
+		cfru_expand(save, save->pc + mon_offset_in(save, box, slot), s->shown);
+		return s->shown;
+	}
+	return save->pc + mon_offset_in(save, box, slot);
 }
 
 void pk_save_box_name(const PKSave* save, int box, char* out, size_t outSize) {
-	if (!save || box < 0 || box >= PK_BOX_COUNT) {
+	if (!save || box < 0 || box >= pk_save_box_count(save)) {
 		if (out && outSize) {
 			out[0] = '\0';
 		}
 		return;
 	}
-	pk_text_decode(save->pc + PC_NAMES_OFFSET + (size_t) box * 9, 9, out, outSize);
+	size_t at = !save->cfru ? PC_NAMES_OFFSET + (size_t) box * 9
+	            : box < PK_BOX_COUNT ? CFRU_NAMES_OFFSET + (size_t) box * 9
+	                                 : CFRU_NAMES_OFFSET - (size_t) (box - PK_BOX_COUNT + 1) * 9;
+	pk_text_decode(save->pc + at, 9, out, outSize);
 }
 
 int pk_save_put_box_mon(PKSave* save, int box, int slot, const uint8_t* raw80) {
-	if (!save || !slot_in_range(box, slot)) {
+	if (!save || !slot_in(save, box, slot)) {
 		return PK_ERR_RANGE;
 	}
 	PKMon mon;
 	if (!raw80 || !pk_mon_decode(raw80, PK_BOX_MON_SIZE, &mon)) {
 		return PK_ERR_INVALID_MON;
 	}
-	uint8_t* dest = save->pc + mon_offset(box, slot);
-	if (!pk_mon_is_empty(dest)) {
+	if (!slot_empty(save, box, slot)) {
 		return PK_ERR_OCCUPIED;
 	}
-	memcpy(dest, raw80, PK_BOX_MON_SIZE);
+	uint8_t* dest = save->pc + mon_offset_in(save, box, slot);
+	if (save->cfru) {
+		uint8_t r[CFRU_RECORD];
+		if (!cfru_pack(raw80, r))
+			return PK_ERR_INVALID_MON;
+		memcpy(dest, r, CFRU_RECORD);
+	} else {
+		memcpy(dest, raw80, PK_BOX_MON_SIZE);
+	}
 	save->pcDirty = true;
 	return PK_OK;
 }
 
 int pk_save_clear_box_mon(PKSave* save, int box, int slot) {
-	if (!save || !slot_in_range(box, slot)) {
+	if (!save || !slot_in(save, box, slot)) {
 		return PK_ERR_RANGE;
 	}
-	memset(save->pc + mon_offset(box, slot), 0, PK_BOX_MON_SIZE);
+	memset(save->pc + mon_offset_in(save, box, slot), 0, save->cfru ? CFRU_RECORD : PK_BOX_MON_SIZE);
 	save->pcDirty = true;
 	return PK_OK;
 }
@@ -258,9 +415,9 @@ bool pk_save_first_empty(const PKSave* save, int* box, int* slot) {
 	if (!save) {
 		return false;
 	}
-	for (int b = 0; b < PK_BOX_COUNT; ++b) {
+	for (int b = 0; b < pk_save_box_count(save); ++b) {
 		for (int s = 0; s < PK_BOX_SLOTS; ++s) {
-			if (pk_mon_is_empty(save->pc + mon_offset(b, s))) {
+			if (slot_empty(save, b, s)) {
 				if (box) {
 					*box = b;
 				}
@@ -289,7 +446,7 @@ size_t pk_save_write(const PKSave* save, uint8_t* out, size_t outSize) {
 			size_t physical = (size_t) save->slot * SLOT_SIZE +
 			                  (size_t) save->sectionIndex[PC_FIRST_SECTION + i] * SECTION_SIZE;
 			uint8_t* section = out + physical;
-			size_t chunk = pc_chunk_size(i);
+			size_t chunk = pc_chunk_size_for(save->cfru, i);
 			memcpy(section, save->pc + offset, chunk);
 			wr16(section + FOOTER_CHECKSUM, section_checksum(section, chunk));
 			offset += chunk;

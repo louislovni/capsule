@@ -156,6 +156,12 @@ bool pk_save_pokedex(const PKSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint
 
 /* Pointer to the 80 bytes of a PC slot (inside the save object), or NULL. */
 const uint8_t* pk_save_box_mon(const PKSave* save, int box, int slot);
+/* Boxes the bank uses: 14, or 19 in CFRU's expanded PC (Pokémon Unbound: its boxes' Pokémon shown and taken as 80-byte
+ * structures, converted; the other 6 boxes are left alone). */
+int pk_save_box_count(const PKSave* save);
+bool pk_save_is_cfru(const PKSave* save);
+/* CFRU: the ROM, for the moves' base PP (its records keep none). Copied: the ROM needn't outlive the call. */
+void pk_save_cfru_rom(PKSave* save, const uint8_t* rom, size_t size);
 void pk_save_box_name(const PKSave* save, int box, char* out, size_t outSize);
 
 /* Writes a Pokemon into an empty PC slot. raw80 must decode cleanly. */
