@@ -265,6 +265,13 @@ func postForm(link string, form url.Values, out any) error {
 	return do(req, out)
 }
 
+func jsonRequest(method, link string, body any) *http.Request {
+	data, _ := json.Marshal(body)
+	req, _ := http.NewRequest(method, link, strings.NewReader(string(data)))
+	req.Header.Set("Content-Type", "application/json")
+	return req
+}
+
 func postJSON(link string, body any, out any) error {
 	data, _ := json.Marshal(body)
 	req, _ := http.NewRequest("POST", link, strings.NewReader(string(data)))

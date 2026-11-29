@@ -65,6 +65,9 @@ type store struct {
 var firestoreHost = "https://firestore.googleapis.com"
 
 func (s store) url(path string) string {
+	if s.root == "" { // anywhere in the database (social.go)
+		return firestoreHost + "/v1/projects/" + projectID + "/databases/(default)/documents/" + path
+	}
 	return firestoreHost + "/v1/projects/" + projectID + "/databases/(default)/documents/" + s.root + "/" + path
 }
 

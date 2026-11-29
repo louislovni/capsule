@@ -67,6 +67,11 @@ Bon à savoir
     PC, un iPhone ou un Android. Vous vous voyez sur la carte. Les
     échanges : les trois jeux. Les combats à deux : Émeraude. Windows peut
     demander d'autoriser le réseau : accepte pour les réseaux privés.
+    À distance, avec un ami : connecte-toi à ton compte au lancement de
+    Capsule (les amis s'ajoutent sur le téléphone, avec le code ami). En
+    jeu : "JOUER A DEUX" puis "REJOINDRE UN AMI" : tes amis, en ligne ou
+    non, et ceux qui jouent au même jeu ("REJOINDRE"). Quand un ami veut
+    te rejoindre, Capsule le dit : "JOUER A DEUX" puis "ACCEPTER".
     Combat à deux : quand un combat sauvage ou contre un dresseur commence
     près de ton partenaire (8 pas au plus, même carte), il est invité à
     le rejoindre. A : rejoindre, B : non. Vous combattez ensemble, chacun

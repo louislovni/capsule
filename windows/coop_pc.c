@@ -93,6 +93,7 @@ struct conn {
 	int id; /* 0 = free slot */
 	sock_t s;
 	bool outgoing, ready, closing;
+	bool relayIn; /* a dial taken at the relay (through the launcher): accepted once connected */
 	uint8_t* out;
 	size_t outLen, outCap;
 };
@@ -132,7 +133,31 @@ static struct {
 	bool forgetAsked, pairingOpen;
 	char title[96], rows[12][48];
 	int rowAction[12];
-} C = {.listener = BAD_SOCK, .mdns = -1};
+	/* the launcher (windows/launcher/relay.go, social.go): the relay and the friends through it */
+	uint16_t bridge;
+	struct line_sock {
+		sock_t s;
+		char buf[4096];
+		int len;
+		int64_t retry;
+	} relayL, soc;
+	bool signedIn;
+	struct friend_row {
+		char uid[64], name[48], game[64], rom[41], key[65];
+		bool online, playing;
+	} fr[10], frNext[10];
+	int frN, frNextN;
+	bool friendsMode;
+	int64_t friendsAsk;
+	char outText[96];
+	bool outWaiting;
+	char incId[64], incName[48], incGame[64], incKey[65];
+	bool incoming, incAlready;
+	/* pairing with a friend's device, no questions asked (the join request was the question) */
+	char fKey[65];
+	bool fActive;
+	int64_t fDeadline;
+} C = {.listener = BAD_SOCK, .mdns = -1, .relayL = {.s = BAD_SOCK}, .soc = {.s = BAD_SOCK}};
 
 /* The menu font draws upper-case ASCII: accents go, the rest is upper case. */
 static void fold(const char* in, char* out, size_t outSize) {
@@ -221,7 +246,7 @@ static bool conn_flush(struct conn* c) {
 /* Gone by itself: the host hears of it. */
 static void conn_drop(struct conn* c) {
 	int id = c->id;
-	bool dialing = c->outgoing && !c->ready, ready = c->ready, closing = c->closing;
+	bool dialing = c->outgoing && !c->ready && !c->relayIn, ready = c->ready, closing = c->closing;
 	logf_("conn %d dropped (%s)", id, dialing ? "dial failed" : "gone");
 	conn_free(c);
 	if (closing)
@@ -263,8 +288,20 @@ static void io_close(void* ctx, int id) {
 	logf_("conn %d closed by the host", id);
 }
 
+static sock_t local_connect(void);
+static struct conn* relay_conn(const char* line, bool in);
+
 static int io_dial(void* ctx, const coop_address* a) {
 	(void)ctx;
+	if (a->family == COOP_FAMILY_RELAY) {
+		char line[80];
+		int o = snprintf(line, sizeof line, "d ");
+		for (int i = 0; i < 16; i++)
+			o += snprintf(line + o, sizeof line - (size_t)o, "%02x", a->addr[i]);
+		snprintf(line + o, sizeof line - (size_t)o, "\n");
+		struct conn* c = relay_conn(line, false);
+		return c ? c->id : -1;
+	}
 	if (a->family != 4)
 		return -1;
 	sock_t s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -645,6 +682,251 @@ static void start(void) {
 	mdns_open();
 	C.nextIp = now_ms() + 10000;
 	announce();
+	const char* bridge = getenv("CAPSULE_BRIDGE");
+	C.bridge = bridge ? (uint16_t)atoi(bridge) : 0;
+	if (C.bridge)
+		coop_host_set_relay(C.host, true);
+}
+
+/* ---- the launcher: the relay and the friends (windows/launcher/relay.go, social.go) ---- */
+
+static sock_t local_connect(void) {
+	if (!C.bridge)
+		return BAD_SOCK;
+	sock_t s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	if (s == BAD_SOCK)
+		return BAD_SOCK;
+	struct sockaddr_in to = {0};
+	to.sin_family = AF_INET;
+	to.sin_addr.s_addr = htonl(0x7F000001);
+	to.sin_port = htons(C.bridge);
+	if (connect(s, (struct sockaddr*)&to, sizeof to) != 0) { /* this PC: at once, or not at all */
+		close_sock(s);
+		return BAD_SOCK;
+	}
+	set_nonblocking(s);
+	return s;
+}
+
+/* A connection through the relay: its first line tells the launcher where to. */
+static struct conn* relay_conn(const char* line, bool in) {
+	sock_t s = local_connect();
+	if (s == BAD_SOCK)
+		return NULL;
+	struct conn* c = conn_new(s, true);
+	if (!c) {
+		close_sock(s);
+		return NULL;
+	}
+	c->relayIn = in;
+	size_t n = strlen(line);
+	c->out = malloc(256);
+	if (!c->out) {
+		conn_free(c);
+		return NULL;
+	}
+	memcpy(c->out, line, n);
+	c->outLen = n, c->outCap = 256;
+	logf_("conn %d through the relay: %s", c->id, line);
+	return c;
+}
+
+static void line_send(struct line_sock* l, const char* text) {
+	if (l->s == BAD_SOCK)
+		return;
+	size_t n = strlen(text);
+	if (send(l->s, text, (int)n, 0) != (int)n) { /* a few bytes to this PC: whole or broken */
+		close_sock(l->s);
+		l->s = BAD_SOCK;
+	}
+}
+
+/* The next line from the launcher (without its \n), or NULL; a broken socket is closed (opened again later). */
+static char* line_next(struct line_sock* l) {
+	static char out[4096];
+	for (;;) {
+		char* nl = memchr(l->buf, '\n', (size_t)l->len);
+		if (nl) {
+			int n = (int)(nl - l->buf);
+			memcpy(out, l->buf, (size_t)n);
+			out[n] = 0;
+			memmove(l->buf, nl + 1, (size_t)(l->len - n - 1));
+			l->len -= n + 1;
+			return out;
+		}
+		if (l->s == BAD_SOCK)
+			return NULL;
+		if (l->len == (int)sizeof l->buf)
+			l->len = 0; /* a line too long: dropped */
+		int got = (int)recv(l->s, l->buf + l->len, (int)(sizeof l->buf - (size_t)l->len), 0);
+		if (got > 0) {
+			l->len += got;
+			continue;
+		}
+		if (got == 0 || !would_block()) {
+			close_sock(l->s);
+			l->s = BAD_SOCK;
+			l->len = 0;
+			l->retry = now_ms() + 5000;
+		}
+		return NULL;
+	}
+}
+
+static void hexs(const uint8_t* b, int n, char* out) {
+	for (int i = 0; i < n; i++)
+		sprintf(out + 2 * i, "%02x", b[i]);
+	out[2 * n] = 0;
+}
+
+/* The game being played, for the friends (empty: none). */
+static void soc_game(void) {
+	char line[400] = "g \t\t\n";
+	if (C.game && C.offered) {
+		char rom[41], title[160];
+		hexs(C.sha, 20, rom);
+		const char* base = C.savPath;
+		for (const char* p = C.savPath; *p; p++)
+			if (*p == '/' || *p == '\\')
+				base = p + 1;
+		snprintf(title, sizeof title, "%s", base);
+		char* dot = strrchr(title, '.');
+		if (dot)
+			*dot = 0;
+		snprintf(line, sizeof line, "g %s\t%s\t%s\n", rom, C.txtK, title);
+	}
+	line_send(&C.soc, line);
+}
+
+static void split_tabs(char* s, char** f, int max) {
+	for (int i = 0; i < max; i++)
+		f[i] = (char*)"";
+	for (int i = 0; i < max && s; i++) {
+		f[i] = s;
+		char* t = strchr(s, '\t');
+		if (t)
+			*t = 0;
+		s = t ? t + 1 : NULL;
+	}
+}
+
+static bool same_text(const char* a, const char* b) {
+	for (; *a && *b; a++, b++)
+		if ((*a | 32) != (*b | 32))
+			return false;
+	return *a == *b;
+}
+
+static void friend_pair(const char* key, bool dial, int64_t now) {
+	snprintf(C.fKey, sizeof C.fKey, "%s", key);
+	C.fActive = true;
+	C.fDeadline = now + 90000;
+	coop_pair_open(C.host, now);
+	if (dial)
+		coop_pair_join_lan(C.host, key, now);
+}
+
+static void launcher_poll(int64_t now) {
+	if (!C.bridge || !C.host)
+		return;
+	char box[33];
+	snprintf(box, sizeof box, "%.32s", C.txtK);
+	if (C.relayL.s == BAD_SOCK && now >= C.relayL.retry) {
+		C.relayL.s = local_connect();
+		C.relayL.retry = now + 5000;
+		char line[64];
+		snprintf(line, sizeof line, "l %s\n", box);
+		line_send(&C.relayL, line);
+	}
+	for (char* l; (l = line_next(&C.relayL));)
+		if (l[0] == 'c' && l[1] == ' ') {
+			char line[80];
+			snprintf(line, sizeof line, "a %s %s\n", box, l + 2);
+			relay_conn(line, true);
+		}
+	if (C.soc.s == BAD_SOCK && now >= C.soc.retry) {
+		C.soc.s = local_connect();
+		C.soc.retry = now + 5000;
+		line_send(&C.soc, "s\n");
+		soc_game();
+	}
+	for (char* l; (l = line_next(&C.soc));) {
+		char* f[7];
+		switch (l[0]) {
+		case 'A':
+			C.signedIn = l[2] == '1';
+			break;
+		case 'F':
+			if (l[1] == '.') {
+				memcpy(C.fr, C.frNext, sizeof C.fr);
+				C.frN = C.frNextN;
+				C.frNextN = 0;
+			} else if (C.frNextN < 10) {
+				split_tabs(l + 2, f, 7);
+				struct friend_row* r = &C.frNext[C.frNextN++];
+				snprintf(r->uid, sizeof r->uid, "%s", f[0]);
+				fold(f[1], r->name, sizeof r->name);
+				r->online = f[2][0] == '1', r->playing = f[3][0] == '1';
+				fold(f[4], r->game, sizeof r->game);
+				snprintf(r->rom, sizeof r->rom, "%s", f[5]);
+				snprintf(r->key, sizeof r->key, "%s", f[6]);
+			}
+			break;
+		case 'R':
+			if (!strncmp(l, "R ok ", 5)) {
+				char key[65] = "";
+				int already = 0;
+				sscanf(l + 5, "%64s %d", key, &already);
+				C.outWaiting = false;
+				if (already)
+					fold("Il t'attend : vous allez vous voir", C.outText, sizeof C.outText);
+				else {
+					fold("Accepte : connexion...", C.outText, sizeof C.outText);
+					friend_pair(key, true, now);
+				}
+			} else if (!strncmp(l, "R no ", 5)) {
+				C.outWaiting = false;
+				fold(l + 5, C.outText, sizeof C.outText);
+			}
+			break;
+		case 'J':
+			if (C.incoming || C.fActive)
+				break;
+			split_tabs(l + 2, f, 5);
+			snprintf(C.incId, sizeof C.incId, "%s", f[0]);
+			fold(f[1], C.incName, sizeof C.incName);
+			fold(f[2], C.incGame, sizeof C.incGame);
+			snprintf(C.incKey, sizeof C.incKey, "%s", f[3]);
+			C.incAlready = f[4][0] == '1';
+			C.incoming = true;
+			say("%s veut te rejoindre : menu > Jouer a deux", C.incName);
+			break;
+		}
+	}
+	if (C.friendsMode && now >= C.friendsAsk) {
+		C.friendsAsk = now + 10000;
+		line_send(&C.soc, "f\n");
+	}
+	/* pairing with the friend: their device, accepted without asking; done, the link starts */
+	if (C.fActive) {
+		int step = coop_pair_step(C.host);
+		char partner[65];
+		coop_pair_partner_key(C.host, partner);
+		if (step == COOP_PAIR_CONFIRM) {
+			if (!strcmp(partner, C.fKey))
+				coop_pair_accept(C.host, now);
+			else
+				coop_pair_deny(C.host, now);
+		}
+		bool paired = step == COOP_PAIR_PAIRED;
+		if (paired || step == COOP_PAIR_FAILED || now > C.fDeadline) {
+			C.fActive = false;
+			coop_pair_close(C.host);
+			if (C.ready && coop_pairs_has_current(C.host))
+				coop_link_start(C.host, now);
+			fold(paired ? "Associes : vous allez vous voir" : "La connexion n'a pas abouti", C.outText, sizeof C.outText);
+		}
+	}
 }
 
 /* ---- the frontend's calls ---- */
@@ -689,11 +971,12 @@ void capsule_coop_game(const unsigned char* rom, size_t romSize, const char* sav
 	memcpy(C.sha, sha, 20);
 	snprintf(C.savPath, sizeof C.savPath, "%s", savPath ? savPath : "");
 	use_save();
+	soc_game();
 }
 
 void capsule_coop_game_end(void) {
 	if (C.host) {
-		if (C.pairingOpen)
+		if (C.pairingOpen || C.fActive)
 			coop_pair_close(C.host);
 		C.pairingOpen = false;
 		coop_link_stop(C.host);
@@ -703,6 +986,8 @@ void capsule_coop_game_end(void) {
 		C.core.stop();
 	C.game = C.ready = C.offered = C.wasLinked = false;
 	memset(&C.core, 0, sizeof C.core);
+	C.incoming = C.fActive = C.friendsMode = false;
+	soc_game();
 }
 
 void capsule_coop_poll(void) {
@@ -753,7 +1038,10 @@ void capsule_coop_poll(void) {
 			}
 			c->ready = true;
 			logf_("conn %d connected", c->id);
-			coop_host_dialed(C.host, c->id, true, now);
+			if (c->relayIn)
+				coop_host_accepted(C.host, c->id, now);
+			else
+				coop_host_dialed(C.host, c->id, true, now);
 			continue;
 		}
 		if (!conn_flush(c)) {
@@ -787,6 +1075,7 @@ void capsule_coop_poll(void) {
 		}
 	}
 	lan_poll(now);
+	launcher_poll(now);
 	if (now >= C.nextTick) {
 		coop_host_tick(C.host, now);
 		C.nextTick = now + 150;
@@ -851,7 +1140,8 @@ const char* capsule_coop_notice(void) {
 
 /* ---- the page ---- */
 
-enum { ACT_NONE, ACT_BACK, ACT_PAIR, ACT_JOIN, ACT_CANCEL, ACT_ACCEPT, ACT_DENY, ACT_FORGET, ACT_RETRY };
+enum { ACT_NONE, ACT_BACK, ACT_PAIR, ACT_JOIN, ACT_CANCEL, ACT_ACCEPT, ACT_DENY, ACT_FORGET, ACT_RETRY, ACT_FRIENDS,
+       ACT_FRIENDS_BACK, ACT_INC_YES, ACT_INC_NO, ACT_FRIEND = 1000 };
 
 bool capsule_coop_offered(void) { return C.offered; }
 
@@ -890,6 +1180,24 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 	if (!C.host || !C.ready) {
 		fold("Sauvegarde d'abord une fois dans le jeu", C.title, sizeof C.title);
 		n = row(n, ACT_BACK, "Retour");
+	} else if (C.incoming) { /* a friend asking to join */
+		snprintf(line, sizeof line, "%s veut te rejoindre", C.incName);
+		fold(line, C.title, sizeof C.title);
+		n = row(n, ACT_INC_YES, "Accepter");
+		n = row(n, ACT_INC_NO, "Refuser");
+	} else if (C.friendsMode) { /* the friends: who is online, a pick asks to join */
+		fold(C.outText[0] ? C.outText : "Amis (rejoindre une partie)", C.title, sizeof C.title);
+		char mine[41];
+		hexs(C.sha, 20, mine);
+		for (int i = 0; i < C.frN && n < max - 1 && n < 10; i++) {
+			struct friend_row* r = &C.fr[i];
+			snprintf(line, sizeof line, "%s : %s", r->name,
+			         !r->online ? "hors ligne" : r->playing ? (same_text(r->rom, mine) && r->key[0] ? "rejoindre" : r->game) : "en ligne");
+			n = row(n, ACT_FRIEND + i, line);
+		}
+		if (!C.frN)
+			n = row(n, ACT_NONE, C.signedIn ? "Pas d'ami (ajoute-en sur le telephone)" : "Connecte-toi au lancement de Capsule");
+		n = row(n, ACT_FRIENDS_BACK, "Retour");
 	} else if (coop_pairs_has_current(C.host)) {
 		char name[64] = "";
 		for (int i = 0; i < coop_pairs_count(C.host); i++) {
@@ -905,6 +1213,8 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 		n = row(n, ACT_NONE, link == COOP_LINK_CONNECTED ? "Connecté : vous vous voyez sur la carte"
 		                                                 : "Recherche du partenaire sur le Wi-Fi...");
 		n = row(n, ACT_FORGET, C.forgetAsked ? "Vraiment oublier ce partenaire ?" : "Oublier ce partenaire");
+		if (C.signedIn)
+			n = row(n, ACT_FRIENDS, "Amis");
 		n = row(n, ACT_BACK, "Retour");
 	} else {
 		char name[64];
@@ -945,8 +1255,10 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 			n = row(n, ACT_BACK, "Retour");
 			break;
 		default:
-			fold("Jouer à deux (même Wi-Fi)", C.title, sizeof C.title);
+			fold(C.bridge ? "Jouer a deux (Wi-Fi ou amis)" : "Jouer à deux (même Wi-Fi)", C.title, sizeof C.title);
 			n = row(n, ACT_PAIR, "Associer un joueur proche");
+			if (C.signedIn)
+				n = row(n, ACT_FRIENDS, "Rejoindre un ami");
 			n = row(n, ACT_BACK, "Retour");
 		}
 	}
@@ -963,6 +1275,25 @@ bool capsule_coop_page_pick(int r) {
 	int action = C.rowAction[r];
 	if (action != ACT_FORGET)
 		C.forgetAsked = false;
+	if (action >= ACT_FRIEND) { /* ask that friend to join their game */
+		struct friend_row* r = &C.fr[action - ACT_FRIEND];
+		char mine[41], partner[65], line[200];
+		hexs(C.sha, 20, mine);
+		if (C.outWaiting || C.fActive)
+			return false;
+		if (!r->online || !r->playing || !r->key[0] || !same_text(r->rom, mine)) {
+			snprintf(line, sizeof line, "%s ne joue pas au meme jeu", r->name);
+			fold(line, C.outText, sizeof C.outText);
+			return false;
+		}
+		coop_pairs_current_partner(C.host, partner);
+		snprintf(line, sizeof line, "r %s\t%s\n", r->uid, partner);
+		line_send(&C.soc, line);
+		C.outWaiting = true;
+		snprintf(line, sizeof line, "Demande envoyee a %s...", r->name);
+		fold(line, C.outText, sizeof C.outText);
+		return false;
+	}
 	if (action >= 100) {
 		int i = action / 100 - 1;
 		char key[65], label[64];
@@ -975,6 +1306,25 @@ bool capsule_coop_page_pick(int r) {
 	switch (action) {
 	case ACT_BACK:
 		return true;
+	case ACT_FRIENDS:
+		C.friendsMode = true;
+		C.friendsAsk = 0; /* the list now */
+		if (!C.outWaiting)
+			C.outText[0] = 0;
+		return false;
+	case ACT_FRIENDS_BACK:
+		C.friendsMode = false;
+		return false;
+	case ACT_INC_YES:
+	case ACT_INC_NO: {
+		char line[120];
+		snprintf(line, sizeof line, "a %s\t%d\n", C.incId, action == ACT_INC_YES);
+		line_send(&C.soc, line);
+		C.incoming = false;
+		if (action == ACT_INC_YES && !C.incAlready && strlen(C.incKey) == 64 && !coop_pairs_has_current(C.host))
+			friend_pair(C.incKey, false, now);
+		return false;
+	}
 	case ACT_PAIR:
 	case ACT_RETRY:
 		coop_pair_open(C.host, now);

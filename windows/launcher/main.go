@@ -78,6 +78,10 @@ func main() {
 	cmd.Dir = dir
 	cmd.Stdout = nil
 	cmd.Stderr = nil
+	// The co-op relay and the friends, through this program (relay.go, social.go).
+	if port := startBridge(newSocial(account)); port != 0 {
+		cmd.Env = append(os.Environ(), fmt.Sprintf("CAPSULE_BRIDGE=%d", port))
+	}
 	if account != nil {
 		fmt.Println("Le jeu est lancé. Chaque sauvegarde faite dans le jeu part dans le cloud quelques secondes après.")
 	} else {
