@@ -23,5 +23,18 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "No CLOUDFLARE_API_TOKEN secret: nothing deployed."; exit 0; fi
+          # A new account has no workers.dev subdomain yet: register one (changeable later in the dashboard).
+          api=https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain
+          current=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api" | jq -r '.result.subdomain // empty')
+          if [ -z "$current" ]; then
+            for name in louislovni-capsule capsule-louislovni louislovni-capsule-$RANDOM; do
+              ok=$(curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+                --data "{\"subdomain\":\"$name\"}" "$api" | jq -r '.success')
+              echo "subdomain $name: $ok"
+              [ "$ok" = "true" ] && break
+            done
+          else
+            echo "subdomain: $current"
+          fi
           npm install --no-audit --no-fund
           npx wrangler deploy
