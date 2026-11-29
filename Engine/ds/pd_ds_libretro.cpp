@@ -126,7 +126,7 @@ void clear_hud_focus(){hudHits.n=0;hudCursor=-1;hudConsumed=0;hudLayerValid=fals
 bool supported=false, companion=false, quickOpen=false, swallowMenuInput=false;
 // Capsule: PokeDaisy's companion off (retro_pd_companion_off): what would open it asks the frontend for its own instead
 // (retro_pd_assist_request: tab 0 team + slot, 1 the place's wild Pokemon, 2 the bag, 3 the map).
-bool companionOff=false;
+bool companionOff=false, hudHidden=false; // hudHidden: the app draws its own HUD (retro_pd_hud_hidden)
 int assistReqTab=-1, assistReqSlot=0;
 bool assist_instead(int tab,int slot){
   if(!companionOff)return false;
@@ -1332,7 +1332,7 @@ void present_frame(const void* data) {
     }
   }
   const auto& top=arrangement.top;
-  if(companionGame!=DsGame::Unsupported && shell.settings.hud && scene.hud && !scene.dark &&
+  if(companionGame!=DsGame::Unsupported && shell.settings.hud && !hudHidden && scene.hud && !scene.dark &&
      (!game || field_free()) && !fieldMenuFlow &&
      top.w>0 && top.h>0 && !arrangement.floating && !arrangement.modal) {
     if(tick%12==0 || !snapshot.valid)refresh();
@@ -2331,6 +2331,14 @@ const char* method(int m){
 void pd_ds_assist_names(const std::vector<uint8_t>& rom){
   if(!ds_cart_names(rom,pd_ds::companionGame,pd_ds::assist::cart))pd_ds::assist::cart={};
 }
+RETRO_API void retro_pd_hud_hidden(int hidden){pd_ds::hudHidden=hidden!=0;if(hidden)pd_ds::wide::hudW=pd_ds::wide::hudH=0;}
+// The app's own HUD buttons: 1 = the game's PC. 1 = started, 0 = not here.
+RETRO_API int retro_pd_action(int action){
+  using namespace pd_ds;
+  if(action!=1||!nds||companionGame==DsGame::Unsupported||!game||!pk_nds_call_supported(game))return 0;
+  open_pc();
+  return 1;
+}
 RETRO_API void retro_pd_companion_off(int off){pd_ds::companionOff=off!=0;if(off)pd_ds::companion=false;}
 RETRO_API int retro_pd_assist_request(int* tab,int* slot){
   if(pd_ds::assistReqTab<0)return 0;
@@ -2409,7 +2417,13 @@ RETRO_API int retro_pd_assist(char* out,int cap){
     b.fmt(",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}",e.low,e.high,e.chance,caught?"true":"false");
   }
   if(open>=0)b.raw("]}");
-  b.fmt("],\"missing\":%d",int(missing.size()));
+  int balls=0;
+  for(const auto& item:s.bag){
+    const bool unovaBall=(item.id>=1&&item.id<=16)||(item.id>=492&&item.id<=500)||item.id==576;
+    if(ds_unova(companionGame)?unovaBall:item.pocket==6)balls+=item.count;
+  }
+  const bool pc=game&&pk_nds_call_supported(game)&&nds->cpu(ds::Cpu::ARM9).itcm_size>=0x02000000;
+  b.fmt("],\"missing\":%d,\"pc\":%s,\"repel\":%d,\"balls\":%d",int(missing.size()),pc?"true":"false",s.repelSteps,balls);
   b.raw("}");
   if(b.n<cap)out[b.n]=0;else out[cap-1]=0;
   return b.n;

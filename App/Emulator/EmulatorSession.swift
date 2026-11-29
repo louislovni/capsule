@@ -240,6 +240,9 @@ final class EmulatorSession: ObservableObject {
         // Capsule's assistant in place of PokeDaisy's companion: X, the HUD's parts and the quick menu ask for it
         // (lr_assist_request), so there's no dock for PokeDaisy's panel any more.
         lr_companion_off(created, true)
+        // Capsule's own HUD (CapsuleHud: the team, the map, the buttons) in place of the core's.
+        capsuleHudOnThread = UserDefaults.standard.object(forKey: AssistData.hudKey) as? Bool ?? true
+        lr_hud_hidden(created, capsuleHudOnThread)
         dockAvailable = false
         dockAvailableOnThread = false
         if BattleSprites.enabled, let cart = BattleSprites.cartURL() {
@@ -555,6 +558,9 @@ final class EmulatorSession: ObservableObject {
                 coopNotice()
                 readAssist(core)
             }
+            if capsuleHudOnThread, frameCount % 120 == 0 {
+                readAssistMap(core) // the HUD's map, every two seconds
+            }
 
             frameCount += 1
             if frameCount % saveInterval == 0 {
@@ -657,6 +663,23 @@ final class EmulatorSession: ObservableObject {
     private var assistBuffer = [CChar](repeating: 0, count: 64 * 1024)
 
     /// The assistant: the core's read of the game, as JSON, decoded and handed to the screen.
+    /// Capsule's own HUD on (the core's hidden), as the emulation thread sees it.
+    private var capsuleHudOnThread = true
+
+    /// Capsule's HUD on or off: the core's own HUD comes back when it's off.
+    func setCapsuleHud(_ on: Bool) {
+        perform { [weak self] core in
+            self?.capsuleHudOnThread = on
+            lr_hud_hidden(core, on)
+            if on { self?.readAssistMap(core) }
+        }
+    }
+
+    /// A HUD button: 1 = the game's PC.
+    func hudAction(_ action: Int32) {
+        perform { core in _ = lr_action(core, action) }
+    }
+
     /// The assistant opens: a fresh read of the game and its map, on the emulation thread (also while paused).
     func refreshAssist() {
         perform { [weak self] core in

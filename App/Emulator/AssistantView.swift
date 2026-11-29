@@ -69,8 +69,14 @@ struct AssistData: Decodable, Equatable {
     let bag: [Pocket]?
     /// The place's wild species not caught yet.
     let missing: Int?
+    /// The game's PC can be opened from here; the REPEL's steps left; the Poké Balls in the bag.
+    let pc: Bool?
+    let repel: Int?
+    let balls: Int?
 
     static let teamStripKey = "assistTeamStrip"
+    /// Capsule's own HUD (the map and the buttons; the core's HUD hidden).
+    static let hudKey = "capsuleHud"
 
     /// pd_guide.h's PD_WILD_METHODS, in French.
     static func methodName(_ method: Method) -> String {
@@ -375,5 +381,100 @@ private struct MonCard: View {
             Text(value.map { "\($0)" } ?? "–").font(.caption).foregroundStyle(Color.capsuleCream).frame(width: 28, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Capsule's HUD, top right of the picture: the region map with the player (a tap opens the assistant's map), then the
+/// buttons - the game's PC, the bag (the Poké Balls it holds), the place's wild Pokémon (how many are left to catch) - and
+/// the REPEL's steps. The team is TeamStrip, top left.
+struct CapsuleHud: View {
+    let data: AssistData
+    let map: CGImage?
+    let open: (Int) -> Void
+    let pc: () -> Void
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            if let map {
+                Button {
+                    open(3)
+                } label: {
+                    VStack(spacing: 0) {
+                        Image(decorative: map, scale: 1)
+                            .interpolation(.none)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 124)
+                        if !data.place.isEmpty {
+                            Text(data.place)
+                                .font(.system(size: 10, weight: .heavy))
+                                .foregroundStyle(Color.capsuleCream)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 3)
+                        }
+                    }
+                    .frame(width: 124)
+                    .background(Color.black.opacity(0.5))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(spacing: 6) {
+                if data.pc == true {
+                    HudButton(icon: "desktopcomputer", badge: nil, action: pc)
+                }
+                HudButton(icon: "bag.fill", badge: data.balls.flatMap { $0 > 0 ? "\($0)" : nil }) { open(2) }
+                if !data.wild.isEmpty {
+                    HudButton(icon: "leaf.fill", badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },
+                              done: data.missing == 0) { open(1) }
+                }
+            }
+            if let repel = data.repel, repel > 0 {
+                Text("Repousse · \(repel) pas")
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundStyle(Color.capsuleCream)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.black.opacity(0.5), in: Capsule())
+            }
+        }
+    }
+}
+
+/// A round glass button of the HUD, with a small badge (a count) at its top right.
+private struct HudButton: View {
+    let icon: String
+    let badge: String?
+    var done = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.capsuleCream)
+                .frame(width: 40, height: 40)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.15), lineWidth: 1))
+                .overlay(alignment: .topTrailing) {
+                    if let badge {
+                        Text(badge)
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Color.capsuleAccent, in: Capsule())
+                            .offset(x: 6, y: -4)
+                    } else if done {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Color(red: 0.5, green: 0.85, blue: 0.5))
+                            .offset(x: 5, y: -4)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
     }
 }

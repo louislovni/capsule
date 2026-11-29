@@ -1130,6 +1130,7 @@ const struct pd_tr_entry pd_tr_fr[2506] = {
     { "MANUAL", "MANUELLE" },
     { "MAP", "CARTE" },
     { "MAP CURSOR BLINK", "CURSEUR CLIGNOTANT" },
+    { "MAP ON SCREEN", "CARTE À L'ÉCRAN" },
     { "MART", "la BOUTIQUE POKéMON" },
     { "MATCH", "RÉSULTAT" },
     { "MAUVILLE CITY GYM", "ARENE DE LAVANDIA" },

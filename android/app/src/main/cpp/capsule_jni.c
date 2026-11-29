@@ -210,6 +210,18 @@ JNIEXPORT void JNICALL FN(companionOff)(JNIEnv* env, jclass cls, jlong h, jboole
 	lr_companion_off(CORE(h), off);
 }
 
+/* The core's HUD hidden (lr_hud_hidden): the app draws its own. */
+JNIEXPORT void JNICALL FN(hudHidden)(JNIEnv* env, jclass cls, jlong h, jboolean hidden) {
+	(void)env, (void)cls;
+	lr_hud_hidden(CORE(h), hidden);
+}
+
+/* The app's HUD buttons (lr_action): 1 = the game's PC. Emulation thread. */
+JNIEXPORT jint JNICALL FN(action)(JNIEnv* env, jclass cls, jlong h, jint action) {
+	(void)env, (void)cls;
+	return lr_action(CORE(h), action);
+}
+
 /* What the core asked the assistant to open: tab * 16 + slot, or -1. Emulation thread. */
 JNIEXPORT jint JNICALL FN(assistRequest)(JNIEnv* env, jclass cls, jlong h) {
 	(void)env, (void)cls;

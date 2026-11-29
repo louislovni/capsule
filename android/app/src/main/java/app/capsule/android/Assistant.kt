@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,6 +64,8 @@ object Assist {
     class Data(
         val place: String, val money: Long, val team: List<Mon>, val foe: Mon?, val wildBattle: Boolean,
         val wild: List<Method>, val bag: List<Pocket>, val missing: Int?,
+        /** The game's PC can be opened here; the REPEL's steps left; the Poké Balls in the bag. */
+        val pc: Boolean = false, val repel: Int = 0, val balls: Int = 0,
     )
 
     private fun ints(a: JSONArray?) = a?.let { arr -> (0 until arr.length()).map { arr.getInt(it) } }
@@ -100,7 +103,8 @@ object Assist {
             }
         } ?: emptyList()
         Data(o.optString("place"), o.optLong("money", -1), team, o.optJSONObject("foe")?.let(::mon),
-            o.optBoolean("wildBattle"), wild, bag, if (o.has("missing")) o.optInt("missing") else null)
+            o.optBoolean("wildBattle"), wild, bag, if (o.has("missing")) o.optInt("missing") else null,
+            o.optBoolean("pc"), o.optInt("repel"), o.optInt("balls"))
     }.getOrNull()
 
     /** pd_guide.h's PD_WILD_METHODS, in French. */
@@ -346,5 +350,46 @@ private fun ZonePage(data: Assist.Data) {
             }
         }
         item { SmallCaps("● = déjà attrapé", Modifier.padding(top = 6.dp), alpha = 0.4f) }
+    }
+}
+
+/** Capsule's HUD, top right of the picture: the region map with the player (a tap: the assistant's map), the buttons - the
+ *  game's PC, the bag (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps. */
+@Composable
+fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, modifier: Modifier = Modifier, open: (Int) -> Unit, pc: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (map != null) {
+            Column(Modifier.width(124.dp).clip(RoundedCornerShape(12.dp)).background(Color(0x80000000)).clickable { open(3) }) {
+                androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.fillMaxWidth()
+                    .aspectRatio(map.width.toFloat() / map.height), filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                if (data.place.isNotBlank()) Text(data.place, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                    color = Capsule.cream, fontSize = 10.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (data.pc) HudButton("PC", null, onClick = pc)
+            HudButton("Sac", data.balls.takeIf { it > 0 }?.toString()) { open(2) }
+            if (data.wild.isNotEmpty()) HudButton("Zone", data.missing?.takeIf { it > 0 }?.toString(), done = data.missing == 0) { open(1) }
+        }
+        if (data.repel > 0) Text("Repousse · ${data.repel} pas", Modifier.clip(CircleShape).background(Color(0x80000000))
+            .padding(horizontal = 8.dp, vertical = 4.dp), color = Capsule.cream, fontSize = 10.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun HudButton(label: String, badge: String?, done: Boolean = false, onClick: () -> Unit) {
+    Box {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0x99202028)).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center) {
+            Text(label, color = Capsule.cream, fontSize = 11.sp, fontWeight = FontWeight.Black)
+        }
+        if (badge != null) Text(badge, Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-4).dp).clip(CircleShape)
+            .background(Capsule.accent).padding(horizontal = 5.dp, vertical = 1.dp), color = Color.White, fontSize = 10.sp,
+            fontWeight = FontWeight.Black)
+        else if (done) Text("✓", Modifier.align(Alignment.TopEnd).offset(x = 5.dp, y = (-4).dp).clip(CircleShape)
+            .background(Color(0xFF6FB86F)).padding(horizontal = 5.dp, vertical = 1.dp), color = Color.White, fontSize = 10.sp,
+            fontWeight = FontWeight.Black)
     }
 }

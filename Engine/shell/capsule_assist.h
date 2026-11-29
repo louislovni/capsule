@@ -199,6 +199,8 @@ static struct {
   bool valid;
   char place[48];
   int money, missing; // missing: the place's wild species not caught yet (-1: not said)
+  bool pc;            // the game's PC can be opened here
+  int repel, balls;   // the REPEL's steps left, the Poké Balls in the bag
   bool inBattle, hasFoe, wildBattle;
   struct assist_pocket pockets[10];
   int pocketCount;
@@ -249,6 +251,9 @@ static bool assist_parse(const char *json) {
   assist.inBattle = aj_int(root, "inBattle", 0);
   assist.wildBattle = aj_int(root, "wildBattle", 0);
   assist.missing = aj_int(root, "missing", -1);
+  assist.pc = aj_int(root, "pc", 0);
+  assist.repel = aj_int(root, "repel", 0);
+  assist.balls = aj_int(root, "balls", 0);
   int bag = aj_get(root, "bag");
   for (int c = bag >= 0 ? ajNodes[bag].child : -1; c >= 0 && assist.pocketCount < 10; c = ajNodes[c].next) {
     struct assist_pocket *p = &assist.pockets[assist.pocketCount++];
@@ -290,6 +295,7 @@ static bool assist_parse(const char *json) {
 static int (*assistFn)(char *, int);
 static int (*assistMapFn)(uint32_t *, int, int *, int *);
 static int (*assistReqFn)(int *, int *); /* what the core asks the page to open (retro_pd_assist_request) */
+static void (*assistHudHiddenFn)(int);  /* retro_pd_hud_hidden: the core's HUD off while Capsule's shows */
 static uint32_t assistMapPx[512 * 512];
 static int assistMapW, assistMapH; // 0: no map
 static char assistJson[64 * 1024];
@@ -377,6 +383,58 @@ static struct {
 } assistView;
 
 static int assist_entries(void) { return assist.teamCount + (assist.inBattle && assist.hasFoe ? 1 : 0); }
+
+/* Capsule's HUD, top right (the core's HUD hidden): the region map with the player and the place's name, then what the
+ * buttons on a phone say - the bag's Poké Balls, the wild Pokemon left to catch (the PC: the quick menu's, Y) - and
+ * the REPEL's steps. Drawn only; C opens the assistant on any of it. */
+static void assist_hud_draw(struct pd_canvas *c) {
+  if (!assist.valid)
+    return;
+  const int W = 84;
+  int x = c->w - W - 2, y = 2;
+  if (assistMapW > 0 && assistMapH > 0) {
+    int h = assistMapH * W / assistMapW;
+    pd_round_rect(c, x - 1, y - 1, W + 2, h + 13, 2, 0x1C1C24);
+    for (int yy = 0; yy < h; yy++) {
+      const uint32_t *row = assistMapPx + (yy * assistMapH / h) * assistMapW;
+      for (int xx = 0; xx < W; xx++)
+        if (x + xx >= 0 && x + xx < c->w && y + yy < c->h)
+          c->px[(y + yy) * c->w + x + xx] = row[xx * assistMapW / W] & 0xFFFFFF;
+    }
+    pd_clip(c, x, y + h, W, 12);
+    ASSIST_MINI(c, x + 2, y + h, assist.place, 0xF4EEDC);
+    pd_unclip(c);
+    y += h + 14;
+  }
+  char line[32];
+  struct {
+    const char *text;
+    uint32_t color;
+  } chips[4];
+  int n = 0;
+  static char balls[24], zone[24], repel[24];
+  snprintf(balls, sizeof balls, "SAC  %d BALLS", assist.balls);
+  chips[n++] = (typeof(chips[0])){balls, 0xF4EEDC};
+  if (assist.methodCount && assist.missing >= 0) {
+    if (assist.missing)
+      snprintf(zone, sizeof zone, "ZONE  %d À ATTRAPER", assist.missing);
+    else
+      snprintf(zone, sizeof zone, "ZONE  TOUT ATTRAPÉ");
+    chips[n++] = (typeof(chips[0])){zone, assist.missing ? 0xE8B04A : 0x6FD46F};
+  }
+  if (assist.repel > 0) {
+    snprintf(repel, sizeof repel, "REPOUSSE  %d", assist.repel);
+    chips[n++] = (typeof(chips[0])){repel, 0x63B5F5};
+  }
+  (void)line;
+  for (int i = 0; i < n; i++) {
+    int tw = pd_text_mini(c, -1000, 0, chips[i].text, 0, PD_NO_SHADOW, 2, 3);
+    int cx = c->w - tw - 8;
+    pd_round_rect(c, cx - 3, y, tw + 6, 11, 2, 0x1C1C24);
+    ASSIST_MINI(c, cx, y, chips[i].text, chips[i].color);
+    y += 13;
+  }
+}
 
 /* The page opens: a fresh read and map, on the foe in a battle. */
 static void assist_open(void) {

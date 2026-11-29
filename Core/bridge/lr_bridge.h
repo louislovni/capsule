@@ -139,6 +139,10 @@ void lr_companion_off(LRCore* core, bool off);
 /* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild Pokemon, 2 the bag,
  * 3 the map. Emulation thread. */
 int lr_assist_request(LRCore* core, int* tab, int* slot);
+/* The core's own HUD hidden: the app draws its own (team, map, buttons). */
+void lr_hud_hidden(LRCore* core, bool hidden);
+/* The app's HUD buttons: 1 = the game's PC. 1 = started, 0 = not here. Emulation thread. */
+int lr_action(LRCore* core, int action);
 
 /* MÉTÉO DS: the player's HeartGold / SoulSilver cart whose weather sprites replace a GBA game's rain, snow and sand, or NULL.
  * SAISONS: lr_ambience's seasons 0 off, 1 Black / White's, 2 the calendar's. Emulation thread. lr_scene's values 8 / 9 say

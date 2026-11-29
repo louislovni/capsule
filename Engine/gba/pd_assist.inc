@@ -220,7 +220,14 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
       ab_raw(&b, "]}");
     }
   }
-  ab_fmt(&b, "],\"missing\":%d}", missingCount);
+  // What the app's own HUD shows besides: the PC button (the game's PC can be opened), the REPEL's steps, the balls.
+  int balls = 0;
+  if (snap.bagOk)
+    for (int i = 0; i < snap.bag[PD_POCKET_BALLS].count && i < PD_POCKET_SLOTS; i++)
+      balls += snap.bag[PD_POCKET_BALLS].items[i].quantity;
+  int repel = polishedActions ? 0 : (!PD_BE_IS_GB() && itemsOk && game.cfg) ? repel_steps(core, game.cfg) : 0;
+  ab_fmt(&b, "],\"missing\":%d,\"pc\":%s,\"repel\":%d,\"balls\":%d}", missingCount,
+         (pcOk || gbf || polishedActions) ? "true" : "false", repel > 0 ? repel : 0, balls);
   if (b.len < cap)
     out[b.len] = 0;
   else if (cap > 0)

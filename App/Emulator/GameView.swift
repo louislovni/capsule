@@ -22,6 +22,7 @@ struct GameView: View {
     @AppStorage(Nature.key) private var nature = true
     @AppStorage(Seasons.key) private var seasons = Seasons.blackWhite.rawValue
     @AppStorage(AssistData.teamStripKey) private var teamStrip = true
+    @AppStorage(AssistData.hudKey) private var capsuleHud = true
     /// The assistant open, on which member.
     @State private var assistMon: Int?
     @State private var assistTab = 0
@@ -65,11 +66,23 @@ struct GameView: View {
         .overlay(alignment: .topLeading) {
             // The assistant's team in small, top left of the picture (a tap opens it).
             if teamStrip, !padLayout.editing, let data = session.assist, !data.team.isEmpty || data.foe != nil {
-                TeamStrip(data: data) { assistMon = $0 }
+                TeamStrip(data: data) { assistTab = 0; assistMon = $0 }
                     .padding(.leading, 8)
                     .padding(.top, 6)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            // Capsule's HUD: the map and the buttons (the core's own HUD hidden while it's on).
+            if capsuleHud, !padLayout.editing, let data = session.assist {
+                CapsuleHud(data: data, map: session.assistMap, open: { tab in
+                    assistTab = tab
+                    assistMon = 0
+                }, pc: { session.hudAction(1) })
+                .padding(.trailing, 8)
+                .padding(.top, 6)
+            }
+        }
+        .onChange(of: capsuleHud) { session.setCapsuleHud($0) }
         .sheet(isPresented: Binding(get: { assistMon != nil }, set: { if !$0 { assistMon = nil } })) {
             AssistantView(data: session.assist, map: session.assistMap, picked: assistMon ?? 0, tab: assistTab)
         }
@@ -498,6 +511,9 @@ struct GameView: View {
                 }
                 Toggle(isOn: $teamStrip) {
                     Label("Équipe en petit à l'écran", systemImage: "person.3")
+                }
+                Toggle(isOn: $capsuleHud) {
+                    Label("Carte et boutons à l'écran", systemImage: "map")
                 }
             } footer: {
                 Text("Équipe (IV, EV, nature, stats) et Pokémon de la zone avec leurs chances.")

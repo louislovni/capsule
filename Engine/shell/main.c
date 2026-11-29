@@ -513,7 +513,8 @@ static struct {
   bool dynWeather;    // DYNAMIC WEATHER (Capsule's build): rain, storms, a winter's snow come and go on fine days
   bool nature;        // NATURE (Capsule's build): fireflies, shooting stars, morning mist, the rain and thunder heard
   bool teamStrip;     // TEAM ON SCREEN (Capsule's build, capsule_assist.h): the team in small at the top left
-} hostSet = {0, false, false, false, {R2, L2, -1, -1}, {R2, L2, -1, -1}, SELECT, true, 0, true, true, true, 1, true, true, true, true};
+  bool capsuleHud;    // MAP ON SCREEN (Capsule's build): Capsule's HUD at the top right, the core's own hidden
+} hostSet = {0, false, false, false, {R2, L2, -1, -1}, {R2, L2, -1, -1}, SELECT, true, 0, true, true, true, 1, true, true, true, true, true};
 static char hostIni[PATH_MAX];
 /* A DS game's L2 / R2 are its companion and screen buttons: with no modifier held for them, its FAST FORWARD and REWIND
  * go back to the stick clicks (R3 / L3), and come back to R2 / L2 when a modifier is picked again. */
@@ -570,6 +571,8 @@ static void host_load(void) {
       hostSet.swapAB = v != 0;
     if (sscanf(line, "team_strip=%d", &v) == 1)
       hostSet.teamStrip = v != 0;
+    if (sscanf(line, "capsule_hud=%d", &v) == 1)
+      hostSet.capsuleHud = v != 0;
     for (int i = 0; i < KB_BINDS; i++) { // kb_<id>=<SDL key name> (the KEYS page)
       char key[24], name[64];
       snprintf(key, sizeof key, "kb_%s=%%63[^\n]", kbBinds[i].id);
@@ -615,7 +618,7 @@ static void host_save(void) {
   fprintf(f, "look=%d\nweather_fx=%d\nbattle_sprites=%d\nds_weather=%d\nseasons=%d\nfollower=%d\ndyn_weather=%d\nnature=%d\n",
           hostSet.look, hostSet.weatherFx, hostSet.battleSprites, hostSet.dsWeather, hostSet.seasons, hostSet.follower,
           hostSet.dynWeather, hostSet.nature);
-  fprintf(f, "team_strip=%d\n", hostSet.teamStrip);
+  fprintf(f, "team_strip=%d\ncapsule_hud=%d\n", hostSet.teamStrip, hostSet.capsuleHud);
   for (int i = 0; i < KB_BINDS; i++)
     if (kbBinds[i].key != kbBinds[i].def)
       fprintf(f, "kb_%s=%s\n", kbBinds[i].id, SDL_GetKeyName(kbBinds[i].key));
@@ -899,6 +902,9 @@ static bool core_open(const char *path) {
     *(void **)&off = dlsym(core.dl, "retro_pd_companion_off");
     if (off)
       off(1); /* Capsule's assistant in place of PokeDaisy's companion: X / the HUD ask for it */
+    *(void **)&assistHudHiddenFn = dlsym(core.dl, "retro_pd_hud_hidden");
+    if (assistHudHiddenFn)
+      assistHudHiddenFn(hostSet.capsuleHud); /* Capsule's own HUD (capsule_assist.h) in place of the core's */
   }
   assist.valid = false;
 #endif
@@ -1236,9 +1242,15 @@ static void present_game(const struct pd_menu *menu) {
   if (assistShown) {
     assist_page_draw(&overlay);
     any = opaque = true;
-  } else if (!menu && hostSet.teamStrip && assist.valid && assist.teamCount) {
-    assist_strip_draw(&overlay);
-    any = true;
+  } else if (!menu && assist.valid) {
+    if (hostSet.teamStrip && (assist.teamCount || assist.hasFoe)) {
+      assist_strip_draw(&overlay);
+      any = true;
+    }
+    if (hostSet.capsuleHud) {
+      assist_hud_draw(&overlay);
+      any = true;
+    }
   }
 #endif
   if (menu && !opaque) {
@@ -1676,7 +1688,7 @@ extern int pd_ds_run(const char *, const char *, int, const char *, SDL_Renderer
 static bool ds_running(void) { return running != 0; }
 #endif
 // The host menu's rows, top to bottom (fast-forward is the FAST FORWARD hotkey's, held).
-enum { M_RESUME, M_ASSIST, M_TEAMSTRIP, M_SAVE, M_LOAD, M_HISTORY, M_COOP, M_KEYS, M_HOTKEYS, M_REWIND, M_FFSPEED, M_LOOK, M_AMBIENCE, M_SPRITES,
+enum { M_RESUME, M_ASSIST, M_TEAMSTRIP, M_CAPSULEHUD, M_SAVE, M_LOAD, M_HISTORY, M_COOP, M_KEYS, M_HOTKEYS, M_REWIND, M_FFSPEED, M_LOOK, M_AMBIENCE, M_SPRITES,
        M_LCD, M_FRAME, M_SWAP, M_QUIT,
        // AMBIANCE's page (Capsule's build): its own rows, not the main list's
        M_WEATHER, M_DYNWEATHER, M_DSWEATHER, M_NATURE, M_SEASONS, M_FOLLOWER, M_COUNT };
@@ -2056,6 +2068,7 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
     snprintf(rows[M_REWIND], 40, "%s  %s", pd_tr("REWIND"), ONOFF(hostSet.rewind));
     snprintf(rows[M_ASSIST], 40, "%s", pd_tr("ASSISTANT"));
     snprintf(rows[M_TEAMSTRIP], 40, "%s  %s", pd_tr("TEAM ON SCREEN"), ONOFF(hostSet.teamStrip));
+    snprintf(rows[M_CAPSULEHUD], 40, "%s  %s", pd_tr("MAP ON SCREEN"), ONOFF(hostSet.capsuleHud));
 #ifdef POCKET_PURE
     const bool assistRow = assistFn && assist.valid;
 #else
@@ -2101,7 +2114,7 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
         continue;
       if (i == M_COOP && !coopRow)
         continue;
-      if ((i == M_ASSIST || i == M_TEAMSTRIP) && !assistRow)
+      if ((i == M_ASSIST || i == M_TEAMSTRIP || i == M_CAPSULEHUD) && !assistRow)
         continue;
       rowPtrs[menuRows] = rows[i];
       menuMap[menuRows++] = i;
@@ -2414,6 +2427,14 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
           hostSet.teamStrip = !hostSet.teamStrip;
           host_save();
           break;
+        case M_CAPSULEHUD:
+          hostSet.capsuleHud = !hostSet.capsuleHud;
+          if (assistHudHiddenFn)
+            assistHudHiddenFn(hostSet.capsuleHud);
+          if (hostSet.capsuleHud)
+            assist_refresh_map();
+          host_save();
+          break;
 #endif
         case M_FFSPEED:
           hostSet.ffSpeed = hostSet.ffSpeed == 0 ? 2 : hostSet.ffSpeed >= 8 ? 0 : hostSet.ffSpeed + 1;
@@ -2513,6 +2534,8 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
 #ifdef POCKET_PURE
     if (assistFn && ++assistTick % 30 == 0) // the companion's data, twice a second
       assist_refresh();
+    if (hostSet.capsuleHud && assistTick % 120 == 60) // the HUD's map, every two seconds
+      assist_refresh_map();
 #endif
     bool rewinding = (hkOn & (1u << HK_REWIND)) && hostSet.rewind;
     bool ff = !rewinding && (hkOn & (1u << HK_FF));

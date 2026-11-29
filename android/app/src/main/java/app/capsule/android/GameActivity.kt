@@ -95,6 +95,7 @@ class GameActivity : ComponentActivity() {
     private var assistTab by mutableIntStateOf(0)
     private var assistMap by mutableStateOf<android.graphics.Bitmap?>(null)
     private var teamStrip by mutableStateOf(true)
+    private var capsuleHud by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +122,8 @@ class GameActivity : ComponentActivity() {
         session.onAssistMap = { assistMap = it }
         session.onAssistRequest = { tab, slot -> assistTab = tab; assistMon = slot; assistOpen = true }
         teamStrip = settings.teamStrip
+        capsuleHud = settings.capsuleHud
+        session.setCapsuleHud(capsuleHud)
         var frames = 0
         val screen = ScreenView(this)
         screen.look = settings.screenLook
@@ -240,7 +243,13 @@ class GameActivity : ComponentActivity() {
             val data = assist
             if (teamStrip && data != null && (data.team.isNotEmpty() || data.foe != null) && !editing) {
                 TeamStrip(data, Modifier.align(Alignment.TopStart).padding(start = 8.dp,
-                    top = with(density) { topInset.toDp() } + 6.dp)) { assistMon = it; assistOpen = true }
+                    top = with(density) { topInset.toDp() } + 6.dp)) { assistTab = 0; assistMon = it; assistOpen = true }
+            }
+            // Capsule's HUD, top right: the map and the buttons (the core's HUD hidden while it's on).
+            if (capsuleHud && data != null && !editing) {
+                CapsuleHud(data, assistMap, Modifier.align(Alignment.TopEnd).padding(end = 8.dp,
+                    top = with(density) { topInset.toDp() } + 6.dp), open = { tab -> assistTab = tab; assistMon = 0; assistOpen = true },
+                    pc = { session.hudAction(1) })
             }
             if (editing) PadEditor(pad, game, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 16.dp)) { editing = false }
         }
@@ -334,11 +343,13 @@ class GameActivity : ComponentActivity() {
                                 shape = SegmentedButtonDefaults.itemShape(i, speeds.size)) { Text("x$s") }
                         }
                     }
-                    if (!game.isDS) {
+                    run {
                         ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et Pokémon de la zone") },
                             trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
                         Toggle("Équipe en petit à l'écran", "Les PV de ton équipe en haut de l'image ; touche-la pour l'assistant",
                             settings.teamStrip, true) { settings.teamStrip = it; teamStrip = it; tick++ }
+                        Toggle("Carte et boutons à l'écran", "La carte, le PC, le sac et la zone en haut à droite de l'image",
+                            settings.capsuleHud, true) { settings.capsuleHud = it; capsuleHud = it; session.setCapsuleHud(it); tick++ }
                     }
                     Choice("Rendu de l'image", Settings.LOOKS, settings.screenLook) { settings.screenLook = it; screenView.look = it; tick++ }
                     Toggle(if (bw == null) "Sprites animés (ajoute Noir/Blanc)" else "Sprites animés en combat", null,

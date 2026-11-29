@@ -1509,7 +1509,7 @@ static void hud_focus_start(void) {
 /* Capsule: PokeDaisy's companion off (retro_pd_companion_off). What would open it - X, a HUD part, the quick menu's row -
  * asks the frontend for its own companion instead (retro_pd_assist_request): tab 0 team (slot), 1 the place's wild
  * Pokemon, 2 the bag, 3 the map. */
-static bool companionOff;
+static bool companionOff, hudHidden; /* hudHidden: the app draws its own HUD (retro_pd_hud_hidden) */
 static int assistReqTab = -1, assistReqSlot;
 static bool assist_instead(int tab, int slot) {
   if (!companionOff)
@@ -1523,6 +1523,17 @@ RETRO_API void retro_pd_companion_off(int off) {
   if (companionOff)
     companion = false;
 }
+RETRO_API void retro_pd_hud_hidden(int hidden) { hudHidden = hidden != 0; }
+
+static void hud_press(int id);
+/* The app's own HUD buttons: 1 = the game's PC (as the HUD's PC button). 1 = started, 0 = not here. */
+RETRO_API int retro_pd_action(int action) {
+  if (action != 1 || !haveGame || !game.cfg || !(pcOk || gbf || polishedActions))
+    return 0;
+  hud_press(HUD_PC);
+  return 1;
+}
+
 RETRO_API int retro_pd_assist_request(int *tab, int *slot) {
   if (assistReqTab < 0)
     return 0;
@@ -2572,7 +2583,7 @@ RETRO_API void retro_run(void) {
     amb_draw();
     const bool gb = PD_BE_IS_GB();
     hud_field_tick();
-    if (settings.hud && game.cfg && host.hasHud && hudFieldFrames >= 20) {
+    if (settings.hud && !hudHidden && game.cfg && host.hasHud && hudFieldFrames >= 20) {
       int steps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? 0 : repel_steps(core, game.cfg);
       if (steps <= 0)
         hudState.repelFull = 0;

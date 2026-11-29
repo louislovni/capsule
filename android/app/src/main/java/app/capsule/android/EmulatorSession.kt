@@ -103,6 +103,24 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
 
     /** The assistant's latest read (main thread). */
     var onAssist: ((Assist.Data) -> Unit)? = null
+    /** Capsule's own HUD on: the core's hidden, and the map read every two seconds for it. */
+    @Volatile var capsuleHud = true
+
+    fun setCapsuleHud(on: Boolean) {
+        capsuleHud = on
+        perform { core -> Native.hudHidden(core, on); if (on) postMap(core) }
+    }
+
+    /** A HUD button: 1 = the game's PC. */
+    fun hudAction(action: Int) = perform { core -> Native.action(core, action) }
+
+    private fun postMap(core: Long) {
+        val px = Native.assistMap(core)
+        val bmp = if (px != null && px.size > 2 && px[0] > 0 && px[1] > 0)
+            Bitmap.createBitmap(px, 2, px[0], px[0], px[1], Bitmap.Config.ARGB_8888) else null
+        main.post { onAssistMap?.invoke(bmp) }
+    }
+
     /** The core asks for the assistant (X, a HUD part, the quick menu): its tab and the team member. */
     var onAssistRequest: ((tab: Int, slot: Int) -> Unit)? = null
 
@@ -112,10 +130,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     /** The assistant opens: a fresh read of the game and its map, on the emulation thread (also while paused). */
     fun refreshAssist() = perform { core ->
         Native.assist(core)?.let { json -> Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } } }
-        val px = Native.assistMap(core)
-        val bmp = if (px != null && px.size > 2 && px[0] > 0 && px[1] > 0)
-            Bitmap.createBitmap(px, 2, px[0], px[0], px[1], Bitmap.Config.ARGB_8888) else null
-        main.post { onAssistMap?.invoke(bmp) }
+        postMap(core)
     }
 
     private fun notice(text: String) = main.post { onNotice?.invoke(text) }
@@ -137,6 +152,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         core = made
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
         Native.companionOff(made, true) // Capsule's assistant in place of PokeDaisy's companion
+        Native.hudHidden(made, capsuleHud) // Capsule's own HUD (CapsuleHud) in place of the core's
         Native.setKeys(made, keys)
         applyAmbience(made)
         // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.
@@ -206,6 +222,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
                 Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } }
             }
             if (frames % 120 == 0 && !Native.flushSave(made)) notice("La sauvegarde n'a pas pu être écrite")
+            if (capsuleHud && frames % 120 == 60) postMap(made) // the HUD's map, every two seconds
 
             // Paced to the game's rate, nudged by the sound queued (too much: wait a little longer).
             deadline += frameNanos

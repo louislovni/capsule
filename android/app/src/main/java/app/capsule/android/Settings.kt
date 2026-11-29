@@ -12,6 +12,8 @@ class Settings(context: Context) {
     var battleSprites by flag("battleSprites", true)
     /** The assistant's team in small over the game (GBA). */
     var teamStrip by flag("teamStrip", true)
+    /** Capsule's HUD (the map and the buttons) in place of the core's. */
+    var capsuleHud by flag("capsuleHud", true)
     var dsWeather by flag("dsWeather", true)
     var dynamicWeather by flag("dynamicWeather", true)
     var nature by flag("nature", true)
