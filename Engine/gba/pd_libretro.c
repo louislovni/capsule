@@ -2819,6 +2819,10 @@ static bool bs_game(void) {
 }
 
 /* After the game ran a frame: which battlers to leave out of the next one. */
+/* The battle's own gMain.callback2 (BattleMainCB2), learnt as a battle starts or waits for a pick: a screen the battle
+ * opens over itself (the bag, the party, a summary) runs its own, and the pictures stay off while it's up. */
+static uint32_t bsBattleCb2;
+
 static void bs_after_run(void) {
   uint16_t tiles[4];
   int16_t centres[8];
@@ -2847,11 +2851,26 @@ static void bs_after_run(void) {
     }
     // A battle opens with the trainer's back picture on the player's side, the foe's picture (other anims) facing it -
     // once both are up (FireRed's first frames hold two placeholder sprites with the same anims).
+    uint32_t cb2 = 0;
+    pd_lr_read_memory(core, game.cfg->gMain + 4, &cb2, 4);
     if (!bsWasInBattle && count >= 2 && anims[0] && anims[1] && anims[0] != anims[1] && (anims[0] >> 24) == 0x08) {
       for (int b = 0; b < count && b < 4; b++)
         if (!(pos[b] & 1) && anims[b])
           bsTrainerBack = anims[b];
       bsWasInBattle = true;
+      bsBattleCb2 = cb2;
+    }
+    if (!bsBattleCb2) { // a battle resumed from a state: its callback when it waits for the player
+      int w = -1;
+      enum pd_battle_state now = pd_battle_state_read(game.cfg, pd_lr_read_memory, core, &w);
+      if (now == PD_BATTLE_ACTION || now == PD_BATTLE_MOVE)
+        bsBattleCb2 = cb2;
+    }
+    if (bsBattleCb2 && cb2 != bsBattleCb2) { // the bag, the party...: the battle's pictures aren't on screen
+      for (int b = 0; b < 4; b++)
+        bsMon[b].on = false;
+      pk_wide_battle_hide(tiles, centres, 0);
+      return;
     }
     // Waiting for the player's pick: every battler's picture is its Pokémon's (a battle resumed from a state never
     // showed the trainers), so what's learnt from the start can be learnt here too.
@@ -2936,6 +2955,7 @@ static void bs_after_run(void) {
     for (int b = 0; b < 4; b++)
       bsMon[b].on = false;
     bsWasInBattle = false;
+    bsBattleCb2 = 0;
   }
   pk_wide_battle_hide(tiles, centres, n);
 }
