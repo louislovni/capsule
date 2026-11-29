@@ -1,0 +1,25 @@
+# Checks firebase/firestore.rules on the Firestore emulator (firebase/test/rules.test.mjs).
+name: Firestore rules
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["firebase/**", ".github/workflows/rules.yml"]
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test
+        working-directory: firebase
+        run: |
+          npm install --no-audit --no-fund
+          npx firebase emulators:exec --only firestore --project demo-capsule "node test/rules.test.mjs"
