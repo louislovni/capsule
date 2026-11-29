@@ -2565,7 +2565,7 @@ RETRO_API void retro_run(void) {
       quickFrames++;
     struct pd_canvas qc;
     pd_canvas_init(&qc, quick_width(), quick_height(), ovPixels);
-    quick_set_small(true); // Capsule: the small tiles
+    quick_set_small(false); // the normal font (the small one read badly once spread)
     const char *const *rows = flyList ? flyNames : repelList ? repelNames : NULL;
     bool drawn = true;
     if (rows)

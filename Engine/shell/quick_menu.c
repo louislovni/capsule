@@ -426,7 +426,7 @@ static void ring_places(int n, int w, int h, int limW, int limH) {
     return;
   rw = w;
   rh = h;
-  double big = w > h ? w : h, minR = big * 1.6, g = RING_GAP;
+  double big = w > h ? w : h, minR = big * 1.2, g = RING_GAP;
   double ry = n == 1 ? minR : bisect(big / 2, (w + h + RING_GAP) * (double)n, GROW_RADIUS, n, RING_GAP, 0);
   if (ry < minR) {
     // Held at the size the hint needs: the gaps grow (all alike) until the halves meet.
@@ -611,25 +611,70 @@ bool quick_draw(struct pd_canvas *c, const struct pd_game *g, const struct quick
     const char *name = it->action == QUICK_WILD ? "WILD ENCOUNTERS" : it->label ? it->label : quick_label(it->action);
     const char *note = it->why ? it->why : it->action == QUICK_WILD ? (it->off ? "OFF" : "ON")
                      : it->action == QUICK_FF ? (it->lit ? "ON" : "OFF") : NULL;
-    const bool mini = square();
-    int nw = mini ? mini_width(name) : pd_text_width(name), ow = !note ? 0 : mini ? mini_width(note) : pd_text_width(note);
-    int w = (nw > ow ? nw : ow) + (mini ? 12 : 16), h = mini ? (note ? 26 : 16) : note ? 40 : 24;
+    // Capsule: the name translated, the note wrapped (up to 3 lines) to stay between the ring's tiles.
+    name = pd_tr(name);
+    note = note ? pd_tr(note) : NULL;
+    const int maxW = c->w - 24 < 220 ? c->w - 24 : 220;
+    char lines[3][96];
+    int nl = 0, ow = 0;
+    for (const char *p = note; p && *p && nl < 3;) {
+      while (*p == ' ')
+        p++;
+      if (!*p)
+        break;
+      int fit = 0;
+      for (const char *q = p;;) {
+        const char *we = q;
+        while (*we && *we != ' ')
+          we++;
+        int len = (int)(we - p);
+        if (len >= 95)
+          break;
+        char buf[96];
+        memcpy(buf, p, (size_t)len);
+        buf[len] = 0;
+        if (fit && pd_text_width(buf) > maxW && nl < 2)
+          break;
+        fit = len;
+        if (!*we)
+          break;
+        q = we + 1;
+      }
+      if (!fit) { // one word longer than the line: taken whole
+        while (p[fit] && p[fit] != ' ' && fit < 95)
+          fit++;
+      }
+      memcpy(lines[nl], p, (size_t)fit);
+      lines[nl][fit] = 0;
+      if (pd_text_width(lines[nl]) > ow)
+        ow = pd_text_width(lines[nl]);
+      nl++;
+      p += fit;
+    }
+    int nw = pd_text_width(name);
+    int w = (nw > ow ? nw : ow) + 16, h = 24 + nl * 14;
     int x = (c->w - w) / 2, y = (c->h - h) / 2;
     if (gridMode) { // under the tiles
       int cols, rows;
       grid_shape(n, c->w, &cols, &rows);
       y = (c->h - (rows * TILE_H + (rows - 1) * TILE_GAP + 52)) / 2 + rows * (TILE_H + TILE_GAP) + 6;
+    } else { // Capsule: under the ring (over it if there's no room), not over its tiles
+      int top = c->h, bottom = 0;
+      for (int i = 0; i < n; i++) {
+        int tx, ty;
+        place(n, i, c->w, c->h, &tx, &ty);
+        top = ty < top ? ty : top;
+        bottom = ty + TH > bottom ? ty + TH : bottom;
+      }
+      if (bottom + 6 + h <= c->h - 2)
+        y = bottom + 6;
+      else if (top - 6 - h >= 2)
+        y = top - 6 - h;
     }
-    hud_panel(c, ink, x, y, w, h, mini ? 2 : 3);
-    if (mini) { // the capitals MINI_TOP under the line's y
-      mini_text(c, x + (w - nw) / 2, y + 1, name, text, shadow);
-      if (note)
-        mini_text(c, x + (w - ow) / 2, y + 11, note, it->why ? ink->muted : ink->accent, shadow);
-    } else {
-      pd_text(c, x + (w - nw) / 2, y + 4, name, text, shadow);
-      if (note)
-        pd_text(c, x + (w - ow) / 2, y + 20, note, it->why ? ink->muted : ink->accent, shadow);
-    }
+    hud_panel(c, ink, x, y, w, h, 3);
+    pd_text(c, x + (w - nw) / 2, y + 4, name, text, shadow);
+    for (int i = 0; i < nl; i++)
+      pd_text(c, x + (w - pd_text_width(lines[i])) / 2, y + 19 + i * 14, lines[i], it->why ? text : ink->accent, shadow);
   }
   return true;
 }
