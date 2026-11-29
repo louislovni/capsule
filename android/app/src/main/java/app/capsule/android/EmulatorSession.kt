@@ -104,10 +104,10 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     /** The assistant's latest read (main thread). */
     var onAssist: ((Assist.Data) -> Unit)? = null
     /** Capsule's own HUD on: the core's hidden, and the map read every two seconds for it. */
-    @Volatile var capsuleHud = true
+    @Volatile private var hudOn = true
 
     fun setCapsuleHud(on: Boolean) {
-        capsuleHud = on
+        hudOn = on
         perform { core -> Native.hudHidden(core, on); if (on) postMap(core) }
     }
 
@@ -152,7 +152,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         core = made
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
         Native.companionOff(made, true) // Capsule's assistant in place of PokeDaisy's companion
-        Native.hudHidden(made, capsuleHud) // Capsule's own HUD (CapsuleHud) in place of the core's
+        Native.hudHidden(made, hudOn) // Capsule's own HUD (CapsuleHud) in place of the core's
         Native.setKeys(made, keys)
         applyAmbience(made)
         // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.
@@ -222,7 +222,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
                 Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } }
             }
             if (frames % 120 == 0 && !Native.flushSave(made)) notice("La sauvegarde n'a pas pu être écrite")
-            if (capsuleHud && frames % 120 == 60) postMap(made) // the HUD's map, every two seconds
+            if (hudOn && frames % 120 == 60) postMap(made) // the HUD's map, every two seconds
 
             // Paced to the game's rate, nudged by the sound queued (too much: wait a little longer).
             deadline += frameNanos
