@@ -2790,8 +2790,12 @@ static uint32_t bs_rom32(uint32_t a) {
 
 /* gMonFrontAnimsPtrTable from a foe known to be a Pokémon: [anims] at [species]'s entry, every entry a ROM pointer. */
 static void bs_find_front(uint32_t anims, int species) {
-  if (!romData || species < 1 || species > 411)
+  // Capsule: a scan of the whole ROM (32 MB for a hack): once per anims, not every frame of a battle where it finds
+  // nothing (FireRed and its hacks: one anims for every foe, no table) - that slowed a fast-forwarded battle to a crawl.
+  static uint32_t tried;
+  if (!romData || species < 1 || species > 411 || anims == tried)
     return;
+  tried = anims;
   for (size_t o = 0; o + 4 <= romLen; o += 4) {
     if ((romData[o] | romData[o + 1] << 8 | romData[o + 2] << 16 | (uint32_t)romData[o + 3] << 24) != anims)
       continue;
@@ -2902,7 +2906,7 @@ static void bs_after_run(void) {
         continue;
       if (!(pos[b] & 1) && !bsMonBack && ((bsTrainerBack && anims[b] != bsTrainerBack) || picking))
         bsMonBack = anims[b];
-      if ((pos[b] & 1) && !bsFrontTable && (!(type[0] & 0x08) || picking)) { // a wild battle's foe is its Pokémon from the start
+      if ((pos[b] & 1) && !bsFrontTable && !bsMonFront && (!(type[0] & 0x08) || picking)) { // a wild battle's foe is its Pokémon from the start
         bs_find_front(anims[b], sp[0] | sp[1] << 8);
         if (!bsFrontTable) // FireRed: one anims for every foe's picture
           bsMonFront = anims[b];
