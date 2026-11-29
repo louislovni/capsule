@@ -11,7 +11,7 @@ import org.json.JSONObject
  */
 object Relay {
     /** Where it runs; "" in a build without one (then co-op is Wi-Fi only). */
-    const val BASE = ""
+    const val BASE = "https://capsule-relay.louislovni-capsule.workers.dev"
     /** Core/coop's COOP_FAMILY_RELAY: a dial at the 16 bytes of a box. */
     const val FAMILY = 9
 

@@ -38,3 +38,16 @@ jobs:
           fi
           npm install --no-audit --no-fund
           npx wrangler deploy
+      - name: Check (two co-op hosts pair and link through the deployed relay)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then exit 0; fi
+          url=https://capsule-relay.louislovni-capsule.workers.dev
+          for i in $(seq 1 30); do curl -sf "$url/" && break; sleep 10; done
+          echo 'int capsule_xd3_decode(void){return -1;}' > /tmp/stub.c
+          (cd Core && gcc -shared -fPIC -O1 -o /tmp/libcoop.so coop/coop_crypto.c coop/coop_noise.c coop/coop_wire.c coop/coop_host.c \
+            third_party/monocypher/monocypher.c pkcore/*.c /tmp/stub.c -Icoop -Ithird_party/monocypher -Ipkcore)
+          pip install --quiet websockets
+          RELAY=$url LIBCOOP=/tmp/libcoop.so timeout 120 python3 relay/test/e2e.py | tee /tmp/e2e.txt
+          grep -q "presence B->A True" /tmp/e2e.txt
