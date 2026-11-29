@@ -101,7 +101,7 @@ object Friends {
                 if (Cloud.fsCreate(app, "codes", candidate, JSONObject().put("uid", s(me))) != null) { c = candidate; break }
             }
             if (c.isEmpty()) throw IllegalStateException("pas de code ami disponible")
-            if (n.isEmpty()) n = Cloud.email(app)?.substringBefore('@')?.take(40)?.ifEmpty { null } ?: "Dresseur"
+            if (n.isEmpty()) n = "Dresseur" // not the e-mail: friends see it (Renommer changes it)
             Cloud.fsPatch(app, "profiles/$me", JSONObject().put("name", s(n)).put("code", s(c)).put("updatedAt", t(Cloud.stampNow())))
         }
         main.post { name.value = n; code.value = c }
