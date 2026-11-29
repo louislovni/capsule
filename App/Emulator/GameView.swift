@@ -25,6 +25,7 @@ struct GameView: View {
     @AppStorage(AssistData.hudKey) private var capsuleHud = true
     @AppStorage(HudPrefs.corner) private var hudCorner = HudPrefs.Corner.topTrailing.rawValue
     @State private var hudSettings = false
+    @AppStorage(HudPrefs.size) private var hudSize = 1.0
     /// The assistant open, on which member.
     @State private var assistMon: Int?
     @State private var assistTab = 0
@@ -83,7 +84,7 @@ struct GameView: View {
                 }, pc: { session.hudAction(1) })
                 .padding(.horizontal, 8)
                 // under the team at the top left; above the pad's bottom row at the bottom
-                .padding(.top, corner == .topLeading && teamStrip ? 64 : 6)
+                .padding(.top, corner == .topLeading && teamStrip ? 64 * hudSize : 6)
                 .padding(.bottom, corner.top ? 0 : 150)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner.alignment)
             }

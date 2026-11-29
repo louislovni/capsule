@@ -124,31 +124,51 @@ object Assist {
 
 private fun hpColor(f: Float) = when { f > 0.5f -> Color(0xFF6FD46F); f > 0.2f -> Color(0xFFF2C84B); else -> Color(0xFFE5534B) }
 
-/** The team in small: each one's picture and HP bar (a tap opens the assistant on it). */
+/** The team in small, in the HUD's pixel art: a Gen 3 menu frame, each one's picture and a pixel HP bar in the games'
+ *  colours (a tap opens the assistant on it); in a battle, the foe first in a red frame with its IVs added up. The HUD's
+ *  size and opacity apply (look). */
 @Composable
-fun TeamStrip(data: Assist.Data, modifier: Modifier = Modifier, open: (Int) -> Unit) {
-    Row(modifier.clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 4.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+fun TeamStrip(data: Assist.Data, look: HudLook, modifier: Modifier = Modifier, open: (Int) -> Unit) {
+    val p = Pixel.unit(look.size)
+    Row(modifier.alpha(look.opacity), horizontalArrangement = Arrangement.spacedBy(p)) {
         data.foe?.takeIf { !it.egg }?.let { foe ->
             // In a battle: the foe, with its IVs added up (a wild one's tell if it's worth catching).
-            Column(Modifier.width(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x8CBF3333)).clickable { open(0) },
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                PokemonSprite(foe.national, Modifier.size(30.dp), shiny = foe.shiny)
-                Text(foe.ivTotal?.let { "IV $it" } ?: "IV ?", color = Capsule.cream, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            Column(Modifier.clickable { open(0) }.pixelFrame(p, rim = Color(0xFFE08078), fill = Color(0xFFFADED6)).padding(p * 2)
+                .width(p * 18), horizontalAlignment = Alignment.CenterHorizontally) {
+                PokemonSprite(foe.national, Modifier.size(p * 15), shiny = foe.shiny)
+                Text(foe.ivTotal?.let { "IV$it" } ?: "IV?", color = Pixel.INK, fontWeight = FontWeight.Black, maxLines = 1,
+                    fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (p * 4.5f).toSp() },
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
         }
-        data.team.forEachIndexed { i, m ->
-            Column(Modifier.width(34.dp).clickable { open(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
-                    if (!m.egg && m.national > 0) PokemonSprite(m.national, Modifier.size(30.dp), shiny = m.shiny)
-                    else Text("🥚", fontSize = 16.sp)
-                }
-                val f = if (m.maxHp > 0) m.hp.toFloat() / m.maxHp else 0f
-                Box(Modifier.width(28.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f))) {
-                    Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).fillMaxHeight().background(hpColor(f)))
+        Row(Modifier.pixelFrame(p).padding(p * 3), horizontalArrangement = Arrangement.spacedBy(p)) {
+            data.team.forEachIndexed { i, m ->
+                Column(Modifier.width(p * 17).clickable { open(i) }, horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(p)) {
+                    Box(Modifier.size(p * 15), contentAlignment = Alignment.Center) {
+                        if (!m.egg && m.national > 0) PokemonSprite(m.national, Modifier.size(p * 15), shiny = m.shiny)
+                        else Text("🥚", fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (p * 7.5f).toSp() })
+                    }
+                    PixelHPBar(if (m.maxHp > 0) m.hp.toFloat() / m.maxHp else 0f, p)
                 }
             }
         }
+    }
+}
+
+/** A Gen 3 HP bar in pixels: a dark outline, the empty part dark green, the HP green, yellow below half, red below a fifth. */
+@Composable
+fun PixelHPBar(f: Float, p: androidx.compose.ui.unit.Dp) {
+    androidx.compose.foundation.Canvas(Modifier.size(p * 16, p * 4)) {
+        val px = p.toPx()
+        fun r(x: Float, y: Float, w: Float, h: Float, c: Color) =
+            drawRect(c, androidx.compose.ui.geometry.Offset(x * px, y * px), androidx.compose.ui.geometry.Size(w * px, h * px))
+        r(1f, 0f, 14f, 4f, Pixel.INK)
+        r(0f, 1f, 16f, 2f, Pixel.INK)
+        r(1f, 1f, 14f, 2f, Color(0xFF4F6859))
+        val fill = kotlin.math.ceil(14 * f.coerceIn(0f, 1f))
+        val c = when { f > 0.5f -> Color(0xFF70F8A8); f > 0.2f -> Color(0xFFF8E038); else -> Color(0xFFF85838) }
+        if (fill > 0) r(1f, 1f, fill, 2f, c)
     }
 }
 

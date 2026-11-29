@@ -97,56 +97,86 @@ private func hpColor(_ f: Double) -> Color {
     f > 0.5 ? Color(red: 0.44, green: 0.83, blue: 0.44) : f > 0.2 ? Color(red: 0.95, green: 0.78, blue: 0.29) : Color(red: 0.9, green: 0.33, blue: 0.29)
 }
 
-/// The team in small: each one's picture and HP bar (a tap opens the assistant on it).
+/// The team in small, in the HUD's pixel art: a Gen 3 menu frame, each one's picture and a pixel HP bar in the games'
+/// colours (a tap opens the assistant on it); in a battle, the foe first in a red frame with its IVs added up. The HUD's
+/// size and opacity apply.
 struct TeamStrip: View {
     let data: AssistData
     let open: (Int) -> Void
+    @AppStorage(HudPrefs.size) private var size = 1.0
+    @AppStorage(HudPrefs.opacity) private var opacity = 0.85
 
     var body: some View {
-        HStack(spacing: 2) {
+        let p = Pixel.unit(size)
+        HStack(spacing: p) {
             if let foe = data.foe, !foe.egg {
                 // In a battle: the foe, with its IVs added up (a wild one's tell if it's worth catching).
                 Button {
                     open(0)
                 } label: {
                     VStack(spacing: 0) {
-                        PokedexSprite(dex: foe.national, shiny: foe.shiny).frame(width: 30, height: 30)
-                        Text(foe.ivTotal.map { "IV \($0)" } ?? "IV ?")
-                            .font(.system(size: 8, weight: .heavy)).foregroundStyle(Color.capsuleCream)
+                        PokedexSprite(dex: foe.national, shiny: foe.shiny).frame(width: p * 15, height: p * 15)
+                        Text(foe.ivTotal.map { "IV\($0)" } ?? "IV?")
+                            .font(.system(size: 4.5 * p, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(Pixel.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
-                    .frame(width: 38)
-                    .background(Color(red: 0.75, green: 0.2, blue: 0.2).opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .frame(width: p * 18)
+                    .padding(p * 2)
+                    .background(PixelFrame(p: p, rim: Color(red: 0.88, green: 0.5, blue: 0.47), fill: Color(red: 0.98, green: 0.87, blue: 0.84)))
                 }
                 .buttonStyle(.plain)
             }
-            ForEach(Array(data.team.enumerated()), id: \.offset) { index, mon in
-                Button {
-                    open(index)
-                } label: {
-                    VStack(spacing: 1) {
-                        Group {
-                            if mon.egg || mon.national <= 0 {
-                                Text("🥚").font(.system(size: 15))
-                            } else {
-                                PokedexSprite(dex: mon.national, shiny: mon.shiny)
+            HStack(spacing: p) {
+                ForEach(Array(data.team.enumerated()), id: \.offset) { index, mon in
+                    Button {
+                        open(index)
+                    } label: {
+                        VStack(spacing: p) {
+                            Group {
+                                if mon.egg || mon.national <= 0 {
+                                    Text("🥚").font(.system(size: 7.5 * p))
+                                } else {
+                                    PokedexSprite(dex: mon.national, shiny: mon.shiny)
+                                }
                             }
+                            .frame(width: p * 15, height: p * 15)
+                            PixelHPBar(f: mon.maxHp > 0 ? Double(mon.hp) / Double(mon.maxHp) : 0, p: p)
                         }
-                        .frame(width: 30, height: 30)
-                        let f = mon.maxHp > 0 ? Double(mon.hp) / Double(mon.maxHp) : 0
-                        Capsule().fill(.white.opacity(0.2))
-                            .frame(width: 28, height: 3)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(hpColor(f)).frame(width: 28 * max(0, min(1, f)), height: 3)
-                            }
+                        .frame(width: p * 17)
+                        .contentShape(Rectangle())
                     }
-                    .frame(width: 34)
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(.horizontal, p * 3)
+            .padding(.vertical, p * 3)
+            .background(PixelFrame(p: p))
         }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 3)
-        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .opacity(opacity)
+    }
+}
+
+/// A Gen 3 HP bar in pixels: a dark outline, the empty part dark green, the HP green, yellow below half, red below a fifth.
+struct PixelHPBar: View {
+    let f: Double
+    let p: CGFloat
+
+    var body: some View {
+        Canvas { ctx, _ in
+            func px(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ c: Color) {
+                ctx.fill(Path(CGRect(x: x * p, y: y * p, width: w * p, height: h * p)), with: .color(c))
+            }
+            px(1, 0, 14, 4, Pixel.ink)
+            px(0, 1, 16, 2, Pixel.ink)
+            px(1, 1, 14, 2, Color(red: 0.31, green: 0.41, blue: 0.35))
+            let fill = (14 * max(0, min(1, f))).rounded(.up)
+            let c = f > 0.5 ? Color(red: 0.44, green: 0.97, blue: 0.66) : f > 0.2 ? Color(red: 0.97, green: 0.88, blue: 0.22)
+                : Color(red: 0.97, green: 0.35, blue: 0.22)
+            if fill > 0 { px(1, 1, fill, 2, c) }
+        }
+        .frame(width: p * 16, height: p * 4)
     }
 }
 

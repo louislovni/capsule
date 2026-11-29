@@ -244,7 +244,7 @@ class GameActivity : ComponentActivity() {
             // The assistant's team in small, top left of the picture.
             val data = assist
             if (teamStrip && data != null && (data.team.isNotEmpty() || data.foe != null) && !editing) {
-                TeamStrip(data, Modifier.align(Alignment.TopStart).padding(start = 8.dp,
+                TeamStrip(data, hudLook, Modifier.align(Alignment.TopStart).padding(start = 8.dp,
                     top = with(density) { topInset.toDp() } + 6.dp)) { assistTab = 0; assistMon = it; assistOpen = true }
             }
             // Capsule's HUD, in the player's corner: the map and the buttons (the core's HUD hidden while it's on).
@@ -252,7 +252,7 @@ class GameActivity : ComponentActivity() {
                 val look = hudLook
                 val corner = when (look.corner) { 1 -> Alignment.TopStart; 2 -> Alignment.BottomEnd; 3 -> Alignment.BottomStart; else -> Alignment.TopEnd }
                 CapsuleHud(data, assistMap, look, Modifier.align(corner).padding(horizontal = 8.dp)
-                    .padding(top = if (look.top) with(density) { topInset.toDp() } + (if (look.corner == 1 && teamStrip) 64.dp else 6.dp) else 0.dp,
+                    .padding(top = if (look.top) with(density) { topInset.toDp() } + (if (look.corner == 1 && teamStrip) (64 * look.size).dp else 6.dp) else 0.dp,
                         bottom = if (look.top) 0.dp else 150.dp),
                     open = { tab -> assistTab = tab; assistMon = 0; assistOpen = true }, pc = { session.hudAction(1) })
             }
