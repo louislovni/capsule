@@ -50,6 +50,56 @@ static void ab_ints(struct assist_buf *b, const char *key, const int *v, int n) 
   ab_raw(b, "]");
 }
 
+/* An English cart's names for a French player (Unbound...): PKHeX's French, species by national number, moves and items
+ * by the English name (a French cart's own names aren't found there: they stay). */
+#include "pd_assist_fr_gen.h"
+extern const struct pd_text pd_text_unbound_fr, pd_text_unbound_with_dex; /* Unbound, its French patch too: English names */
+static bool assist_fr(void) {
+  const char *lang = pd_tr_language();
+  // Only a cart with English names - an English one, or Unbound (its French patch leaves the moves, species and items
+  // in English): a French cart's are French already ("CHARGE" is Tackle there, Charge's "Chargeur").
+  const bool unbound = game.cfg && (game.cfg->text == &pd_text_unbound_fr || game.cfg->text == &pd_text_unbound_with_dex);
+  return lang && !strcmp(lang, "fr") && (game.language == 'E' || unbound);
+}
+static void assist_key(const char *name, char *out, size_t cap) {
+  size_t o = 0;
+  for (const unsigned char *c = (const unsigned char *)name; *c && o + 1 < cap; c++) {
+    if (c[0] == 0xC3 && (c[1] == 0xA9 || c[1] == 0x89)) { /* é É */
+      out[o++] = 'e';
+      c++;
+    } else if ((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9'))
+      out[o++] = (char)*c;
+    else if (*c >= 'A' && *c <= 'Z')
+      out[o++] = (char)(*c - 'A' + 'a');
+  }
+  out[o] = 0;
+}
+#define ASSIST_FR_LOOKUP(table)                                                                                         \
+  static const char *assist_fr_##table(const char *name) {                                                             \
+    if (!name || !*name || !assist_fr())                                                                               \
+      return name;                                                                                                     \
+    char k[64];                                                                                                        \
+    assist_key(name, k, sizeof k);                                                                                     \
+    int lo = 0, hi = (int)(sizeof pd_fr_##table / sizeof pd_fr_##table[0]) - 1;                                        \
+    while (lo <= hi) {                                                                                                 \
+      int mid = (lo + hi) / 2, c = strcmp(k, pd_fr_##table[mid].en);                                                   \
+      if (!c)                                                                                                          \
+        return pd_fr_##table[mid].fr;                                                                                  \
+      if (c < 0)                                                                                                       \
+        hi = mid - 1;                                                                                                  \
+      else                                                                                                             \
+        lo = mid + 1;                                                                                                  \
+    }                                                                                                                  \
+    return name;                                                                                                       \
+  }
+ASSIST_FR_LOOKUP(moves)
+ASSIST_FR_LOOKUP(items)
+static const char *assist_species(int species, int national, char *buf, size_t cap) {
+  if (assist_fr() && national > 0 && national < (int)(sizeof pd_fr_species / sizeof *pd_fr_species))
+    return pd_fr_species[national];
+  return pd_species_name(&game, species, buf, cap);
+}
+
 /* A type's name in the player's language (Hidden Power's): the companion's tables say "SOMBRE" where the games say
  * "TÉNÈBRES", so the French is this list's. */
 static const char *assist_type(const char *en) {
@@ -81,7 +131,7 @@ static void assist_mon(struct assist_buf *b, const struct pd_mon *m) {
   char name[64], move[64];
   int national = m->egg ? 0 : pd_dex_national(&game, m->species);
   ab_fmt(b, "{\"species\":%d,\"national\":%d,\"name\":", m->species, national);
-  ab_str(b, m->egg ? "" : pd_species_name(&game, m->species, name, sizeof name));
+  ab_str(b, m->egg ? "" : assist_species(m->species, national, name, sizeof name));
   ab_raw(b, ",\"nickname\":");
   ab_str(b, m->nickname);
   ab_fmt(b, ",\"level\":%d,\"hp\":%d,\"maxHp\":%d,\"status\":", m->level, m->hp, m->maxHp);
@@ -89,7 +139,7 @@ static void assist_mon(struct assist_buf *b, const struct pd_mon *m) {
   ab_fmt(b, ",\"shiny\":%s,\"egg\":%s,\"gender\":%d", m->shiny ? "true" : "false", m->egg ? "true" : "false", (int)m->gender);
   if (m->hasHeldItem && m->heldItem > 0) {
     ab_raw(b, ",\"item\":");
-    ab_str(b, pd_item_name(&game, m->heldItem));
+    ab_str(b, assist_fr_items(pd_item_name(&game, m->heldItem)));
   }
   ab_raw(b, ",\"moves\":[");
   int n = 0;
@@ -97,7 +147,7 @@ static void assist_mon(struct assist_buf *b, const struct pd_mon *m) {
     if (m->moves[i] <= 0)
       continue;
     ab_raw(b, n++ ? ",{\"name\":" : "{\"name\":");
-    ab_str(b, pd_move_name(&game, m->moves[i], move, sizeof move));
+    ab_str(b, assist_fr_moves(pd_move_name(&game, m->moves[i], move, sizeof move)));
     ab_fmt(b, ",\"pp\":%d}", m->pp[i]);
   }
   ab_raw(b, "]");
@@ -181,7 +231,7 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
         const struct pd_item *it = &snap.bag[p].items[i];
         if (!it->id)
           continue;
-        const char *name = pd_item_name(&game, it->id);
+        const char *name = assist_fr_items(pd_item_name(&game, it->id));
         ab_raw(&b, n++ ? ",{\"name\":" : "{\"name\":");
         ab_str(&b, name && *name ? name : "?");
         ab_fmt(&b, ",\"count\":%d}", it->quantity);
@@ -207,7 +257,7 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
         const struct pd_wild *x = &w.mons[m][i];
         int national = pd_dex_national(&game, x->species);
         ab_fmt(&b, "%s{\"species\":%d,\"national\":%d,\"name\":", i ? "," : "", x->species, national);
-        ab_str(&b, pd_species_name(&game, x->species, name, sizeof name));
+        ab_str(&b, assist_species(x->species, national, name, sizeof name));
         bool caught = pd_dex_caught(&snap, national);
         ab_fmt(&b, ",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}", x->minLv, x->maxLv, x->pct,
                caught ? "true" : "false");
