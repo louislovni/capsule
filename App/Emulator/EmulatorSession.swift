@@ -277,6 +277,10 @@ final class EmulatorSession: ObservableObject {
                 CoopService.shared.gameStarted(game)
             }
         }
+        do {
+            let started = game
+            Task { @MainActor in Social.shared.gameStarted(started) }
+        }
         let worker = Thread { [self] in
             self.runLoop(created)
         }
@@ -592,6 +596,7 @@ final class EmulatorSession: ObservableObject {
             }
         }
 
+        Task { @MainActor in Social.shared.gameStopped() }
         if !game.isDS {
             CoopService.shared.gameStopped()
         }

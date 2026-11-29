@@ -404,6 +404,7 @@ final class CoopService: ObservableObject {
     private func tick() {
         guard let host = host else { return }
         coop_host_tick(host, Self.now)
+        friendTick(host)
         let user = cString(256) { coop_host_lan_user_data(host, $0, 256) }
         if user != advertisedUserData, let listener = listener {
             advertisedUserData = user
@@ -742,6 +743,90 @@ final class CoopService: ObservableObject {
             } catch {
                 await MainActor.run { self.remoteError = "Le serveur ne répond pas. Vérifie ta connexion Internet." }
             }
+        }
+    }
+
+    // MARK: - Joining a friend (Social): pairing with a known device, no questions asked
+
+    /// The friend's device key being paired with (its confirmation is the join request already answered), what to do
+    /// once done, whether the game is running here (then the link starts again after), and when to give up.
+    private var friendKey: String?
+    private var friendDone: ((Bool) -> Void)?
+    private var friendInGame = false
+    private var friendDeadline: Int64 = 0
+
+    /// This device's co-op key (64 hex), on the main thread.
+    func key(_ then: @escaping (String) -> Void) {
+        queue.async {
+            self.startIfNeeded()
+            let key = self.host == nil ? "" : self.peerHex
+            DispatchQueue.main.async { then(key) }
+        }
+    }
+
+    /// The partner key of [game]'s save ("" when it has none, nil when co-op can't use the game), on the main thread.
+    func partnerKey(of game: Game, _ then: @escaping (String?) -> Void) {
+        use(game) { ok in
+            guard ok else { then(nil); return }
+            self.queue.async {
+                var out = [CChar](repeating: 0, count: 65)
+                let has = self.host.map { coop_pairs_current_partner($0, &out) } ?? false
+                let key = has ? String(cString: out) : ""
+                DispatchQueue.main.async { then(key) }
+            }
+        }
+    }
+
+    /// The friend who asked to join is let in: this device waits for theirs and pairs with it (during the game).
+    func pairWithFriend(waitingFor key: String, inGame: Bool, then: @escaping (Bool) -> Void) {
+        queue.async {
+            guard let host = self.host else { DispatchQueue.main.async { then(false) }; return }
+            self.friendKey = key
+            self.friendDone = then
+            self.friendInGame = inGame
+            self.friendDeadline = Self.now + 90_000
+            coop_pair_open(host, Self.now)
+            self.publish()
+        }
+    }
+
+    /// The other way: this device dials the friend's (who said yes) and pairs with it, [game]'s save set first.
+    func pairWithFriend(dialing key: String, game: Game, then: @escaping (Bool) -> Void) {
+        use(game) { ok in
+            self.queue.async {
+                guard ok, let host = self.host else { DispatchQueue.main.async { then(false) }; return }
+                self.friendKey = key
+                self.friendDone = then
+                self.friendInGame = false
+                self.friendDeadline = Self.now + 90_000
+                coop_pair_open(host, Self.now)
+                _ = coop_pair_join_lan(host, key, Self.now)
+                self.publish()
+            }
+        }
+    }
+
+    private func friendTick(_ host: OpaquePointer) {
+        guard let key = friendKey else { return }
+        let step = coop_pair_step(host)
+        var out = [CChar](repeating: 0, count: 65)
+        coop_pair_partner_key(host, &out)
+        let partner = String(cString: out)
+        if step == Int32(COOP_PAIR_CONFIRM) && partner == key {
+            coop_pair_accept(host, Self.now)
+        } else if step == Int32(COOP_PAIR_CONFIRM) {
+            coop_pair_deny(host, Self.now) // someone else: not now
+        }
+        let paired = step == Int32(COOP_PAIR_PAIRED)
+        if paired || step == Int32(COOP_PAIR_FAILED) || Self.now > friendDeadline {
+            let done = friendDone
+            friendKey = nil
+            friendDone = nil
+            coop_pair_close(host)
+            if friendInGame {
+                coop_link_start(host, Self.now) // with the new partner (or the old link back)
+            }
+            DispatchQueue.main.async { done?(paired) }
         }
     }
 

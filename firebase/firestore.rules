@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Capsule's online part: profiles with a friend code, friendships, trades between friends.
+// Capsule's online part: profiles with a friend code, friendships, trades between friends, presence, joins.
 // Paste into Firebase console > Firestore Database > Rules, then Publish.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -44,6 +44,36 @@ service cloud.firestore {
         && me() != resource.data.requester
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['accepted'])
         && request.resource.data.accepted == true;
+      allow delete: if signedIn() && me() in resource.data.members;
+    }
+
+    function friends(a, b) {
+      return (exists(/databases/$(database)/documents/friendships/$(a + '_' + b))
+              && get(/databases/$(database)/documents/friendships/$(a + '_' + b)).data.accepted == true)
+          || (exists(/databases/$(database)/documents/friendships/$(b + '_' + a))
+              && get(/databases/$(database)/documents/friendships/$(b + '_' + a)).data.accepted == true);
+    }
+
+    // presence/UID: online or not, and on what game (with the device's co-op key when it can play with two). Read by
+    // the player's friends; written by the player alone.
+    match /presence/{uid} {
+      allow read: if signedIn() && (me() == uid || friends(me(), uid));
+      allow write: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['name', 'at', 'game', 'console', 'rom', 'coopKey', 'playing'])
+        && request.resource.data.game is string && request.resource.data.game.size() <= 120;
+    }
+
+    // joins/ID: asking a friend to join their game. Made by the one asking (to a friend), answered by the other.
+    match /joins/{id} {
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.members == [me(), request.resource.data.to]
+        && request.resource.data.status == 'asked'
+        && friends(me(), request.resource.data.to);
+      allow update: if signedIn() && me() == resource.data.to
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['accepted', 'declined'];
       allow delete: if signedIn() && me() in resource.data.members;
     }
 

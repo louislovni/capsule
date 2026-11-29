@@ -25,6 +25,7 @@ struct GameView: View {
     @AppStorage(AssistData.hudKey) private var capsuleHud = true
     @AppStorage(HudPrefs.corner) private var hudCorner = HudPrefs.Corner.topTrailing.rawValue
     @State private var hudSettings = false
+    @ObservedObject private var social = Social.shared
     @AppStorage(HudPrefs.size) private var hudSize = 1.0
     /// The assistant open, on which member.
     @State private var assistMon: Int?
@@ -90,6 +91,16 @@ struct GameView: View {
             }
         }
         .sheet(isPresented: $hudSettings) { HudSettingsView() }
+        .alert(social.incoming.map { "\($0.fromName) veut te rejoindre" } ?? "", isPresented: Binding(
+            get: { social.incoming != nil },
+            set: { _ in })
+        ) {
+            Button("Accepter") { social.answer(true) }
+            Button("Refuser", role: .cancel) { social.answer(false) }
+        } message: {
+            Text(social.incoming.map { $0.already ? "Sur \($0.game). Il te rejoint dans ta partie." :
+                "Sur \($0.game). Vos deux parties seront associées pour jouer à deux : vous vous verrez sur la carte." } ?? "")
+        }
         .onChange(of: capsuleHud) { session.setCapsuleHud($0) }
         .sheet(isPresented: Binding(get: { assistMon != nil }, set: { if !$0 { assistMon = nil } })) {
             AssistantView(data: session.assist, map: session.assistMap, picked: assistMon ?? 0, tab: assistTab)

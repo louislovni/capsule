@@ -49,7 +49,7 @@ struct LibraryView: View {
                 case .bank:
                     BankView(bank: bank)
                 case .account:
-                    AccountView(account: account, bank: bank, cloud: cloud)
+                    AccountView(account: account, bank: bank, cloud: cloud, games: library.games, play: { launch($0) })
                 case .settings:
                     PokeDaisySettingsView().capsuleScreen()
                 case .gamepad:
@@ -165,6 +165,7 @@ struct LibraryView: View {
             .task {
                 cloud.attach(account: account, bank: bank)
                 await account.restore()
+                Social.shared.attach(account: account)
                 await cloud.sync()
                 library.refresh()
                 await refreshPokedex()
@@ -176,6 +177,7 @@ struct LibraryView: View {
                 }
             }
             .onChange(of: scenePhase) { phase in
+                Social.shared.appActive(phase == .active)
                 // Leaving the app from the games list: what changed goes up. (In a game, its
                 // own screen saves; the sync follows when it closes.)
                 if phase == .background && playing == nil {

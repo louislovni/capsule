@@ -101,6 +101,10 @@ void coop_pair_accept(coop_host* h, int64_t now);
 void coop_pair_deny(coop_host* h, int64_t now);
 void coop_pair_close(coop_host* h);
 int coop_pair_step(const coop_host* h);
+/* The other device's key while pairing (64 hex, "" before it's known): an expected friend is accepted by it. */
+void coop_pair_partner_key(const coop_host* h, char out[65]);
+/* The current game's save's partner key (64 hex); false when it has none. */
+bool coop_pairs_current_partner(const coop_host* h, char out[65]);
 int coop_pair_fail(const coop_host* h);
 /* The other player (CONFIRM and after): name (UTF-8), trainer ID. */
 void coop_pair_partner(const coop_host* h, char* name, size_t nameSize, int* trainerId);

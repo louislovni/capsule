@@ -785,6 +785,21 @@ void coop_pair_close(coop_host* h) {
 }
 
 int coop_pair_step(const coop_host* h) { return h->step; }
+
+void coop_pair_partner_key(const coop_host* h, char out[65]) {
+	if (h->havePeer) coop_peer_hex(h->peer, out);
+	else out[0] = 0;
+}
+
+bool coop_pairs_current_partner(const coop_host* h, char out[65]) {
+	int p = h->haveGame ? pair_for_save(h, &h->save) : -1;
+	if (p < 0) {
+		out[0] = 0;
+		return false;
+	}
+	coop_peer_hex(h->pairs[p].partner, out);
+	return true;
+}
 int coop_pair_fail(const coop_host* h) { return h->fail; }
 
 void coop_pair_partner(const coop_host* h, char* name, size_t nameSize, int* trainerId) {

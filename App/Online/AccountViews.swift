@@ -5,6 +5,9 @@ struct AccountView: View {
     @ObservedObject var account: AccountStore
     @ObservedObject var bank: BankStore
     @ObservedObject var cloud: CloudSync
+    var games: [Game] = []
+    var play: (Game) -> Void = { _ in }
+    @ObservedObject private var social = Social.shared
     @State private var friendCode = ""
     @State private var editingName = false
     @State private var newName = ""
@@ -33,9 +36,15 @@ struct AccountView: View {
         }
         .task {
             await account.restore()
+            // The friends' statuses while the screen is open.
+            while !Task.isCancelled {
+                await social.refresh(account.friends)
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+            }
         }
         .refreshable {
             await account.refresh()
+            await social.refresh(account.friends)
         }
         .navigationDestination(isPresented: $showTrade) {
             if let id = openTradeID {
@@ -183,16 +192,65 @@ struct AccountView: View {
             }
         }
 
+        if let outgoing = social.outgoing {
+            Section("Rejoindre") {
+                switch outgoing {
+                case .waiting(let friend):
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Demande envoyée à \(friend)…")
+                        Spacer()
+                        Button("Annuler") { social.clearOutgoing() }.buttonStyle(.borderless)
+                    }
+                case .pairing(let friend):
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("\(friend) a accepté : connexion…")
+                    }
+                case .ready(let friend, let game):
+                    Label("\(friend) t'attend", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Button {
+                        social.clearOutgoing()
+                        play(game)
+                    } label: {
+                        Label("Jouer", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                case .failed(let text):
+                    Text(text).foregroundStyle(.secondary)
+                    Button("OK") { social.clearOutgoing() }
+                }
+            }
+        }
+
         Section {
             let accepted = account.friends.filter { $0.accepted }
+                .sorted { (social.statuses[$0.uid]?.online == true ? 0 : 1) < (social.statuses[$1.uid]?.online == true ? 0 : 1) }
             if accepted.isEmpty {
                 Text("Pas encore d'amis : partage ton code, ou entre celui d'un ami.")
                     .foregroundStyle(.secondary)
             }
             ForEach(accepted) { friend in
                 HStack {
-                    Label(friend.name, systemImage: "person")
+                    let status = social.statuses[friend.uid]
+                    Circle()
+                        .fill(status?.online == true ? Color.green : Color.gray.opacity(0.5))
+                        .frame(width: 9, height: 9)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(friend.name)
+                        Text(statusText(status))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                     Spacer()
+                    if let status = status, status.online, status.playing, !status.coopKey.isEmpty {
+                        Button("Rejoindre") {
+                            join(friend, status)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(social.outgoing != nil)
+                    }
                     Button("Échanger") {
                         Task {
                             if let id = await account.startTrade(with: friend) {
@@ -245,6 +303,36 @@ struct AccountView: View {
 }
 
 /// A trade with a friend: the same table as the nearby one, through the database.
+extension AccountView {
+    func statusText(_ status: Social.Status?) -> String {
+        guard let status = status else { return "Hors ligne" }
+        guard status.online else {
+            let formatter = RelativeDateTimeFormatter()
+            formatter.locale = Locale(identifier: "fr_FR")
+            return status.at == .distantPast ? "Hors ligne" : "Vu " + formatter.localizedString(for: status.at, relativeTo: Date())
+        }
+        return status.playing ? "Joue à \(status.game)" : "En ligne"
+    }
+
+    /// Asks to join [friend]'s game with this player's game of the same ROM.
+    func join(_ friend: Friend, _ status: Social.Status) {
+        Task {
+            var mine: Game?
+            for game in games where game.romURL.pathExtension.lowercased() == "gba" {
+                if await RomIdentity.sha1(of: game.romURL) == status.rom {
+                    mine = game
+                    break
+                }
+            }
+            guard let game = mine else {
+                account.error = "Il te faut le même jeu que \(friend.name) (\(status.game)), la même version de la cartouche."
+                return
+            }
+            await social.askToJoin(friend, status: status, with: game)
+        }
+    }
+}
+
 struct RemoteTradeView: View {
     @StateObject var trade: RemoteTrade
     @ObservedObject var bank: BankStore
