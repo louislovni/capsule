@@ -523,7 +523,7 @@ enum Pixel {
     static let palette: [Character: Color] = [
         "k": ink, "w": Color(red: 0.97, green: 0.97, blue: 0.97), "r": Color(red: 0.88, green: 0.25, blue: 0.22),
         "b": Color(red: 0.35, green: 0.56, blue: 0.88), "g": Color(red: 0.35, green: 0.72, blue: 0.28),
-        "p": Color(red: 0.56, green: 0.35, blue: 0.75),
+        "p": Color(red: 0.56, green: 0.35, blue: 0.75), "y": Color(red: 0.97, green: 0.82, blue: 0.19),
     ]
     /// One game pixel in points, on whole screen pixels so the edges stay sharp.
     static func unit(_ size: Double) -> CGFloat {
@@ -566,6 +566,39 @@ enum Pixel {
         "kgggwggggk",
         "kkkkkkkkkk",
         "..........",
+    ]
+    /// The games' red menu cursor.
+    static let cursor = [
+        "r..",
+        "rr.",
+        "rrr",
+        "rr.",
+        "r..",
+    ]
+    /// The side wheel's tools, by their SF Symbol.
+    static let tools: [String: [String]] = [
+        "sparkles": ["....kk....", "...kyyk...", "kkkkyykkkk", "kyyyyyyyyk", ".kyyyyyyk.", "..kyyyyk..",
+                     ".kyykkyyk.", ".kyk..kyk.", ".kk....kk.", ".........."],
+        "square.grid.2x2": ["kkkk..kkkk", "kbbk..kbbk", "kbbk..kbbk", "kkkk..kkkk", "..........", "..........",
+                            "kkkk..kkkk", "krrk..kggk", "krrk..kggk", "kkkk..kkkk"],
+        "rectangle.split.1x2": ["kkkkkkkkkk", "kbbbbbbbbk", "kbwbbbbbbk", "kkkkkkkkkk", "..........", "kkkkkkkkkk",
+                                "kwwwwwwwwk", "kwwwwwwwwk", "kkkkkkkkkk", ".........."],
+        "hand.point.up.left": ["........kk", ".......kwk", "......kwk.", ".....kwk..", "....kwk...", "...kwk....",
+                               "..kwk.....", ".kkk......", ".kk.......", "k........."],
+        "pause.fill": ["..........", ".kkk..kkk.", ".kkk..kkk.", ".kkk..kkk.", ".kkk..kkk.", ".kkk..kkk.",
+                       ".kkk..kkk.", ".kkk..kkk.", ".kkk..kkk.", ".........."],
+        "play.fill": ["..k.......", "..kk......", "..kgk.....", "..kggk....", "..kgggk...", "..kgggk...",
+                      "..kggk....", "..kgk.....", "..kk......", "..k......."],
+        "arrow.up.left.and.arrow.down.right": ["kkkk......", "kk........", "k.k.......", "k..k......", "..........",
+                                               "..........", "......k..k", ".......k.k", "........kk", "......kkkk"],
+        "text.book.closed": [".kkkkkkkk.", ".kbbkrrrk.", ".kbbkrrrk.", ".kkkkrrrk.", ".krrrrrrk.", ".kkkkkkkk.",
+                             ".kwwwwwwk.", ".kwwwwwwk.", ".kkkkkkkk.", ".........."],
+        "chart.bar": ["......kkk.", "......kgk.", "...kkkkgk.", "...kykkgk.", "kkkkykkgk.", "krkkykkgk.",
+                      "krkkykkgk.", "krkkykkgk.", "kkkkkkkkk.", ".........."],
+        "arrow.triangle.branch": ["..........", ".....k....", ".....kk...", "kkkkkkgk..", "kgggggggk.", "kgggggggk.",
+                                  "kkkkkkgk..", ".....kk...", ".....k....", ".........."],
+        "map": ["kkkkkkkkkk", "kgggggbbbk", "kggrgggbbk", "kgrrrggbbk", "kggrggggbk", "kbbggggggk",
+                "kbbbgggggk", "kbbbbggggk", "kkkkkkkkkk", ".........."],
     ]
     static let repel = [
         "....kk....",
