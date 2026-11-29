@@ -59,6 +59,7 @@ struct coop_host {
 	int npairs;
 	coop_address addrs[4];
 	int naddr;
+	bool relay;
 	// the game
 	bool haveGame, female;
 	uint8_t rom[20];
@@ -541,7 +542,7 @@ static bool dial(coop_host* h, const uint8_t peer[32], const coop_ticket* t, int
 	if (!h->io.dial || registered(h, peer)) {
 		return registered(h, peer) != NULL;
 	}
-	coop_address list[5];
+	coop_address list[6];
 	int n = 0;
 	const lan_t* l = lan_of(h, peer);
 	if (l && l->hasAddr) {
@@ -549,6 +550,12 @@ static bool dial(coop_host* h, const uint8_t peer[32], const coop_ticket* t, int
 	}
 	for (int i = 0; t && i < t->count && n < 5; i++) {
 		list[n++] = t->addresses[i];
+	}
+	if (h->relay) { // and through the relay, at the peer's box
+		memset(&list[n], 0, sizeof list[n]);
+		list[n].family = COOP_FAMILY_RELAY;
+		memcpy(list[n].addr, peer, 16);
+		n++;
 	}
 	if (!n) {
 		return false;
@@ -1229,6 +1236,8 @@ void coop_host_lan_user_data(const coop_host* h, char* out, size_t size) {
 		out[0] = 0;
 	}
 }
+
+void coop_host_set_relay(coop_host* h, bool on) { h->relay = on; }
 
 void coop_host_set_addresses(coop_host* h, const coop_address* a, int count) {
 	h->naddr = count < 0 ? 0 : count > 4 ? 4 : count;

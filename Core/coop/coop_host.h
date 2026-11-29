@@ -45,6 +45,12 @@ void coop_host_lan_name(const coop_host* h, char out[18]);
 void coop_host_lan_user_data(const coop_host* h, char* out, size_t outSize);
 /* This device's LAN addresses (and the listener's port): they go into its ticket. */
 void coop_host_set_addresses(coop_host* h, const coop_address* addresses, int count);
+/* Capsule's relay (relay/, a Cloudflare Worker): on, every dial also goes through it, at an address of family
+ * COOP_FAMILY_RELAY whose 16 bytes are the start of the peer's key (its box: the frontend opens a WebSocket to
+ * /d/<those bytes in hex>). The frontend listens at its own box (/l/) and hands the dials it takes in as accepted
+ * connections. */
+#define COOP_FAMILY_RELAY 9
+void coop_host_set_relay(coop_host* h, bool on);
 /* This device's ticket, for a link / QR code ("" until addresses are known). */
 void coop_host_ticket(const coop_host* h, char* out, size_t outSize);
 

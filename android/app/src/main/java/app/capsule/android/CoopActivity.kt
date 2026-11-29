@@ -77,6 +77,7 @@ class CoopActivity : ComponentActivity() {
         var candidates by remember { mutableStateOf<List<Game>?>(null) }
         var picked by remember { mutableStateOf<Game?>(null) }
         var ticketText by remember { mutableStateOf("") }
+        var codeText by remember { mutableStateOf("") }
         var ticketError by remember { mutableStateOf(false) }
 
         fun pick(g: Game) {
@@ -84,7 +85,11 @@ class CoopActivity : ComponentActivity() {
             picked = g
             CoopService.use(this, g)
         }
-        fun start() { pairing = true; CoopService.openPairing() }
+        fun start() {
+            pairing = true
+            CoopService.openPairing()
+            if (CoopService.remoteAvailable) { codeText = ""; CoopService.makeCode() }
+        }
 
         LaunchedEffect(Unit) {
             val found = withContext(Dispatchers.IO) { GameLibrary(this@CoopActivity).games().filter { CoopService.isCoopGame(it) } }
@@ -107,7 +112,7 @@ class CoopActivity : ComponentActivity() {
                             "Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle",
                             "Échanges : depuis le menu du jeu, aussi avec un iPhone ou un PC",
                             "Pokémon Émeraude, Rouge Feu ou Vert Feuille, le même jeu des deux côtés (français ou anglais)",
-                            "Sur le même Wi-Fi pour l'instant",
+                            if (CoopService.remoteAvailable) "Sur le même Wi-Fi, ou à distance (4G, autre Wi-Fi) avec un code" else "Sur le même Wi-Fi pour l'instant",
                         ).forEach { Text("• $it", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp) }
                     }
                 }
@@ -145,7 +150,7 @@ class CoopActivity : ComponentActivity() {
                     item { Caption("TON PARTENAIRE") }
                     item {
                         Text("✓ ${current.partner}", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.",
+                        Text((if (CoopService.remoteAvailable) "Lancez le jeu chacun de votre côté, où que vous soyez : vous vous verrez sur la carte." else "Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte.") + " Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.",
                             color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
                         TextButton({ CoopService.forget(current) }) { Text("Oublier ce partenaire", color = Color(0xFFFF8A80)) }
                     }
@@ -155,6 +160,34 @@ class CoopActivity : ComponentActivity() {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             when (st.pairStep) {
                                 CoopNative.PAIR_INVITING -> {
+                                    if (CoopService.remoteAvailable) {
+                                        // Far apart: this device's code to give, or the other player's to type.
+                                        Column(Modifier.fillMaxWidth().background(Capsule.panel, RoundedCornerShape(18.dp)).padding(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text("À DISTANCE", color = Capsule.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            val code = CoopService.remoteCode.value
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Ton code", color = Color.White, modifier = Modifier.weight(1f))
+                                                if (code.isNullOrEmpty()) {
+                                                    if (code != null) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                                } else {
+                                                    Text(code, color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp,
+                                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                                                    TextButton({
+                                                        startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                                                            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "Mon code pour jouer à deux sur Capsule : $code"), null))
+                                                    }) { Text("Partager") }
+                                                }
+                                            }
+                                            OutlinedTextField(codeText, { codeText = it.uppercase() }, Modifier.fillMaxWidth(),
+                                                label = { Text("Code de l'autre joueur") }, singleLine = true)
+                                            if (codeText.count { it.isLetterOrDigit() } >= 6) Button({ CoopService.joinCode(codeText) }) { Text("Rejoindre") }
+                                            CoopService.remoteError.value?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
+                                            Text("Donne ton code à l'autre joueur, ou tape le sien. Il marche 15 minutes. Ensuite, vous vous retrouvez à chaque partie, même loin l'un de l'autre.",
+                                                color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                    }
                                     Text("Sur l'autre appareil, ouvre aussi « Jouer à deux » avec le même jeu. Il apparaît ici : touche-le pour l'inviter, ou attends qu'il te choisisse.",
                                         color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                                     if (st.nearby.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -233,7 +266,7 @@ class CoopActivity : ComponentActivity() {
         7 -> "Pas de réponse à temps."
         8 -> "Ce code d'invitation n'est pas valable."
         9 -> "Choisis d'abord ta partie."
-        else -> "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
+        else -> if (CoopService.remoteAvailable) "La connexion n'a pas abouti. À distance : l'autre joueur doit avoir « Jouer à deux » ouvert sur l'invitation." else "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
     }
 
     @Composable

@@ -75,6 +75,14 @@ mdns  -  https://github.com/mjansson/mdns (commit a569c47)
   co-op link (windows/coop_pc.c). By Mattias Jansson. Public domain
   (Unlicense, LICENSE beside it). Unchanged.
 
+OkHttp 4.12.0  -  https://square.github.io/okhttp/
+  The Android app's WebSockets to the co-op relay (a Gradle dependency, with
+  Okio). Copyright 2019 Square, Inc. Apache License 2.0.
+
+Wrangler  -  https://github.com/cloudflare/workers-sdk
+  relay/: the tool that runs and deploys the co-op relay (a development
+  dependency, not shipped). Copyright Cloudflare, Inc. MIT or Apache 2.0.
+
 The co-op link (Core/coop) speaks PokeDaisy's co-op protocol (its Android
 app's CoopNoise, CoopChannel, CoopWire, CoopTicket, CoopPairing and
 CoopLinkImpl), so Capsule and PokeDaisy devices pair and play together.

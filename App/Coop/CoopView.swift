@@ -10,6 +10,7 @@ struct CoopView: View {
     @State private var checked = false
     @State private var picked: Game?
     @State private var pairing = false
+    @State private var codeInput = ""
 
     var body: some View {
         List {
@@ -20,7 +21,11 @@ struct CoopView: View {
                     Label("Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle", systemImage: "trophy")
                     Label("Échanges : menu rapide > ÉCHANGE, aussi avec Android", systemImage: "arrow.left.arrow.right")
                     Label("Pokémon Émeraude, Rouge Feu ou Vert Feuille, le même jeu des deux côtés (français ou anglais)", systemImage: "gamecontroller")
-                    Label("Sur le même Wi-Fi pour l'instant", systemImage: "wifi")
+                    if coop.remoteAvailable {
+                        Label("Sur le même Wi-Fi, ou à distance (4G, autre Wi-Fi) avec un code", systemImage: "globe")
+                    } else {
+                        Label("Sur le même Wi-Fi pour l'instant", systemImage: "wifi")
+                    }
                 }
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -60,7 +65,7 @@ struct CoopView: View {
             if let current = coop.pairs.first(where: { $0.current }), picked != nil {
                 Section("Ton partenaire") {
                     Label(current.partner, systemImage: "person.fill.checkmark")
-                    Text("Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.")
+                    Text(coop.remoteAvailable ? "Lancez le jeu chacun de votre côté, où que vous soyez : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude." : "Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     Button("Oublier ce partenaire", role: .destructive) {
@@ -69,6 +74,9 @@ struct CoopView: View {
                 }
             } else if picked != nil && coop.gameReady {
                 pairingSection
+                if coop.remoteAvailable && coop.pairStep == Int32(COOP_PAIR_INVITING) {
+                    remoteSection
+                }
             }
 
             let others = coop.pairs.filter { !$0.current }
@@ -152,6 +160,44 @@ struct CoopView: View {
         }
     }
 
+    /// Pairing far apart: this device's code to give, or the other player's to type.
+    @ViewBuilder private var remoteSection: some View {
+        Section {
+            HStack {
+                Text("Ton code")
+                Spacer()
+                if let code = coop.remoteCode {
+                    Text(code)
+                        .font(.system(.title2, design: .monospaced).weight(.bold))
+                        .textSelection(.enabled)
+                    ShareLink(item: "Mon code pour jouer à deux sur Capsule : \(code)") {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .buttonStyle(.borderless)
+                } else if coop.remoteError == nil {
+                    ProgressView().controlSize(.small)
+                }
+            }
+            HStack {
+                TextField("Code de l'autre joueur", text: $codeInput)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.system(.body, design: .monospaced))
+                Button("Rejoindre") {
+                    coop.join(code: codeInput)
+                }
+                .disabled(codeInput.filter { $0.isLetter || $0.isNumber }.count < 6)
+            }
+            if let error = coop.remoteError {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+        } header: {
+            Text("À distance")
+        } footer: {
+            Text("Donne ton code à l'autre joueur, ou tape le sien. Il marche 15 minutes. Ensuite, vous vous retrouvez à chaque partie, même loin l'un de l'autre.")
+        }
+    }
+
     private var failText: String {
         switch coop.pairFail {
         case Int32(COOP_FAIL_VERSION): return "L'autre appareil a une version de la coop différente : mets à jour les deux apps."
@@ -161,13 +207,17 @@ struct CoopView: View {
         case Int32(COOP_FAIL_DENIED): return "L'association a été refusée."
         case Int32(COOP_FAIL_TIMEOUT): return "Pas de réponse à temps."
         case Int32(COOP_FAIL_NO_GAME): return "Choisis d'abord ta partie."
-        default: return "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
+        default: return coop.remoteAvailable ? "La connexion n'a pas abouti. À distance : l'autre joueur doit avoir « Jouer à deux » ouvert sur l'invitation." : "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
         }
     }
 
     private func start() {
         pairing = true
         coop.openPairing()
+        if coop.remoteAvailable {
+            codeInput = ""
+            coop.makeCode()
+        }
     }
 
     private func pick(_ game: Game) {

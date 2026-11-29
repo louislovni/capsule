@@ -59,6 +59,7 @@ object CoopNative {
     @JvmStatic external fun pairAccept(h: Long, now: Long)
     @JvmStatic external fun pairDeny(h: Long, now: Long)
     @JvmStatic external fun pairClose(h: Long)
+    @JvmStatic external fun setRelay(h: Long, on: Boolean)
     @JvmStatic external fun pairStep(h: Long): Int
     @JvmStatic external fun pairFail(h: Long): Int
     @JvmStatic external fun pairPartner(h: Long): String
@@ -110,10 +111,16 @@ object CoopService {
     private var host = 0L
 
     private var server: ServerSocket? = null
-    private class Conn(val socket: Socket, val outgoing: Boolean) {
+    /** A connection: a TCP socket on the Wi-Fi, or a WebSocket through the relay ([ws]). */
+    private class Conn(val socket: Socket?, val outgoing: Boolean) {
         @Volatile var ready = false
         @Volatile var ended = false
+        @Volatile var ws: okhttp3.WebSocket? = null
         val writer: ExecutorService = Executors.newSingleThreadExecutor()
+        fun shut() {
+            runCatching { socket?.close() }
+            ws?.close(1000, null)
+        }
     }
     private val conns = HashMap<Int, Conn>()
     private var nextConn = 1
@@ -156,6 +163,10 @@ object CoopService {
             if (host == 0L) return@post
             startListener()
             startLan()
+            if (Relay.BASE.isNotEmpty()) {
+                CoopNative.setRelay(host, true)
+                listenAtRelay()
+            }
             handler.postDelayed(::tickLoop, 200)
             publish()
         }
@@ -322,7 +333,7 @@ object CoopService {
     private fun read(id: Int, c: Conn) {
         Thread({
             val buf = ByteArray(65536)
-            val input = runCatching { c.socket.getInputStream() }.getOrNull()
+            val input = runCatching { c.socket!!.getInputStream() }.getOrNull()
             while (input != null) {
                 val n = runCatching { input.read(buf) }.getOrDefault(-1)
                 if (n <= 0) break
@@ -338,7 +349,7 @@ object CoopService {
         if (conns[id] !== c || c.ended) return
         conns.remove(id)
         c.ended = true
-        runCatching { c.socket.close() }
+        c.shut()
         c.writer.shutdown()
         if (c.ready) CoopNative.gone(host, id, now) else if (c.outgoing) CoopNative.dialed(host, id, false, now)
         publish()
@@ -349,8 +360,13 @@ object CoopService {
     @Suppress("unused") fun ioWrite(conn: Int, bytes: ByteArray): Boolean {
         val c = conns[conn] ?: return false
         if (!c.ready || c.ended) return false
+        c.ws?.let { ws ->
+            if (!ws.send(okio.ByteString.of(*bytes))) handler.post { end(conn, c) }
+            return true
+        }
+        val socket = c.socket ?: return false
         c.writer.execute {
-            val ok = runCatching { c.socket.getOutputStream().apply { write(bytes); flush() } }.isSuccess
+            val ok = runCatching { socket.getOutputStream().apply { write(bytes); flush() } }.isSuccess
             if (!ok) handler.post { end(conn, c) }
         }
         return true
@@ -359,12 +375,19 @@ object CoopService {
     @Suppress("unused") fun ioClose(conn: Int) {
         val c = conns.remove(conn) ?: return
         c.ended = true
+        c.ws?.close(1000, null)
         // What was queued goes out first.
-        c.writer.execute { runCatching { c.socket.shutdownOutput() }; runCatching { c.socket.close() } }
+        c.socket?.let { socket -> c.writer.execute { runCatching { socket.shutdownOutput() }; runCatching { socket.close() } } }
         c.writer.shutdown()
     }
 
     @Suppress("unused") fun ioDial(family: Int, addr: ByteArray, port: Int): Int {
+        if (family == Relay.FAMILY) {
+            if (Relay.BASE.isEmpty()) return -1
+            val id = newId()
+            openSocket(id, "d/" + addr.joinToString("") { "%02x".format(it.toInt() and 0xFF) }, outgoing = true)
+            return id
+        }
         val target: InetSocketAddress = when (family) {
             0 -> lanEndpoints[(addr[0].toInt() and 0xFF) or ((addr[1].toInt() and 0xFF) shl 8)] ?: return -1
             4 -> InetSocketAddress(InetAddress.getByAddress(addr.copyOf(4)), port)
@@ -398,6 +421,91 @@ object CoopService {
 
     @Suppress("unused") fun ioMessage(type: Int, bytes: ByteArray) {
         synchronized(inboxLock) { if (battleInbox.size < 1024) battleInbox.add(type to bytes) }
+    }
+
+    // ---- The relay (players far apart; relay/ in the repository)
+
+    private val http by lazy { okhttp3.OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
+    private var relayListen: okhttp3.WebSocket? = null
+    private var relayRetry = 1000L
+
+    /** Listens at this device's box: the dials taken there are connections like the Wi-Fi's (the co-op thread). */
+    private fun listenAtRelay() {
+        val box = CoopNative.peerHex(host).take(32)
+        val request = okhttp3.Request.Builder().url(Relay.url("l/$box")).build()
+        var mine: okhttp3.WebSocket? = null
+        mine = http.newWebSocket(request, object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
+                handler.post { relayRetry = 1000L }
+            }
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                if (text.startsWith("c ")) handler.post { if (host != 0L) openSocket(newId(), "a/$box/" + text.drop(2), outgoing = false) }
+            }
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) = again()
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) = again()
+            fun again() {
+                handler.post {
+                    if (relayListen !== mine) return@post
+                    relayListen = null
+                    // Listen again, waiting longer each time (a minute at most).
+                    handler.postDelayed({ if (relayListen == null && host != 0L) listenAtRelay() }, relayRetry)
+                    relayRetry = minOf(relayRetry * 2, 60_000L)
+                }
+            }
+        })
+        relayListen = mine
+    }
+
+    private fun openSocket(id: Int, path: String, outgoing: Boolean) {
+        val c = Conn(null, outgoing)
+        conns[id] = c
+        c.ws = http.newWebSocket(okhttp3.Request.Builder().url(Relay.url(path)).build(), object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
+                handler.post {
+                    if (conns[id] !== c || c.ended) return@post
+                    c.ready = true
+                    if (outgoing) CoopNative.dialed(host, id, true, now) else CoopNative.accepted(host, id, now)
+                    publish()
+                }
+            }
+            override fun onMessage(webSocket: okhttp3.WebSocket, bytes: okio.ByteString) {
+                val chunk = bytes.toByteArray()
+                handler.post { if (conns[id] === c && !c.ended) { CoopNative.data(host, id, chunk, chunk.size, now); publish() } }
+            }
+            override fun onClosed(webSocket: okhttp3.WebSocket, code: Int, reason: String) { handler.post { end(id, c) } }
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) { handler.post { end(id, c) } }
+        })
+    }
+
+    /** The code for the other player while inviting ("" while it comes, null when the relay can't be reached). */
+    val remoteCode = mutableStateOf<String?>("")
+    val remoteError = mutableStateOf<String?>(null)
+    val remoteAvailable get() = Relay.BASE.isNotEmpty()
+
+    fun makeCode() = post {
+        val key = CoopNative.peerHex(host)
+        main.post { remoteCode.value = ""; remoteError.value = null }
+        Thread {
+            val code = Relay.makeCode(http, key)
+            main.post {
+                remoteCode.value = code
+                remoteError.value = if (code == null) "Le serveur ne répond pas. Vérifie ta connexion Internet." else null
+            }
+        }.start()
+    }
+
+    fun joinCode(code: String) {
+        Thread {
+            val key = Relay.key(http, code)
+            when {
+                key == null -> main.post { remoteError.value = "Le serveur ne répond pas. Vérifie ta connexion Internet." }
+                key.isEmpty() -> main.post { remoteError.value = "Ce code n'existe pas ou a expiré (15 minutes)." }
+                else -> {
+                    main.post { remoteError.value = null }
+                    post { CoopNative.pairJoinLan(host, key, now); publish() }
+                }
+            }
+        }.start()
     }
 
     // ---- What the screens show
@@ -473,7 +581,11 @@ object CoopService {
     }
     fun accept() = post { CoopNative.pairAccept(host, now); publish() }
     fun deny() = post { CoopNative.pairDeny(host, now); publish() }
-    fun closePairing() = post { CoopNative.pairClose(host); publish() }
+    fun closePairing() = post {
+        CoopNative.pairClose(host)
+        main.post { remoteCode.value = ""; remoteError.value = null }
+        publish()
+    }
     fun forget(pair: Pair) = post { CoopNative.pairsRemove(host, pair.index); publish() }
     fun refreshNearby() = post { rediscover() }
 }

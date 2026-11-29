@@ -291,6 +291,11 @@ JNIEXPORT void JNICALL FN(pairDeny)(JNIEnv* env, jclass cls, jlong h, jlong now)
 	coop_pair_deny(HOST(h)->host, now);
 }
 
+JNIEXPORT void JNICALL FN(setRelay)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
+	(void)env, (void)cls;
+	coop_host_set_relay(HOST(h)->host, on);
+}
+
 JNIEXPORT void JNICALL FN(pairClose)(JNIEnv* env, jclass cls, jlong h) {
 	(void)env, (void)cls;
 	coop_pair_close(HOST(h)->host);

@@ -42,14 +42,26 @@ final class CoopService: ObservableObject {
     private var advertisedUserData = ""
     private var timer: DispatchSourceTimer?
 
+    /// A connection: a TCP one on the Wi-Fi, or a WebSocket through the relay.
     private final class Conn {
-        let connection: NWConnection
+        let connection: NWConnection?
+        let socket: URLSessionWebSocketTask?
         let outgoing: Bool
         var ready = false
         var ended = false
         init(_ connection: NWConnection, outgoing: Bool) {
             self.connection = connection
+            self.socket = nil
             self.outgoing = outgoing
+        }
+        init(socket: URLSessionWebSocketTask, outgoing: Bool) {
+            self.connection = nil
+            self.socket = socket
+            self.outgoing = outgoing
+        }
+        func cancel() {
+            connection?.cancel()
+            socket?.cancel(with: .normalClosure, reason: nil)
         }
     }
     private var conns: [Int32: Conn] = [:]
@@ -122,6 +134,10 @@ final class CoopService: ObservableObject {
         host = secret.withUnsafeBufferPointer { coop_host_new($0.baseAddress, pairsPath, version, io) }
         startListener()
         startBrowser()
+        if Relay.base != nil, let host = host {
+            coop_host_set_relay(host, true)
+            startRelay()
+        }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 0.2, repeating: 0.2)
         t.setEventHandler { [weak self] in self?.tick() }
@@ -220,6 +236,13 @@ final class CoopService: ObservableObject {
     }
 
     private func dial(_ address: coop_address) -> Int32 {
+        if address.family == Int32(COOP_FAMILY_RELAY) {
+            let box = withUnsafeBytes(of: address.addr) { $0.map { String(format: "%02x", $0) }.joined() }
+            guard let url = Relay.socketURL("d/" + box) else { return -1 }
+            let id = newId()
+            openSocket(id, url, outgoing: true)
+            return id
+        }
         let endpoint: NWEndpoint
         if address.family == 0 {
             let handle = Int32(address.addr.0) | Int32(address.addr.1) << 8
@@ -277,7 +300,12 @@ final class CoopService: ObservableObject {
 
     private func receive(_ id: Int32) {
         guard let conn = conns[id] else { return }
-        conn.connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+        if conn.socket != nil {
+            receiveSocket(id)
+            return
+        }
+        guard let connection = conn.connection else { return }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self = self, let host = self.host, let conn = self.conns[id], !conn.ended else { return }
             if let data = data, !data.isEmpty {
                 data.withUnsafeBytes { raw in
@@ -297,7 +325,10 @@ final class CoopService: ObservableObject {
     private func end(_ id: Int32, report: Bool) {
         guard let conn = conns.removeValue(forKey: id), !conn.ended, let host = host else { return }
         conn.ended = true
-        conn.connection.cancel()
+        if let task = conn.socket {
+            socketIds[task.taskIdentifier] = nil
+        }
+        conn.cancel()
         guard report else { return }
         if conn.outgoing && !conn.ready {
             coop_host_dialed(host, id, false, Self.now)
@@ -308,7 +339,15 @@ final class CoopService: ObservableObject {
 
     private func write(_ id: Int32, _ data: Data) -> Bool {
         guard let conn = conns[id], conn.ready, !conn.ended else { return false }
-        conn.connection.send(content: data, completion: .contentProcessed { [weak self] error in
+        if let task = conn.socket {
+            task.send(.data(data)) { [weak self] error in
+                if error != nil {
+                    self?.queue.async { self?.end(id, report: true) }
+                }
+            }
+            return true
+        }
+        conn.connection?.send(content: data, completion: .contentProcessed { [weak self] error in
             if error != nil {
                 self?.queue.async { self?.end(id, report: true) }
             }
@@ -320,12 +359,15 @@ final class CoopService: ObservableObject {
     private func close(_ id: Int32) {
         guard let conn = conns.removeValue(forKey: id) else { return }
         conn.ended = true
-        if conn.ready {
-            conn.connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
-                conn.connection.cancel()
+        if let task = conn.socket {
+            socketIds[task.taskIdentifier] = nil
+            task.cancel(with: .normalClosure, reason: nil)
+        } else if conn.ready, let connection = conn.connection {
+            connection.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in
+                connection.cancel()
             })
         } else {
-            conn.connection.cancel()
+            conn.cancel()
         }
     }
 
@@ -541,6 +583,168 @@ final class CoopService: ObservableObject {
         }
     }
 
+    // MARK: - The relay (players far apart; relay/ in the repository)
+
+    /// The relay's WebSockets: their delegate calls come on `queue`.
+    private lazy var relaySession: URLSession = {
+        let operations = OperationQueue()
+        operations.underlyingQueue = queue
+        operations.maxConcurrentOperationCount = 1
+        let configuration = URLSessionConfiguration.default
+        configuration.waitsForConnectivity = false
+        return URLSession(configuration: configuration, delegate: relayEvents, delegateQueue: operations)
+    }()
+    private let relayEvents = RelayEvents()
+    private var socketIds: [Int: Int32] = [:]
+    private var relayListen: URLSessionWebSocketTask?
+    private var relayRetry = 1.0
+    private var relayPing: DispatchSourceTimer?
+
+    /// Listens at this device's box: the dials taken there are connections like the Wi-Fi's.
+    private func startRelay() {
+        relayEvents.opened = { [weak self] task in self?.socketOpened(task) }
+        relayEvents.completed = { [weak self] task, _ in self?.socketCompleted(task) }
+        listenAtRelay()
+        let ping = DispatchSource.makeTimerSource(queue: queue)
+        ping.schedule(deadline: .now() + 25, repeating: 25)
+        ping.setEventHandler { [weak self] in
+            guard let self = self else { return }
+            self.relayListen?.send(.string("p")) { _ in }
+            for conn in self.conns.values where conn.ready {
+                conn.socket?.send(.string("p")) { _ in }
+            }
+        }
+        ping.resume()
+        relayPing = ping
+    }
+
+    private func listenAtRelay() {
+        guard host != nil, let url = Relay.socketURL("l/" + String(peerHex.prefix(32))) else { return }
+        let task = relaySession.webSocketTask(with: url)
+        relayListen = task
+        task.resume()
+    }
+
+    private func listenNext() {
+        guard let task = relayListen else { return }
+        task.receive { [weak self] result in
+            guard let self = self else { return }
+            self.queue.async {
+                guard task === self.relayListen else { return }
+                if case .success(.string(let text)) = result, text.hasPrefix("c "),
+                   let url = Relay.socketURL("a/" + String(self.peerHex.prefix(32)) + "/" + text.dropFirst(2)) {
+                    self.openSocket(self.newId(), url, outgoing: false)
+                }
+                if case .success = result {
+                    self.listenNext()
+                }
+            }
+        }
+    }
+
+    private func openSocket(_ id: Int32, _ url: URL, outgoing: Bool) {
+        let task = relaySession.webSocketTask(with: url)
+        task.maximumMessageSize = 1 << 20
+        conns[id] = Conn(socket: task, outgoing: outgoing)
+        socketIds[task.taskIdentifier] = id
+        task.resume()
+    }
+
+    private func socketOpened(_ task: URLSessionWebSocketTask) {
+        if task === relayListen {
+            relayRetry = 1
+            listenNext()
+            return
+        }
+        guard let host = host, let id = socketIds[task.taskIdentifier], let conn = conns[id], !conn.ended, !conn.ready else { return }
+        conn.ready = true
+        if conn.outgoing {
+            coop_host_dialed(host, id, true, Self.now)
+        } else {
+            coop_host_accepted(host, id, Self.now)
+        }
+        receiveSocket(id)
+        publish()
+    }
+
+    private func socketCompleted(_ task: URLSessionTask) {
+        if task === relayListen {
+            // The relay dropped us (or isn't reachable): listen again, waiting longer each time (a minute at most).
+            relayListen = nil
+            queue.asyncAfter(deadline: .now() + relayRetry) { [weak self] in
+                guard let self = self, self.relayListen == nil else { return }
+                self.listenAtRelay()
+            }
+            relayRetry = min(relayRetry * 2, 60)
+            return
+        }
+        if let id = socketIds[task.taskIdentifier] {
+            end(id, report: true)
+            publish()
+        }
+    }
+
+    private func receiveSocket(_ id: Int32) {
+        guard let task = conns[id]?.socket else { return }
+        task.receive { [weak self] result in
+            guard let self = self else { return }
+            self.queue.async {
+                guard let host = self.host, let conn = self.conns[id], !conn.ended else { return }
+                switch result {
+                case .success(.data(let data)):
+                    data.withUnsafeBytes { raw in
+                        coop_host_data(host, id, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, Self.now)
+                    }
+                    self.receiveSocket(id)
+                case .success:
+                    self.receiveSocket(id)
+                case .failure:
+                    self.end(id, report: true)
+                }
+                self.publish()
+            }
+        }
+    }
+
+    /// Whether players far apart can pair (a relay is set up in this build).
+    var remoteAvailable: Bool { Relay.base != nil }
+    @Published private(set) var remoteCode: String?
+    @Published private(set) var remoteError: String?
+
+    /// While inviting: a code for the other player, standing for this device's key at the relay for 15 minutes.
+    func makeCode() {
+        queue.async {
+            guard self.host != nil else { return }
+            let key = self.peerHex
+            Task {
+                let code = try? await Relay.makeCode(key: key)
+                await MainActor.run {
+                    self.remoteCode = code
+                    self.remoteError = code == nil ? "Le serveur ne répond pas. Vérifie ta connexion Internet." : nil
+                }
+            }
+        }
+    }
+
+    /// Joins the player whose code this is.
+    func join(code: String) {
+        Task {
+            do {
+                let key = try await Relay.key(for: code)
+                await MainActor.run { self.remoteError = nil }
+                queue.async {
+                    guard let host = self.host else { return }
+                    _ = coop_pair_join_lan(host, key, Self.now)
+                    self.publish()
+                }
+            } catch Relay.Failure.unknownCode {
+                await MainActor.run { self.remoteError = "Ce code n'existe pas ou a expiré (15 minutes)." }
+            } catch {
+                await MainActor.run { self.remoteError = "Le serveur ne répond pas. Vérifie ta connexion Internet." }
+            }
+        }
+    }
+
     // MARK: - Pairing (the screen's buttons)
 
     func openPairing() {
@@ -577,6 +781,10 @@ final class CoopService: ObservableObject {
     }
 
     func closePairing() {
+        DispatchQueue.main.async {
+            self.remoteCode = nil
+            self.remoteError = nil
+        }
         queue.async {
             guard let host = self.host else { return }
             coop_pair_close(host)
