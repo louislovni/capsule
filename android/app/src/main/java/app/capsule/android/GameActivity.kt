@@ -158,6 +158,15 @@ class GameActivity : ComponentActivity() {
         if (pad.skin != (if (landscape) "plain" else skin)) pad.skin = if (landscape) "plain" else skin
         pad.onDark = landscape || skin == "plain"
         pad.editing = editing
+        // A friend asking to join this game (Friends.kt).
+        Friends.incoming.value?.let { r ->
+            androidx.compose.material3.AlertDialog(onDismissRequest = {}, containerColor = Capsule.panel,
+                title = { Text("${r.fromName} veut te rejoindre") },
+                text = { Text(if (r.already) "Sur ${r.game}. Il te rejoint dans ta partie."
+                    else "Sur ${r.game}. Vos deux parties seront associées pour jouer à deux : vous vous verrez sur la carte.") },
+                confirmButton = { androidx.compose.material3.TextButton({ Friends.answer(true) }) { Text("Accepter") } },
+                dismissButton = { androidx.compose.material3.TextButton({ Friends.answer(false) }) { Text("Refuser") } })
+        }
         BackHandler { if (editing) editing = false else menu = true }
 
         var panel by remember { mutableStateOf("") }
@@ -435,6 +444,7 @@ class GameActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        Friends.appActive(this, false)
         if (!::session.isInitialized) return
         paused = true
         session.paused = true
@@ -443,6 +453,7 @@ class GameActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Friends.appActive(this, true)
         if (!::session.isInitialized) return
         paused = false
         session.paused = false

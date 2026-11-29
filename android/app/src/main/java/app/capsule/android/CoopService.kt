@@ -60,6 +60,8 @@ object CoopNative {
     @JvmStatic external fun pairDeny(h: Long, now: Long)
     @JvmStatic external fun pairClose(h: Long)
     @JvmStatic external fun setRelay(h: Long, on: Boolean)
+    @JvmStatic external fun pairPartnerKey(h: Long): String
+    @JvmStatic external fun pairsCurrentPartner(h: Long): String
     @JvmStatic external fun pairStep(h: Long): Int
     @JvmStatic external fun pairFail(h: Long): Int
     @JvmStatic external fun pairPartner(h: Long): String
@@ -175,6 +177,7 @@ object CoopService {
     private fun tickLoop() {
         if (host == 0L) return
         CoopNative.tick(host, now)
+        friendTick()
         val user = CoopNative.lanUserData(host)
         if (user != advertisedUser) {
             advertisedUser = user
@@ -506,6 +509,61 @@ object CoopService {
                 }
             }
         }.start()
+    }
+
+    // ---- Joining a friend (Friends.kt): pairing with a known device, no questions asked
+
+    private var friendKey: String? = null
+    private var friendDone: ((Boolean) -> Unit)? = null
+    private var friendInGame = false
+    private var friendDeadline = 0L
+
+    /** This device's co-op key (64 hex), on the main thread. */
+    fun key(context: Context, then: (String) -> Unit) {
+        start(context)
+        handler.post { val k = if (host != 0L) CoopNative.peerHex(host) else ""; main.post { then(k) } }
+    }
+
+    /** The partner key of [game]'s save ("" when it has none, null when co-op can't use the game), on the main thread. */
+    fun partnerKey(context: Context, game: Game, then: (String?) -> Unit) {
+        use(context, game) { ok ->
+            if (!ok) then(null) else post { val k = CoopNative.pairsCurrentPartner(host); main.post { then(k) } }
+        }
+    }
+
+    /** The friend who asked to join is let in: this device waits for theirs and pairs with it (during the game). */
+    fun pairWithFriend(waitingFor: String, inGame: Boolean, then: (Boolean) -> Unit) = post {
+        friendKey = waitingFor; friendDone = then; friendInGame = inGame; friendDeadline = now + 90_000
+        CoopNative.pairOpen(host, now)
+        publish()
+    }
+
+    /** The other way: this device dials the friend's (who said yes) and pairs with it, [game]'s save set first. */
+    fun pairWithFriend(context: Context, dialing: String, game: Game, then: (Boolean) -> Unit) {
+        use(context, game) { ok ->
+            if (!ok) then(false) else post {
+                friendKey = dialing; friendDone = then; friendInGame = false; friendDeadline = now + 90_000
+                CoopNative.pairOpen(host, now)
+                CoopNative.pairJoinLan(host, dialing, now)
+                publish()
+            }
+        }
+    }
+
+    private fun friendTick() {
+        val key = friendKey ?: return
+        val step = CoopNative.pairStep(host)
+        if (step == CoopNative.PAIR_CONFIRM) {
+            if (CoopNative.pairPartnerKey(host) == key) CoopNative.pairAccept(host, now) else CoopNative.pairDeny(host, now)
+        }
+        val paired = step == CoopNative.PAIR_PAIRED
+        if (paired || step == CoopNative.PAIR_FAILED || now > friendDeadline) {
+            val done = friendDone
+            friendKey = null; friendDone = null
+            CoopNative.pairClose(host)
+            if (friendInGame) CoopNative.linkStart(host, now) // with the new partner (or the old link back)
+            main.post { done?.invoke(paired) }
+        }
     }
 
     // ---- What the screens show

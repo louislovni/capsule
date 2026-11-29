@@ -158,6 +158,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.
         val coopReady = !game.isDS && CoopNative.coreAvailable(made)
         if (coopReady) CoopService.gameStarted(context, game)
+        Friends.gameStarted(context, game)
         var coopWasLinked = false
         var coopLastState = CoopNative.LINK_OFF
         val audio = startAudio(made)
@@ -235,6 +236,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         }
         Native.flushSave(made)
         if (coopReady) CoopService.gameStopped()
+        Friends.gameStopped()
         audio?.let { it.second.interrupt(); it.second.join(500); it.first.release() }
         core = 0L
         Native.destroy(made)

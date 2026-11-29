@@ -299,6 +299,59 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
         private fun toDoc(o: JSONObject) = Doc(o.getString("name").substringAfterLast('/'), o.optJSONObject("fields") ?: JSONObject())
     }
 
+    // ---- Firestore for the online part (Friends.kt): documents anywhere in the database, as the signed-in player
+
+    /** The signed-in player's id, or null. */
+    fun uid(context: Context): String? = store(context).getString("uid", null)?.takeIf { refreshToken(context) != null }
+
+    private const val DOCS = "https://firestore.googleapis.com/v1/projects/$PROJECT/databases/(default)/documents"
+
+    /** A document's fields, or null when it isn't there. Blocking. */
+    fun fsGet(context: Context, path: String): JSONObject? = try {
+        JSONObject(call("GET", "$DOCS/$path", null, null, token(context))).optJSONObject("fields") ?: JSONObject()
+    } catch (e: ApiError) {
+        if (e.status == 404) null else throw e
+    }
+
+    /** Makes a document (an id of its own when [id] is null): its id, or null when one with [id] is there already. */
+    fun fsCreate(context: Context, collection: String, id: String?, fields: JSONObject): String? = try {
+        val url = "$DOCS/$collection" + (id?.let { "?documentId=" + URLEncoder.encode(it, "UTF-8") } ?: "")
+        JSONObject(call("POST", url, JSONObject().put("fields", fields).toString(), "application/json", token(context)))
+            .getString("name").substringAfterLast('/')
+    } catch (e: ApiError) {
+        if (e.status == 409) null else throw e
+    }
+
+    /** Writes [fields] into a document: these fields only ([mask]), or the whole document when [mask] is null. */
+    fun fsPatch(context: Context, path: String, fields: JSONObject, mask: List<String>? = null) {
+        val query = mask?.joinToString("&") { "updateMask.fieldPaths=" + URLEncoder.encode(it, "UTF-8") }?.let { "?$it" } ?: ""
+        call("PATCH", "$DOCS/$path$query", JSONObject().put("fields", fields).toString(), "application/json", token(context))
+    }
+
+    fun fsDelete(context: Context, path: String) {
+        runCatching { call("DELETE", "$DOCS/$path", null, null, token(context)) }
+    }
+
+    /** The documents of [collection] whose array [field] holds [value]: (id, fields). */
+    fun fsArrayContains(context: Context, collection: String, field: String, value: String): List<Pair<String, JSONObject>> {
+        val body = JSONObject().put("structuredQuery", JSONObject()
+            .put("from", JSONArray().put(JSONObject().put("collectionId", collection)))
+            .put("where", JSONObject().put("fieldFilter", JSONObject()
+                .put("field", JSONObject().put("fieldPath", field)).put("op", "ARRAY_CONTAINS").put("value", sv(value))))
+            .put("limit", 100))
+        val rows = JSONArray(call("POST", "$DOCS:runQuery", body.toString(), "application/json", token(context)))
+        val out = ArrayList<Pair<String, JSONObject>>()
+        for (i in 0 until rows.length()) {
+            val d = rows.getJSONObject(i).optJSONObject("document") ?: continue
+            out += d.getString("name").substringAfterLast('/') to (d.optJSONObject("fields") ?: JSONObject())
+        }
+        return out
+    }
+
+    fun stampNow(): String = now()
+    fun stampAt(millis: Long): String = stamp(millis)
+    fun timeOf(s: String): Long = parseTime(s)
+
     private fun sv(s: String) = JSONObject().put("stringValue", s)
     private fun iv(n: Int) = JSONObject().put("integerValue", n.toString())
 

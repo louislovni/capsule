@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material3.IconButton
@@ -85,11 +86,17 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumed.value++
         Updater.check(this)
+        Friends.appActive(this, true)
         // Back in the library (from a game, the bank or the sign-in page): saves and bank with the account.
         if (Cloud.email(this) != null && !Cloud.busy) Thread {
             Cloud.sync(applicationContext)
             runOnUiThread { resumed.value++ }
         }.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Friends.appActive(this, false)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -166,11 +173,16 @@ class MainActivity : ComponentActivity() {
                             null, Modifier.weight(1f)) { BankActivity.open(this@MainActivity, BankActivity.SCREEN_BANK) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HomeTile(Icons.Filled.People, "Jouer à deux", "Sur le même Wi-Fi", null, Modifier.weight(1f)) {
+                        HomeTile(Icons.Filled.People, "Jouer à deux", if (CoopService.remoteAvailable) "Près ou à distance" else "Sur le même Wi-Fi", null, Modifier.weight(1f)) {
                             startActivity(Intent(this@MainActivity, CoopActivity::class.java))
                         }
                         HomeTile(Icons.Filled.AccountCircle, "Compte", Cloud.email(this@MainActivity)?.let { "Sauvegardes et banque synchronisées" }
                             ?: "Le même que sur iPhone", null, Modifier.weight(1f)) { account = true }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        HomeTile(Icons.Filled.Group, "Amis", "Qui est en ligne, rejoindre une partie", null, Modifier.weight(1f)) {
+                            startActivity(Intent(this@MainActivity, FriendsActivity::class.java))
+                        }
                     }
                     SmallCaps("Capsule ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(top = 16.dp), alpha = 0.35f)
                 }

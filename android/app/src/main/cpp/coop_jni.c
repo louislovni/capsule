@@ -291,6 +291,21 @@ JNIEXPORT void JNICALL FN(pairDeny)(JNIEnv* env, jclass cls, jlong h, jlong now)
 	coop_pair_deny(HOST(h)->host, now);
 }
 
+JNIEXPORT jstring JNICALL FN(pairPartnerKey)(JNIEnv* env, jclass cls, jlong h) {
+	(void)cls;
+	char out[65];
+	coop_pair_partner_key(HOST(h)->host, out);
+	return (*env)->NewStringUTF(env, out);
+}
+
+/* The current save's partner key, "" when it has none. */
+JNIEXPORT jstring JNICALL FN(pairsCurrentPartner)(JNIEnv* env, jclass cls, jlong h) {
+	(void)cls;
+	char out[65];
+	coop_pairs_current_partner(HOST(h)->host, out);
+	return (*env)->NewStringUTF(env, out);
+}
+
 JNIEXPORT void JNICALL FN(setRelay)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
 	(void)env, (void)cls;
 	coop_host_set_relay(HOST(h)->host, on);
