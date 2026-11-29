@@ -587,6 +587,41 @@ bool bws_draw(int national, bool back, bool shiny, int t, uint32_t *dst, int str
       y1 = y1 > clip[3] ? clip[3] : y1;
       int across = p->sheetW / 8;
       int tileCol = o->tile % across, tileRow = o->tile / across;
+      if (f->rot == 0) { // most cells: no rotation, each row and column worked out once (the general case below)
+        const float kx = 1.f / (scale * sx), ky = 1.f / (scale * sy);
+        int pxOf[1024];
+        int w = x1 - x0;
+        if (w > 1024)
+          w = 1024;
+        for (int i = 0; i < w; i++) {
+          int px = (int)floorf(((float)(x0 + i) + 0.5f - cx) * kx) - o->x;
+          if (px >= 0 && px < o->w && o->hf)
+            px = o->w - 1 - px;
+          pxOf[i] = px >= 0 && px < o->w && tileCol * 8 + px < p->sheetW ? tileCol * 8 + px : -1;
+        }
+        for (int y = y0; y < y1; y++) {
+          int py = (int)floorf(((float)y + 0.5f - cy) * ky) - o->y;
+          if (py < 0 || py >= o->h)
+            continue;
+          if (o->vf)
+            py = o->h - 1 - py;
+          int row = tileRow * 8 + py;
+          if (row >= p->sheetH)
+            continue;
+          const uint8_t *src = p->sheet + row * (p->sheetW / 2);
+          uint32_t *out = dst + y * stride + x0;
+          for (int i = 0; i < w; i++) {
+            int col = pxOf[i];
+            if (col < 0)
+              continue;
+            uint8_t bb = src[col / 2];
+            int v = col & 1 ? bb >> 4 : bb & 15;
+            if (v)
+              out[i] = pal[v];
+          }
+        }
+        continue;
+      }
       for (int y = y0; y < y1; y++) {
         float Y = ((float)y + 0.5f - cy) / scale;
         for (int x = x0; x < x1; x++) {
