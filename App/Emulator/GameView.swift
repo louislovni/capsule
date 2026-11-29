@@ -24,6 +24,7 @@ struct GameView: View {
     @AppStorage(AssistData.teamStripKey) private var teamStrip = true
     /// The assistant open, on which member.
     @State private var assistMon: Int?
+    @State private var assistTab = 0
     /// The console turning on: black, a white glow, then the game.
     @State private var power = 0
 
@@ -70,7 +71,13 @@ struct GameView: View {
             }
         }
         .sheet(isPresented: Binding(get: { assistMon != nil }, set: { if !$0 { assistMon = nil } })) {
-            AssistantView(data: session.assist, map: session.assistMap, picked: assistMon ?? 0)
+            AssistantView(data: session.assist, map: session.assistMap, picked: assistMon ?? 0, tab: assistTab)
+        }
+        .onReceive(session.$assistRequest.compactMap { $0 }) { request in
+            // X, a HUD part or the quick menu: the assistant on what was touched.
+            session.assistRequest = nil
+            assistTab = request.tab
+            assistMon = request.slot
         }
         .onChange(of: assistMon) { mon in
             if mon != nil {
@@ -193,7 +200,7 @@ struct GameView: View {
         var tools: [WheelTool] = []
         if session.game.isDS {
             tools += [
-                WheelTool(id: "Compagnon", short: "COMP.", icon: "sparkles") { session.pulse(PadKey.l2) },
+                WheelTool(id: "Assistant", short: "ASSIST.", icon: "sparkles") { assistTab = 0; assistMon = 0 },
                 WheelTool(id: "Menu rapide", short: "MENU", icon: "square.grid.2x2") { session.pulse(PadKey.select | PadKey.l2) },
                 WheelTool(id: "Disposition des écrans", short: "ÉCRANS", icon: "rectangle.split.1x2") { session.pulse(PadKey.r2) },
                 WheelTool(id: "Écran tactile", short: "TACT.", icon: "hand.point.up.left") { session.pulse(PadKey.select | PadKey.r2) },
@@ -481,9 +488,10 @@ struct GameView: View {
                 Text(info)
             }
         }
-        if !session.game.isDS {
+        Group {
             Section {
                 Button {
+                    assistTab = 0
                     assistMon = 0
                 } label: {
                     Label("Assistant", systemImage: "list.bullet.rectangle.portrait")

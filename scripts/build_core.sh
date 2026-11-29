@@ -10,7 +10,7 @@
 #                                   Needs mingw-w64 and Go; GOOGLE_DESKTOP_CLIENT_ID / _SECRET for the sign-in.
 set -eu
 
-POKEDAISY_COMMIT=420392e87ef0e52bde27ef775218fe752f16d535
+POKEDAISY_COMMIT=07c69afac197d2659acf562c3ca4572318b43b6a
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TARGET="${1:-host}"
 SRC="$ROOT/Vendor/pokedaisy"

@@ -53,7 +53,7 @@ final class PadView: UIView {
     }
 
     private static let shortcuts: [(String, UInt32)] = [
-        ("COMPAGNON", PadKey.l2),
+        ("ASSISTANT", PadKey.l2), // the DS core asks the app for its assistant (PokeDaisy's companion is off)
         ("MENU", PadKey.select | PadKey.l2),
         ("ÉCRANS", PadKey.r2),
         ("TACTILE", PadKey.select | PadKey.r2),
@@ -180,7 +180,7 @@ final class PadView: UIView {
         dpad.addSubview(dpadThumb)
         addSubview(dpad)
 
-        // X opens PokeDaisy's companion, Y its quick menu.
+        // X opens the assistant (the core asks the app for it), Y PokeDaisy's quick menu.
         let specs: [(String, UInt32)] = [
             ("A", PadKey.a), ("B", PadKey.b), ("X", PadKey.x), ("Y", PadKey.y), ("L", PadKey.l), ("R", PadKey.r),
             ("START", PadKey.start), ("SELECT", PadKey.select),

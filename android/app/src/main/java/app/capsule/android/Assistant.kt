@@ -149,8 +149,8 @@ fun TeamStrip(data: Assist.Data, modifier: Modifier = Modifier, open: (Int) -> U
 /** The assistant: ÉQUIPE (every member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild Pokémon, with their odds). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: Int, close: () -> Unit) {
-    var tab by remember { mutableIntStateOf(0) }
+fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: Int, firstTab: Int = 0, close: () -> Unit) {
+    var tab by remember { mutableIntStateOf(firstTab.coerceIn(0, 3)) }
     var picked by remember { mutableIntStateOf(firstMon) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Capsule.black) {

@@ -149,7 +149,7 @@ struct AssistantView: View {
     let data: AssistData?
     let map: CGImage?
     @State var picked: Int
-    @State private var tab = 0
+    @State var tab = 0
 
     var body: some View {
         ScrollView {

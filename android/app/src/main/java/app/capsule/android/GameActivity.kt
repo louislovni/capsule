@@ -92,6 +92,7 @@ class GameActivity : ComponentActivity() {
     private var assist by mutableStateOf<Assist.Data?>(null)
     private var assistOpen by mutableStateOf(false)
     private var assistMon by mutableIntStateOf(0)
+    private var assistTab by mutableIntStateOf(0)
     private var assistMap by mutableStateOf<android.graphics.Bitmap?>(null)
     private var teamStrip by mutableStateOf(true)
 
@@ -118,6 +119,7 @@ class GameActivity : ComponentActivity() {
         session.onNotice = { Toast.makeText(this, it, Toast.LENGTH_SHORT).show() }
         session.onAssist = { assist = it }
         session.onAssistMap = { assistMap = it }
+        session.onAssistRequest = { tab, slot -> assistTab = tab; assistMon = slot; assistOpen = true }
         teamStrip = settings.teamStrip
         var frames = 0
         val screen = ScreenView(this)
@@ -246,7 +248,7 @@ class GameActivity : ComponentActivity() {
         session.paused = editing || paused || assistOpen
         if (assistOpen) {
             LaunchedEffect(Unit) { session.refreshAssist() } // the latest read and the map, with the game waiting
-            AssistantSheet(assist, assistMap, assistMon) { assistOpen = false }
+            AssistantSheet(assist, assistMap, assistMon, assistTab) { assistOpen = false; assistTab = 0 }
         }
         if (menu) GameMenu(game, speed, { speed = it }, skin, { skin = it; settings.padSkin = it }, { menu = false; editing = true }) { menu = false }
     }

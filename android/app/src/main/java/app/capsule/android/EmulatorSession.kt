@@ -103,6 +103,9 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
 
     /** The assistant's latest read (main thread). */
     var onAssist: ((Assist.Data) -> Unit)? = null
+    /** The core asks for the assistant (X, a HUD part, the quick menu): its tab and the team member. */
+    var onAssistRequest: ((tab: Int, slot: Int) -> Unit)? = null
+
     /** The assistant's map (the region map with the player), read when the assistant opens. */
     var onAssistMap: ((Bitmap?) -> Unit)? = null
 
@@ -133,6 +136,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         }
         core = made
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
+        Native.companionOff(made, true) // Capsule's assistant in place of PokeDaisy's companion
         Native.setKeys(made, keys)
         applyAmbience(made)
         // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.
@@ -197,6 +201,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
 
             frames++
             // The assistant: the core's read of the game, twice a second (GBA and DS games).
+            Native.assistRequest(made).takeIf { it >= 0 }?.let { r -> main.post { onAssistRequest?.invoke(r / 16, r % 16) } }
             if (frames % 30 == 0) Native.assist(made)?.let { json ->
                 Assist.parse(json)?.let { d -> main.post { onAssist?.invoke(d) } }
             }

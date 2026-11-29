@@ -70,7 +70,7 @@ struct PokeDaisySettingsView: View {
     var body: some View {
         Form {
             Section {
-                Text("Les mêmes réglages que l'onglet SETTINGS du compagnon (bouton X sur GBA, COMPAGNON sur DS). Ils s'appliquent au prochain lancement d'un jeu.")
+                Text("Le HUD, l'image et les écrans DS de PokeDaisy. Ils s'appliquent au prochain lancement d'un jeu. Le compagnon, c'est l'assistant de Capsule (bouton X, ou une touche sur le HUD).")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

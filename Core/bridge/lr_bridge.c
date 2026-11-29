@@ -92,6 +92,8 @@ typedef struct {
 	void (*pd_battle_sprites)(const char*); /* BATTLE SPRITES' DS cart, NULL elsewhere */
 	int (*pd_assist)(char*, int);            /* Capsule's companion: the game's data as JSON (GBA and DS cores) */
 	int (*pd_assist_map)(uint32_t*, int, int*, int*); /* its map: the region map with the player, as pixels */
+	void (*pd_companion_off)(int);           /* PokeDaisy's companion off: the app's assistant asked for instead */
+	int (*pd_assist_request)(int*, int*);
 	void (*pd_weather_cart)(const char*);   /* MÉTÉO DS's HeartGold / SoulSilver cart, NULL elsewhere */
 	void (*pd_ambience)(int, int);          /* MÉTÉO DS / SAISONS on or off, NULL elsewhere */
 	void (*pd_follower)(const char*);       /* POKÉMON QUI SUIT's HeartGold / SoulSilver cart, NULL elsewhere */
@@ -194,6 +196,8 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_battle_sprites = dlsym(h, "retro_pd_battle_sprites");
 	*(void**) &loaded.pd_assist = dlsym(h, "retro_pd_assist");
 	*(void**) &loaded.pd_assist_map = dlsym(h, "retro_pd_assist_map");
+	*(void**) &loaded.pd_companion_off = dlsym(h, "retro_pd_companion_off");
+	*(void**) &loaded.pd_assist_request = dlsym(h, "retro_pd_assist_request");
 	*(void**) &loaded.pd_weather_cart = dlsym(h, "retro_pd_weather_cart");
 	*(void**) &loaded.pd_ambience = dlsym(h, "retro_pd_ambience");
 	*(void**) &loaded.pd_follower = dlsym(h, "retro_pd_follower");
@@ -865,6 +869,17 @@ int lr_assist(LRCore* core, char* out, int cap) {
 	if (!core || !api.pd_assist)
 		return -1;
 	return api.pd_assist(out, cap);
+}
+
+void lr_companion_off(LRCore* core, bool off) {
+	if (core && api.pd_companion_off)
+		api.pd_companion_off(off ? 1 : 0);
+}
+
+int lr_assist_request(LRCore* core, int* tab, int* slot) {
+	if (!core || !api.pd_assist_request)
+		return 0;
+	return api.pd_assist_request(tab, slot);
 }
 
 int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h) {

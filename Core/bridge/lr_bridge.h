@@ -134,6 +134,11 @@ int lr_assist(LRCore* core, char* out, int cap);
 /* The assistant's map: the region map with the player's head, 0xAARRGGBB pixels into out (cap of them), *w x *h.
  * 1 = drawn, -1 = out too small (*w, *h: the size needed), 0 = none. Emulation thread, between two frames. */
 int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h);
+/* PokeDaisy's own companion off: X, the HUD's parts and the quick menu's row ask for the app's assistant instead. */
+void lr_companion_off(LRCore* core, bool off);
+/* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild Pokemon, 2 the bag,
+ * 3 the map. Emulation thread. */
+int lr_assist_request(LRCore* core, int* tab, int* slot);
 
 /* MÉTÉO DS: the player's HeartGold / SoulSilver cart whose weather sprites replace a GBA game's rain, snow and sand, or NULL.
  * SAISONS: lr_ambience's seasons 0 off, 1 Black / White's, 2 the calendar's. Emulation thread. lr_scene's values 8 / 9 say

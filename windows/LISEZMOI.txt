@@ -32,7 +32,8 @@ Touches du clavier (F1 les affiche et permet de les changer)
   Entrée ............. START (menu du jeu)
   Retour arrière ..... SELECT
   F .................. menu rapide (PC, objets, ÉCHANGE...)
-  Tab ................ compagnon (équipe, carte, Pokédex...)
+  Tab ................ assistant (comme C) ; une touche sur le HUD l'ouvre
+                       aussi, sur ce que tu as touché
   C .................. assistant : IV, EV, nature et stats de ton équipe
                        et du Pokémon d'en face (sauvage compris), Pokémon
                        sauvages de la zone avec leurs chances et ceux qui

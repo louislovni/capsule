@@ -204,6 +204,19 @@ JNIEXPORT jstring JNICALL FN(assist)(JNIEnv* env, jclass cls, jlong h) {
 	return (*env)->NewStringUTF(env, buffer);
 }
 
+/* PokeDaisy's companion off (lr_companion_off). */
+JNIEXPORT void JNICALL FN(companionOff)(JNIEnv* env, jclass cls, jlong h, jboolean off) {
+	(void)env, (void)cls;
+	lr_companion_off(CORE(h), off);
+}
+
+/* What the core asked the assistant to open: tab * 16 + slot, or -1. Emulation thread. */
+JNIEXPORT jint JNICALL FN(assistRequest)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	int tab = 0, slot = 0;
+	return lr_assist_request(CORE(h), &tab, &slot) ? tab * 16 + (slot & 15) : -1;
+}
+
 /* The assistant's map (lr_assist_map): [width, height, ARGB pixels...], or null. Emulation thread. */
 JNIEXPORT jintArray JNICALL FN(assistMap)(JNIEnv* env, jclass cls, jlong h) {
 	(void)cls;

@@ -55,6 +55,8 @@ final class EmulatorSession: ObservableObject {
     @Published var notice: String?
     /// The assistant's latest read of the game (GBA and DS games; nil elsewhere).
     @Published private(set) var assist: AssistData?
+    /// The core asked for the assistant (X, a HUD part, the quick menu): its tab and team member, once.
+    @Published var assistRequest: (tab: Int, slot: Int)?
     /// The assistant's map: the region map with the player's head (read when the assistant opens).
     @Published private(set) var assistMap: CGImage?
     /// The picture's average colour, refreshed about every second: the Capsule controller takes
@@ -235,12 +237,11 @@ final class EmulatorSession: ObservableObject {
         // PokeDaisy's menus in French on a French phone (English otherwise).
         let french = Locale.preferredLanguages.first?.hasPrefix("fr") ?? false
         lr_set_language(created, french ? "fr" : "en")
-        dockAvailable = lr_dock_available(created)
-        dockAvailableOnThread = dockAvailable
-        if dockAvailable {
-            // Docked from the start: the HUD's taps and the companion button open the panel, not the menus over the game.
-            lr_dock(created, dockSize.width, dockSize.height)
-        }
+        // Capsule's assistant in place of PokeDaisy's companion: X, the HUD's parts and the quick menu ask for it
+        // (lr_assist_request), so there's no dock for PokeDaisy's panel any more.
+        lr_companion_off(created, true)
+        dockAvailable = false
+        dockAvailableOnThread = false
         if BattleSprites.enabled, let cart = BattleSprites.cartURL() {
             lr_battle_sprites(created, cart.path)
         }
@@ -544,6 +545,11 @@ final class EmulatorSession: ObservableObject {
             present(core)
             if dockAvailableOnThread {
                 presentDock(core)
+            }
+            var reqTab: Int32 = 0, reqSlot: Int32 = 0
+            if lr_assist_request(core, &reqTab, &reqSlot) == 1 {
+                let request = (tab: Int(reqTab), slot: Int(reqSlot))
+                DispatchQueue.main.async { [weak self] in self?.assistRequest = request }
             }
             if frameCount % 30 == 0 {
                 coopNotice()
