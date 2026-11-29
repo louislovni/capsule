@@ -1296,6 +1296,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
     snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
   }
   pd_settings_load(&settings, settingsPath);
+  settings.wildOff = false; // Capsule: WILD left the ring, so wild Pokémon are always on (none left switched off)
   pd_look_apply(&game, &settings); // DARK MODE (pd_game_detect applied the game's windows with no settings)
   autoRunFlip = 0;
   // A resident frontend loads the core again in the same process: nothing of the last game may survive.
@@ -1953,11 +1954,7 @@ RETRO_API void retro_run(void) {
         pcFieldWhy ? pcFieldWhy : bike ? NULL : "No bike in your bag", 0,
         bike ? bike : polishedActions ? PD_PC_BICYCLE : 360, riding ? "GET OFF" : NULL};
   }
-  if (wildSwitch || gbf || polishedActions)
-    quick[quickN++] = (struct quick_item){QUICK_WILD, settings.wildOff, false,
-        settings.wildOff ? NULL : pcFieldWhy, 0, 0, NULL};
-  if (host.hasHud && settings.hud)
-    quick[quickN++] = (struct quick_item){QUICK_HUD, false, false, hudShown && hudHits.n ? NULL : "No HUD on screen", 0, 0, NULL};
+  // Capsule: no WILD and no HUD in the ring (the player's choice).
   {
     const char *tradeWhy = cb_trade_why(); // co-op Emerald only; dimmed with why when not now
     if (!tradeWhy || tradeWhy[0])

@@ -1190,8 +1190,7 @@ int ds_shortcuts(quick_item (&items)[shortcutCapacity]){
   if(companionGame!=DsGame::Unsupported){
     items[count++]={QUICK_REPEL,false,false,fieldWhy?fieldWhy:snapshot.repelSteps?"Repel still active":
       !hasRepel?"No Repel in the Bag":nullptr};
-    if(game)items[count++]={QUICK_WILD,shell.settings.wildOff,false,fieldWhy};
-    items[count++]={QUICK_HUD,false,false,hudHits.n?nullptr:"No HUD on screen"};
+    // Capsule: no WILD and no HUD in the ring (the player's choice).
   }
   items[count++]={QUICK_COMPANION,false,false,nullptr};
   return count;
@@ -2455,7 +2454,7 @@ RETRO_API void retro_run(){
     pd_ds::update_fly();
     pd_ds::swallowMenuInput=menuWasOpen;
     if(pd_ds::field_free(field))
-      pk_nds_field_state(pd_ds::game,pd_ds::read32,pd_ds::write32,pd_ds::shell.settings.wildOff);
+      pk_nds_field_state(pd_ds::game,pd_ds::read32,pd_ds::write32,false) /* Capsule: WILD left the ring */;
     constexpr unsigned directions=(1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|
       (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT);
     pd_ds::autoRunThisFrame=pd_ds::shell.autoRun && !pd_ds::manualTouch &&
