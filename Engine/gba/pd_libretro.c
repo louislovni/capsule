@@ -3126,10 +3126,25 @@ static void follow_after_run(void) {
     pk_follower_set(ok ? frames : NULL, ok ? pal : NULL);
     followKey = key;
   }
-  // Capsule: on the field only (a dialogue's too): not over a menu's screen (the region map...).
+  // Capsule: on the field only (a dialogue's too): not over a menu's screen (the region map, the PC: a hack's screens
+  // can pass for the field). The field's own callback is learnt from the player walking (only the field moves them).
+  static uint32_t fieldCb2;
+  static int lastX = -1, lastY = -1, lastMap = -1;
+  uint32_t cb2 = 0;
+  if (haveGame && game.cfg && game.cfg->gMain)
+    pd_lr_read_memory(core, game.cfg->gMain + 4, &cb2, 4);
+  if (!haveGame)
+    fieldCb2 = 0, lastX = lastY = lastMap = -1;
+  if (snap.valid && snap.posOk && !snap.inBattle) {
+    const int map = snap.mapGroup << 8 | snap.mapNum;
+    if (map == lastMap && (snap.x != lastX || snap.y != lastY) && (cb2 >> 24) == 0x08)
+      fieldCb2 = cb2;
+    lastX = snap.x, lastY = snap.y, lastMap = map;
+  }
   const int scene = pk_wide_scene();
   const bool show = followKey > 0 && wideSupported && snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
-                    scene != PK_WIDE_SCENE_MENU && scene != PK_WIDE_SCENE_OVERLAY && scene != PK_WIDE_SCENE_OFF;
+                    scene != PK_WIDE_SCENE_MENU && scene != PK_WIDE_SCENE_OVERLAY && scene != PK_WIDE_SCENE_OFF &&
+                    (!fieldCb2 || cb2 == fieldCb2);
   // Also every second while shown: the renderer's hook comes back with a reset.
   if (show != followShown || (show && ++followFrames % 60 == 0)) {
     pk_follower_show(core, show);
