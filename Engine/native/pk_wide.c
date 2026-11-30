@@ -5289,7 +5289,9 @@ static bool glassOf(const struct Snap* s, int mx, int my, int mid, int box[4]) {
                 if (y > y1) y1 = y;
             }
         }
-    bool glass = count >= 8 && count <= 200 && x1 - x0 >= 5;
+    // A pane, not a wall: a column or a roof's blue runs the metatile's whole height or width (a hack's gym, Unbound's).
+    bool glass = count >= 8 && count <= 200 && x1 - x0 >= 5 && !(y0 == 0 && y1 == 15) && !(x0 == 0 && x1 == 15) &&
+                 count * 10 >= (x1 - x0 + 1) * (y1 - y0 + 1) * 5;
     unsigned i = h;
     for (unsigned k = 0; k < 4; k++) {
         unsigned j = (h + k) & 127;
