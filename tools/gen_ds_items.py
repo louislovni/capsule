@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Writes Engine/dsdata/items_gen.h: each map header's items still to find in Platinum and HeartGold / SoulSilver - its
+item balls (an object with the item-ball script 7000 + n, its hide flag set once taken) and its hidden items (a bg event
+with the script 8000 + n: the n-th entry of the game's hidden-item table, its flag 730 + index in Platinum, 800 + index
+in HeartGold / SoulSilver, as pret's pokeplatinum and pokeheartgold have them).
+  tools/gen_ds_items.py PLATINUM.nds SOULSILVER.nds > Engine/dsdata/items_gen.h
+The data is the same in every language and in HeartGold: one table per game, by map header."""
+import struct, sys
+
+
+class NDS:
+    def __init__(s, path):
+        s.d = d = open(path, 'rb').read()
+        fnt, _, fat, fatsz = struct.unpack_from('<IIII', d, 0x40)
+        s.fat = [struct.unpack_from('<II', d, fat + 8 * i) for i in range(fatsz // 8)]
+        s.files = {}
+
+        def walk(dirid, path):
+            off, first, _ = struct.unpack_from('<IHH', d, fnt + 8 * (dirid & 0xFFF))
+            p, fid = fnt + off, first
+            while d[p]:
+                b = d[p]; p += 1
+                name = d[p:p + (b & 0x7F)].decode('latin1'); p += b & 0x7F
+                if b & 0x80:
+                    sub, = struct.unpack_from('<H', d, p); p += 2
+                    walk(sub, path + name + '/')
+                else:
+                    s.files[path + name] = fid; fid += 1
+        walk(0xF000, '')
+
+    def file(s, name):
+        a, b = s.fat[s.files[name]]
+        return s.d[a:b]
+
+    def arm9(s):
+        a, = struct.unpack_from('<I', s.d, 0x20)
+        n, = struct.unpack_from('<I', s.d, 0x2C)
+        raw = s.d[a:a + n]
+        try:
+            return blz(raw)
+        except Exception:
+            return raw
+
+
+def blz(data):
+    """The NDS ARM9's bottom-up LZ (its last 8 bytes say how)."""
+    info, extra = struct.unpack_from('<II', data, len(data) - 8)
+    if extra == 0:
+        return data
+    hdr, enc = info >> 24, info & 0xFFFFFF
+    out = bytearray(data) + bytearray(extra)
+    src, dst, start = len(data) - hdr, len(out), len(data) - enc
+    while src > start:
+        src -= 1
+        flags = data[src]
+        for _ in range(8):
+            if src <= start:
+                break
+            if flags & 0x80:
+                src -= 2
+                v = data[src] | data[src + 1] << 8
+                disp, n = (v & 0xFFF) + 3, (v >> 12) + 3
+                for _ in range(n):
+                    dst -= 1
+                    out[dst] = out[dst + disp]
+            else:
+                src -= 1; dst -= 1
+                out[dst] = data[src]
+            flags = (flags << 1) & 0xFF
+    return bytes(out)
+
+
+def narc(data):
+    p = 0x10
+    sz, n = struct.unpack_from('<IH', data, p + 4)
+    ents = [struct.unpack_from('<II', data, p + 12 + 8 * i) for i in range(n)]
+    p += sz
+    p += struct.unpack_from('<I', data, p + 4)[0]
+    base = p + 8
+    return [data[base + a:base + b] for a, b in ents]
+
+
+def entries(d):
+    out, p = [], 0
+    while p + 4 <= len(d):
+        v, = struct.unpack_from('<I', d, p)
+        if v & 0xFFFF == 0xFD13:
+            break
+        out.append(p + 4 + v)
+        p += 4
+    return out
+
+
+def events(d):
+    nb, = struct.unpack_from('<I', d, 0)
+    bg = [struct.unpack_from('<HH', d, 4 + 20 * i) for i in range(nb)]
+    p = 4 + 20 * nb
+    no, = struct.unpack_from('<I', d, p)
+    ob = [struct.unpack_from('<16H', d, p + 4 + 32 * i) for i in range(no)]
+    return bg, ob
+
+
+def headers(arm9, nevents, nscripts, events_at):
+    """The map header table: 24-byte entries whose scripts (+4 / +6) and events (events_at) are files that exist."""
+    def ok(b):
+        scr, init = struct.unpack_from('<HH', arm9, b + 4)
+        ev, = struct.unpack_from('<H', arm9, b + events_at)
+        return scr < nscripts and init < nscripts and ev < nevents
+    for o in range(0, len(arm9) - 24 * 300, 4):
+        if all(ok(o + 24 * k) for k in range(300)):
+            while o >= 24 and ok(o - 24):
+                o -= 24
+            n = 0
+            while o + 24 * (n + 1) <= len(arm9) and ok(o + 24 * n):
+                n += 1
+            return [struct.unpack_from('<H', arm9, o + 24 * k + events_at)[0] for k in range(n)]
+    raise SystemExit('no map header table')
+
+
+def game(path, ev_file, scr_file, setvar, ball_file, hidden_sig, hidden_flag_base, events_at):
+    r = NDS(path)
+    zones, scripts = narc(r.file(ev_file)), narc(r.file(scr_file))
+    arm9 = r.arm9()
+    # item balls: entry n of their script file sets 0x8008 = the item
+    balls = []
+    d = scripts[ball_file]
+    for p in entries(d):
+        cmd, var, item = struct.unpack_from('<HHH', d, p)
+        balls.append(item if cmd == setvar and var == 0x8008 else 0)
+    # hidden items: {u16 item, u8 quantity, u8 range, u16 pad, u16 index}, from the table's known start
+    at = arm9.find(hidden_sig)
+    if at < 0:
+        raise SystemExit('no hidden item table')
+    hidden = []
+    while at + 8 <= len(arm9):
+        item, qty, _, _, idx = struct.unpack_from('<HBBHH', arm9, at)
+        if not (0 < item < 600 and 0 < qty < 100 and idx < 1000):
+            break
+        hidden.append((item, hidden_flag_base + idx))
+        at += 8
+    per_zone = {}
+    for z, data in enumerate(zones):
+        try:
+            bg, ob = events(data)
+        except struct.error:
+            continue
+        out = []
+        for o in ob:
+            script, flag = o[5], o[4]
+            if 7000 <= script < 7000 + len(balls) and balls[script - 7000] and flag:
+                out.append((balls[script - 7000], flag, 0))
+        for script, kind in bg:
+            if 8000 <= script < 8000 + len(hidden):
+                item, flag = hidden[script - 8000]
+                out.append((item, flag, 1))
+        per_zone[z] = out
+    hdr = headers(arm9, len(zones), len(scripts), events_at)
+    return [per_zone.get(e, []) for e in hdr]
+
+
+def emit(name, table):
+    items, index = [], []
+    for row in table:
+        index.append((len(items), len(row)))
+        items += row
+    print(f'inline constexpr Item {name}Items[] = {{')
+    for i in range(0, len(items), 6):
+        print('    ' + ', '.join('{%d,%d,%d}' % it for it in items[i:i + 6]) + ',')
+    if not items:
+        print('    {0,0,0},')
+    print('};')
+    print(f'inline constexpr Range {name}Maps[] = {{')
+    for i in range(0, len(index), 10):
+        print('    ' + ', '.join('{%d,%d}' % x for x in index[i:i + 10]) + ',')
+    print('};')
+
+
+def main():
+    pt = game(sys.argv[1], 'fielddata/eventdata/zone_event.narc', 'fielddata/script/scr_seq.narc', 0x28, 404,
+              struct.pack('<HBBHH', 41, 1, 2, 0, 0), 730, 16)    # Max Elixir, Valley Windworks: gHiddenItems[0]
+    js = game(sys.argv[2], 'a/0/3/2', 'a/0/1/2', 0x29, 141,
+              struct.pack('<HBBHH', 17, 1, 0, 0, 0) + struct.pack('<HBBHH', 92, 1, 0, 0, 1), 800, 16)
+    print('// Generated by tools/gen_ds_items.py from the Platinum and SoulSilver carts: each map header\'s item balls and')
+    print('// hidden items (kind 0 / 1) and the flag set once each is taken.')
+    print('#pragma once')
+    print('#include <cstdint>')
+    print('namespace ds_items_data {')
+    print('struct Item { uint16_t item, flag; uint8_t kind; };')
+    print('struct Range { uint16_t start, count; };')
+    emit('pt', pt)
+    emit('johto', js)
+    print('}')
+
+
+main()

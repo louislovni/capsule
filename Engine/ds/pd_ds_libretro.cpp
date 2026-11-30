@@ -25,6 +25,7 @@
 #undef retro_unserialize
 #undef retro_set_audio_sample_batch
 #include "companion.h"
+#include "items_gen.h"
 #include "companion_ui.h"
 #include "battle_strip.h"
 #include "layout.h"
@@ -2422,7 +2423,29 @@ RETRO_API int retro_pd_assist(char* out,int cap){
     if(ds_unova(companionGame)?unovaBall:item.pocket==6)balls+=item.count;
   }
   const bool pc=game&&pk_nds_call_supported(game)&&nds->cpu(ds::Cpu::ARM9).itcm_size>=0x02000000;
-  b.fmt("],\"missing\":%d,\"pc\":%s,\"repel\":%d,\"balls\":%d",int(missing.size()),pc?"true":"false",s.repelSteps,balls);
+  // The map's item balls and hidden items (items_gen.h, by map header), those still to take first.
+  b.raw("],\"items\":[");
+  int itemsLeft=0;
+  {
+    using namespace ds_items_data;
+    const Item* list=nullptr;const Range* maps=nullptr;size_t nmaps=0;
+    if(companionGame==DsGame::Platinum){list=ptItems;maps=ptMaps;nmaps=std::size(ptMaps);}
+    else if(companionGame==DsGame::Johto){list=johtoItems;maps=johtoMaps;nmaps=std::size(johtoMaps);}
+    if(list&&!ds_origin()&&s.map>=0&&size_t(s.map)<nmaps){   // not a hack's own maps (Origin)
+      const Range r=maps[s.map];
+      int k=0;
+      for(int pass=0;pass<2;++pass)
+        for(int i=r.start;i<r.start+r.count;++i){
+          const bool got=ds_event_flag(s,list[i].flag);
+          if(got!=(pass==1))continue;
+          b.raw(k++?",{\"name\":":"{\"name\":");b.str(item(list[i].item));
+          b.raw(",\"kind\":");b.str(list[i].kind?"Caché":"Au sol");
+          b.fmt(",\"got\":%s}",got?"true":"false");
+          if(!got)++itemsLeft;
+        }
+    }
+  }
+  b.fmt("],\"itemsLeft\":%d,\"missing\":%d,\"pc\":%s,\"repel\":%d,\"balls\":%d",itemsLeft,int(missing.size()),pc?"true":"false",s.repelSteps,balls);
   b.raw("}");
   if(b.n<cap)out[b.n]=0;else out[cap-1]=0;
   return b.n;
