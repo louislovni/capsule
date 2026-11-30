@@ -1,6 +1,6 @@
 // Capsule for Windows: the Pokédex and the bank, as the PC mockups - from the cloud (app.go's /api/collection: the
-// bank's file and the games' Pokédex summary the iPhone sends, as the web page reads them) and the species data
-// (data/dex.js, data/pokedex-data.json: docs/, the web page's own). Names from the cloud only ever go in as text.
+// bank's file and the games' Pokédex summary the iPhone sends) and the species data
+// (data/dex.js, data/pokedex-data.json: tools/gen_webdex.c and tools/gen_pokedex_data.py). Names from the cloud only ever go in as text.
 "use strict";
 
 const DEX = window.CAPSULE_DEX || [null];

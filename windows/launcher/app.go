@@ -251,7 +251,7 @@ func startGame(a *App, file string) error {
 	return nil
 }
 
-// cloudCollection: the bank's file (its JSON) and the games' Pokédex summary, as the web page reads them.
+// cloudCollection: the bank's file (its JSON) and the games' Pokédex summary, as the iPhone sends them.
 func cloudCollection(account *Account) (bank, dex []byte, err error) {
 	s := store{account: account, root: "users/" + account.UID}
 	files, err := s.list("files")

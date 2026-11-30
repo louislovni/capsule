@@ -1,5 +1,5 @@
-/* Writes docs/dex.js: French names, types and base stats of species 1-649 for the web page.
- * cc -I Core/pkcore tools/gen_webdex.c Core/pkcore/*.c -o /tmp/gen_webdex && /tmp/gen_webdex > docs/dex.js */
+/* Writes windows/launcher/ui/data/dex.js: French names, types and base stats of species 1-649 for the PC window's Pokédex.
+ * cc -I Core/pkcore tools/gen_webdex.c Core/pkcore/*.c -o /tmp/gen_webdex && /tmp/gen_webdex > windows/launcher/ui/data/dex.js */
 #include "pkcore.h"
 #include <stdio.h>
 

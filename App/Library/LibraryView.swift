@@ -217,9 +217,6 @@ struct LibraryView: View {
                     NavigationLink(value: Route.account) {
                         HomeTile(icon: "person.2", title: "Échanges", detail: "Amis et échanges en ligne")
                     }
-                    Link(destination: URL(string: "https://louislovni.github.io/capsule/")!) {
-                        HomeTile(icon: "globe", title: "Pokédex web", detail: "Sur ton ordinateur")
-                    }
                 }
                 .buttonStyle(SquishStyle())
                 .padding(.top, 6)
