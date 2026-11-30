@@ -2929,14 +2929,9 @@ static void bs_after_run(void) {
     }
     uint8_t type[4] = {0};
     pd_lr_read_memory(core, game.cfg->battleTypeFlags, type, 4);
-    // A link battle (a joined co-op battle: four battlers, two trainers' back pictures) keeps the game's own pictures, the
-    // same on both players' screens.
-    if (type[0] & 0x02) {
-      for (int b = 0; b < 4; b++)
-        bsMon[b].on = false;
-      pk_wide_battle_hide(tiles, centres, 0);
-      return;
-    }
+    // A link battle (a joined co-op battle: four battlers, the two players' trainers' back pictures at the start) is
+    // animated too (only drawn here, the game runs the same): its Pokémon's back pictures are learnt at a pick only.
+    const bool link = type[0] & 0x02;
     // Capsule: the battle decided (a catch's nickname, the win's last words): the game's own pictures again (its
     // sprites move on their own then, the animated ones would stay where they were).
     // The player's own stays animated to the end (it doesn't move then; fainted, it's gone by its HP below).
@@ -2976,7 +2971,7 @@ static void bs_after_run(void) {
       uint8_t sp[2];
       if (!anims[b] || (anims[b] >> 24) != 0x08 || !pd_lr_read_memory(core, game.cfg->battleMons + b * 0x58u, sp, 2))
         continue;
-      if (!(pos[b] & 1) && !bsMonBack && ((bsTrainerBack && anims[b] != bsTrainerBack) || picking))
+      if (!(pos[b] & 1) && !bsMonBack && ((!link && bsTrainerBack && anims[b] != bsTrainerBack) || picking))
         bsMonBack = anims[b];
       // A wild battle's foe is its Pokémon from the start - but its first frames can hold another picture's anims: the
       // table is looked for again with each new anims (once each), and FireRed's one anims is only learnt at a pick.
