@@ -7,19 +7,27 @@ Tes jeux Pokémon sur PC, avec les mêmes sauvegardes que sur ton iPhone.
    Garde exactement les mêmes noms de fichiers que dans l'app iPhone :
    c'est le nom du jeu qui relie les sauvegardes entre le PC et l'iPhone.
 2. Lance Capsule.exe (pas pokedaisy.exe : c'est Capsule qui synchronise).
+   La fenêtre Capsule s'ouvre : tes jeux, la partie à reprendre, tes amis.
    - La première fois, une page Google s'ouvre : connecte-toi avec le même
      compte que dans l'app iPhone.
-   - Capsule récupère tes sauvegardes du cloud, puis ouvre la liste des jeux.
+   - Capsule récupère tes sauvegardes du cloud (en bas à gauche : l'état
+     de la synchronisation).
+   - Choisis un jeu (clic, ou flèches) puis Jouer (ou Entrée) : il s'ouvre
+     dans sa propre fenêtre.
 3. Quand tu fermes le jeu, Capsule renvoie tes sauvegardes dans le cloud.
    Sur l'iPhone, elles arrivent à la prochaine ouverture de l'app.
+   La fenêtre Capsule a besoin de WebView2 (déjà là sur Windows 10 et 11).
+   Sans lui, ou avec « Capsule.exe --console », c'est l'ancienne liste des
+   jeux de pokedaisy qui s'ouvre.
 
 Mises à jour : automatiques. À chaque lancement, Capsule.exe regarde s'il
 existe une version plus récente ; si oui, il la télécharge, la met à la place
 de l'ancienne et redémarre. Tes jeux (roms), tes sauvegardes (saves) et ton
 compte ne sont jamais touchés. Sans Internet, Capsule se lance tel quel.
 
-Changer de compte : ferme Capsule et lance « Changer de compte.bat » (dans
-le même dossier). Il te déconnecte puis ouvre la page Google pour choisir un
+Changer de compte : dans la fenêtre Capsule, « Changer de compte » (en bas à
+gauche), ou ferme Capsule et lance « Changer de compte.bat » (dans le même
+dossier). Il te déconnecte puis ouvre la page Google pour choisir un
 autre compte. Chaque compte garde ses propres sauvegardes sur ce PC : celles
 de l'ancien compte sont mises de côté et reviennent quand il se reconnecte.
 

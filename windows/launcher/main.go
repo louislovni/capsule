@@ -48,6 +48,11 @@ func main() {
 		return
 	}
 
+	// Capsule's window (Windows 10 / 11): the games, the account, the friends; "--console" keeps the old flow.
+	if !(len(args) > 0 && args[0] == "--console") && runWindow(dir, offline) {
+		return
+	}
+
 	var account *Account
 	if !offline {
 		account, err = signIn(dir)

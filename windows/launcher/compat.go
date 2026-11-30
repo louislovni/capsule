@@ -164,28 +164,31 @@ func clean(s string) string {
 		"ù", "u", "û", "u", "ü", "u", "ç", "c", "À", "A", "É", "E", "È", "E", "Ê", "E", "Ç", "C").Replace(s)
 }
 
-// writeCompat writes DATA/capsule/compat.txt from compat.json beside Capsule.exe; nothing without it.
-func writeCompat(dir string) error {
+// romMatch: one of the player's games, recognised or not.
+type romMatch struct {
+	file  string
+	match *compatGame
+	sha   string
+}
+
+// identifyRoms: compat.json beside Capsule.exe, the player's games (roms, by name) with what each is, and the official
+// carts they own (a hack's base game). The SHA-1s are kept per file version in capsule/sha1.json.
+func identifyRoms(dir string) ([]compatGame, []romMatch, []compatOwned, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "compat.json"))
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 	var file struct {
 		Games []compatGame `json:"games"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 	cachePath := filepath.Join(dir, "capsule", "sha1.json")
 	cache := loadManifest(cachePath)
 	changed := false
 
-	type mine struct {
-		file  string
-		match *compatGame
-		sha   string
-	}
-	var games []mine
+	var games []romMatch
 	var owned []compatOwned
 	entries, _ := os.ReadDir(filepath.Join(dir, "roms"))
 	sort.Slice(entries, func(i, j int) bool { return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name()) })
@@ -236,7 +239,7 @@ func writeCompat(dir string) error {
 		if match != nil && match.Kind == "official" {
 			owned = append(owned, compatOwned{code: code, rev: rev, title: match.Title})
 		}
-		games = append(games, mine{e.Name(), match, sha})
+		games = append(games, romMatch{e.Name(), match, sha})
 	}
 	if changed {
 		os.MkdirAll(filepath.Dir(cachePath), 0o755)
@@ -244,6 +247,16 @@ func writeCompat(dir string) error {
 			os.WriteFile(cachePath, b, 0o644)
 		}
 	}
+	return file.Games, games, owned, nil
+}
+
+// writeCompat writes DATA/capsule/compat.txt from compat.json beside Capsule.exe; nothing without it.
+func writeCompat(dir string) error {
+	all, games, owned, err := identifyRoms(dir)
+	if err != nil {
+		return err
+	}
+	file := struct{ Games []compatGame }{all}
 
 	var out strings.Builder
 	row := func(kind, text, details string) {

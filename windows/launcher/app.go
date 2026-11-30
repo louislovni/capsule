@@ -1,0 +1,333 @@
+package main
+
+// Capsule's window (ui_windows.go) talks to this: a small HTTP server on 127.0.0.1 that serves the page (ui/, built
+// into the program) and its JSON - the games, the account and the saves' sync, the friends - and starts a game. The
+// same on every platform, so it is tested on Linux (app_test.go); only the window itself is Windows'.
+
+import (
+	"embed"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed ui
+var uiFiles embed.FS
+
+type App struct {
+	dir     string
+	offline bool
+	social  *Social
+	bridge  int // the co-op relay and friends' port for pokedaisy.exe (relay.go)
+
+	mu       sync.Mutex
+	account  *Account
+	phase    string // "connexion", "synchro", "pret", "horsligne", "erreur"
+	message  string // what the sync said, or why it couldn't
+	synced   time.Time
+	playing  string // the ROM file being played, "" = none
+	friends  []friendInfo
+	friendAt time.Time
+	launch   func(app *App, file string) error // starts pokedaisy.exe (a test's own)
+}
+
+func newApp(dir string, offline bool) *App {
+	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame}
+	a.bridge = startBridge(a.social)
+	return a
+}
+
+// start: the sign-in and the first sync, in the background (the window is up meanwhile).
+func (a *App) start() {
+	if a.offline {
+		a.set("horsligne", "Hors ligne : pas de synchronisation.")
+		return
+	}
+	go a.signIn()
+}
+
+func (a *App) set(phase, message string) {
+	a.mu.Lock()
+	a.phase, a.message = phase, message
+	if phase == "pret" {
+		a.synced = time.Now()
+	}
+	a.mu.Unlock()
+}
+
+func (a *App) signIn() {
+	a.set("connexion", "Connexion à ton compte…")
+	account, err := signIn(a.dir)
+	if err != nil {
+		a.set("erreur", "Connexion impossible : "+err.Error()+". Les jeux se lancent quand même, sans synchronisation.")
+		return
+	}
+	if err := useAccountFolders(a.dir, account.UID); err != nil {
+		a.set("erreur", "Les dossiers du compte : "+err.Error())
+		return
+	}
+	a.mu.Lock()
+	a.account = account
+	a.mu.Unlock()
+	a.social.mu.Lock()
+	a.social.account = account
+	a.social.mu.Unlock()
+	go a.presenceLoop()
+	a.sync("Récupération des sauvegardes du cloud…")
+}
+
+func (a *App) sync(title string) {
+	a.mu.Lock()
+	account := a.account
+	a.mu.Unlock()
+	if account == nil {
+		return
+	}
+	a.set("synchro", title)
+	report, err := syncSaves(a.dir, account)
+	if err != nil {
+		a.set("erreur", "Échec de la synchronisation : "+err.Error())
+		return
+	}
+	a.set("pret", strings.TrimSpace(report))
+}
+
+// presenceLoop: online on the friends' lists while the window is open (a game's own connection says what's played).
+func (a *App) presenceLoop() {
+	for {
+		a.mu.Lock()
+		playing := a.playing != ""
+		a.mu.Unlock()
+		if !playing {
+			a.social.presence(true)
+		}
+		time.Sleep(60 * time.Second)
+	}
+}
+
+func (a *App) friendList() []friendInfo {
+	a.mu.Lock()
+	signedIn := a.account != nil
+	fresh := time.Since(a.friendAt) < 20*time.Second
+	list := a.friends
+	a.mu.Unlock()
+	if !signedIn || fresh {
+		return list
+	}
+	a.mu.Lock()
+	a.friendAt = time.Now() // one fetch at a time
+	a.mu.Unlock()
+	list = a.social.friendList()
+	a.mu.Lock()
+	a.friends = list
+	a.mu.Unlock()
+	return list
+}
+
+type friendJSON struct {
+	UID     string `json:"uid"`
+	Name    string `json:"name"`
+	Online  bool   `json:"online"`
+	Playing bool   `json:"playing"`
+	Game    string `json:"game"`
+	Mine    string `json:"mine"` // the player's own copy of that game (its file), "" = none
+}
+
+type stateJSON struct {
+	Version  string       `json:"version"`
+	Account  string       `json:"account"`
+	Phase    string       `json:"phase"`
+	Message  string       `json:"message"`
+	Synced   int64        `json:"synced"`
+	Playing  string       `json:"playing"`
+	Games    []libGame    `json:"games"`
+	Friends  []friendJSON `json:"friends"`
+	Folder   string       `json:"folder"`
+	Offline  bool         `json:"offline"`
+	SignedIn bool         `json:"signedIn"`
+}
+
+func (a *App) state() stateJSON {
+	games := library(a.dir)
+	friends := []friendJSON{}
+	for _, f := range a.friendList() {
+		j := friendJSON{UID: f.uid, Name: f.name, Online: f.online, Playing: f.online && f.playing, Game: f.game}
+		for _, g := range games {
+			if f.rom != "" && strings.EqualFold(g.Sha1, f.rom) {
+				j.Mine = g.File
+			}
+		}
+		friends = append(friends, j)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s := stateJSON{Version: version, Phase: a.phase, Message: a.message, Playing: a.playing, Games: games, Friends: friends,
+		Folder: filepath.Join(a.dir, "roms"), Offline: a.offline, SignedIn: a.account != nil}
+	if a.account != nil {
+		s.Account = a.account.Email
+	}
+	if !a.synced.IsZero() {
+		s.Synced = a.synced.Unix()
+	}
+	if s.Games == nil {
+		s.Games = []libGame{}
+	}
+	return s
+}
+
+// play: the game started, its saves sent up as they change, and once more when it's closed.
+func (a *App) play(file string) error {
+	if file == "" || strings.ContainsAny(file, `/\`) || !romExts[strings.ToLower(filepath.Ext(file))] {
+		return fmt.Errorf("jeu inconnu")
+	}
+	if _, err := os.Stat(filepath.Join(a.dir, "roms", file)); err != nil {
+		return fmt.Errorf("ce jeu n'est plus dans le dossier roms")
+	}
+	a.mu.Lock()
+	if a.playing != "" {
+		a.mu.Unlock()
+		return fmt.Errorf("un jeu est déjà lancé")
+	}
+	a.playing = file
+	a.mu.Unlock()
+	markPlayed(a.dir, file, time.Now())
+	if err := a.launch(a, file); err != nil {
+		a.mu.Lock()
+		a.playing = ""
+		a.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// startGame: pokedaisy.exe beside this program, straight into the game; the window is told when it's closed.
+func startGame(a *App, file string) error {
+	cmd := exec.Command(filepath.Join(a.dir, "pokedaisy.exe"), "--data", a.dir, filepath.Join(a.dir, "roms", file))
+	cmd.Dir = a.dir
+	if a.bridge != 0 {
+		cmd.Env = append(os.Environ(), fmt.Sprintf("CAPSULE_BRIDGE=%d", a.bridge))
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("le jeu ne démarre pas : %v", err)
+	}
+	a.mu.Lock()
+	account := a.account
+	a.mu.Unlock()
+	done := make(chan struct{})
+	watching := make(chan struct{})
+	if account != nil {
+		go func() {
+			watchSaves(a.dir, account, 10*time.Second, 5*time.Second, done)
+			close(watching)
+		}()
+	} else {
+		close(watching)
+	}
+	go func() {
+		cmd.Wait()
+		close(done)
+		<-watching
+		a.sync("Envoi des sauvegardes…") // before the game counts as over: closing the window waits for it
+		a.mu.Lock()
+		a.playing = ""
+		a.mu.Unlock()
+	}()
+	return nil
+}
+
+func (a *App) isPlaying() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.playing != ""
+}
+
+func (a *App) switchAccount() {
+	a.mu.Lock()
+	busy := a.playing != ""
+	a.mu.Unlock()
+	if busy || a.offline {
+		return
+	}
+	signOut(a.dir)
+	a.mu.Lock()
+	a.account = nil
+	a.friends = nil
+	a.mu.Unlock()
+	a.social.mu.Lock()
+	a.social.account = nil
+	a.social.mu.Unlock()
+	go a.signIn()
+}
+
+func (a *App) handler() http.Handler {
+	mux := http.NewServeMux()
+	page, _ := fs.Sub(uiFiles, "ui")
+	mux.Handle("/", http.FileServer(http.FS(page)))
+	reply := func(w http.ResponseWriter, v any) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(v)
+	}
+	body := func(r *http.Request) map[string]string {
+		m := map[string]string{}
+		json.NewDecoder(http.MaxBytesReader(nil, r.Body, 4096)).Decode(&m)
+		return m
+	}
+	// Only this page's own requests: a POST from another site can't start a game (no CORS, JSON body, same origin).
+	post := func(f func(r *http.Request) (any, error)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.Header.Get("Content-Type") != "application/json" {
+				http.Error(w, "", http.StatusMethodNotAllowed)
+				return
+			}
+			v, err := f(r)
+			if err != nil {
+				reply(w, map[string]string{"error": err.Error()})
+				return
+			}
+			reply(w, v)
+		}
+	}
+	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state()) })
+	mux.HandleFunc("/api/play", post(func(r *http.Request) (any, error) {
+		return map[string]bool{"ok": true}, a.play(body(r)["file"])
+	}))
+	mux.HandleFunc("/api/open", post(func(r *http.Request) (any, error) {
+		switch body(r)["what"] {
+		case "roms":
+			openBrowser(filepath.Join(a.dir, "roms"))
+		case "saves":
+			openBrowser(filepath.Join(a.dir, "saves"))
+		case "lisezmoi":
+			openBrowser(filepath.Join(a.dir, "LISEZMOI.txt"))
+		}
+		return map[string]bool{"ok": true}, nil
+	}))
+	mux.HandleFunc("/api/sync", post(func(r *http.Request) (any, error) {
+		go a.sync("Synchronisation…")
+		return map[string]bool{"ok": true}, nil
+	}))
+	mux.HandleFunc("/api/account", post(func(r *http.Request) (any, error) {
+		a.switchAccount()
+		return map[string]bool{"ok": true}, nil
+	}))
+	return mux
+}
+
+// serve: the page's server on a free port of 127.0.0.1; its address.
+func (a *App) serve() (string, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	go http.Serve(ln, a.handler())
+	return "http://" + ln.Addr().String() + "/", nil
+}

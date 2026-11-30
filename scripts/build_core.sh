@@ -117,9 +117,12 @@ windows)
 	cmake --build "$ROOT/build/win-frontend" -j 4
 	VERSION="${CAPSULE_VERSION:-dev}"
 	# The cloud sync against a fake Firestore first (cloud_test.go): two devices, clock footers, conflicts.
+	# The window (WebView2, github.com/jchv/go-webview2): its modules fetched and checked here (-mod=mod fills go.sum).
+	export GOFLAGS=-mod=mod
 	(cd "$ROOT/windows/launcher" && go test ./...)
+	(cd "$ROOT/windows/launcher" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...)
 	(cd "$ROOT/windows/launcher" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
-		-ldflags "-s -w -X main.version=$VERSION -X main.googleClientID=${GOOGLE_DESKTOP_CLIENT_ID:-} -X main.googleClientSecret=${GOOGLE_DESKTOP_CLIENT_SECRET:-}" \
+		-ldflags "-H windowsgui -s -w -X main.version=$VERSION -X main.googleClientID=${GOOGLE_DESKTOP_CLIENT_ID:-} -X main.googleClientSecret=${GOOGLE_DESKTOP_CLIENT_SECRET:-}" \
 		-o "$ROOT/build/win-launcher/Capsule.exe" .)
 
 	PKG="$ROOT/build/win-package/Capsule"

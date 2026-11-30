@@ -79,6 +79,18 @@ OkHttp 4.12.0  -  https://square.github.io/okhttp/
   The Android app's WebSockets to the co-op relay (a Gradle dependency, with
   Okio). Copyright 2019 Square, Inc. Apache License 2.0.
 
+go-webview2 and go-winloader  -  https://github.com/jchv/go-webview2
+  Capsule.exe's window on Windows (WebView2, built into the program).
+  go-webview2: Copyright John Chadwick and the webview authors, MIT License.
+  go-winloader: Copyright 2021 John Chadwick, ISC License.
+
+golang.org/x/sys  -  https://github.com/golang/sys
+  Windows calls for the window above. Copyright The Go Authors, BSD 3-Clause.
+
+Inter and Bricolage Grotesque  -  https://fonts.google.com
+  The window's fonts, loaded from Google Fonts when online (SIL Open Font
+  License 1.1); not shipped.
+
 Wrangler  -  https://github.com/cloudflare/workers-sdk
   relay/: the tool that runs and deploys the co-op relay (a development
   dependency, not shipped). Copyright Cloudflare, Inc. MIT or Apache 2.0.
