@@ -28,7 +28,6 @@ var (
 	procPostMessageW       = user32.NewProc("PostMessageW")
 	procAllowSetForeground = user32.NewProc("AllowSetForegroundWindow")
 	procIsWindow           = user32.NewProc("IsWindow")
-	procGetClientRect      = user32.NewProc("GetClientRect")
 	procCallWindowProcW    = user32.NewProc("CallWindowProcW")
 )
 
@@ -56,14 +55,14 @@ type embedder struct {
 	in         bool    // over the slot, owned by host
 	float      bool    // the player wants it apart
 	x, y, w, h int     // the slot, in the page's pixels; w = 0: not shown
-	pageW      int     // the page's width in its pixels (the scale to the window's)
+	scale      int     // the page's pixel to the window's, in thousandths (its devicePixelRatio)
 	oldProc    uintptr
-	log        *os.File // capsule/embed-capsule.log: what was found and posted (the first 400 lines)
+	log        *os.File // capsule/embed-capsule.log: what was found and posted (the first 3000 lines)
 	logged     int
 }
 
 func (e *embedder) logf(format string, a ...any) {
-	if e.log == nil || e.logged >= 400 {
+	if e.log == nil || e.logged >= 3000 {
 		return
 	}
 	e.logged++
@@ -88,9 +87,9 @@ func newEmbedder(host uintptr, dispatch func(func()), dir string) *embedder {
 func (e *embedder) hooks() *gameEmbed {
 	return &gameEmbed{
 		started: e.started,
-		place: func(x, y, w, h, pageW int) {
+		place: func(x, y, w, h, scale int) {
 			e.dispatch(func() {
-				e.x, e.y, e.w, e.h, e.pageW = x, y, w, h, pageW
+				e.x, e.y, e.w, e.h, e.scale = x, y, w, h, scale
 				e.apply()
 			})
 		},
@@ -202,23 +201,22 @@ func (e *embedder) apply() {
 	if e.game == 0 || !e.in {
 		return
 	}
-	if e.w <= 0 || e.h <= 0 || e.pageW <= 0 {
+	if e.w <= 0 || e.h <= 0 {
 		ok, _, err := procPostMessageW.Call(e.game, embedHide, 0, 0)
 		e.logf("hide: posted %d %v", ok, err)
 		return
 	}
-	// the page's pixels to the window's client area's (its width over the page's): the game puts itself there, wherever
-	// this window is (main.c's embed_tick)
-	var c rect
-	procGetClientRect.Call(e.host, uintptr(unsafe.Pointer(&c)))
-	s := float64(c.right) / float64(e.pageW)
+	// the page's pixels to the window's client area's: its devicePixelRatio (not its width over this window's: one
+	// changes before the other as the window is resized, and a slot sent in between went to the wrong size). The game
+	// puts itself there, wherever this window is (main.c's embed_tick).
+	s := float64(e.scale) / 1000
 	if s <= 0 {
 		s = 1
 	}
 	px := func(v int) int32 { return int32(float64(v)*s + 0.5) }
 	pack := func(a, b int32) uintptr { return uintptr(uint32(uint16(a)) | uint32(uint16(b))<<16) }
 	ok, _, err := procPostMessageW.Call(e.game, embedPlace, pack(px(e.x), px(e.y)), pack(px(e.w), px(e.h)))
-	e.logf("place: page %d,%d %dx%d of %d, client %d -> %d,%d %dx%d posted %d %v", e.x, e.y, e.w, e.h, e.pageW, c.right,
+	e.logf("place: page %d,%d %dx%d at %.3f -> %d,%d %dx%d posted %d %v", e.x, e.y, e.w, e.h, s,
 		px(e.x), px(e.y), px(e.w), px(e.h), ok, err)
 }
 

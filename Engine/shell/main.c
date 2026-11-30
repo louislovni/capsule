@@ -387,11 +387,11 @@ static struct {
   int x, y, w, h; // the slot, in Capsule's client area
   Uint32 since;
   HWND hwnd;
-  FILE *log; // capsule/embed-jeu.log: what it was told and where it went (the first 400 lines)
+  FILE *log; // capsule/embed-jeu.log: what it was told and where it went (the first 3000 lines)
   int logged;
 } embed;
 static void embed_log(const char *fmt, ...) {
-  if (!embed.log || embed.logged >= 400)
+  if (!embed.log || embed.logged >= 3000)
     return;
   va_list ap;
   va_start(ap, fmt);

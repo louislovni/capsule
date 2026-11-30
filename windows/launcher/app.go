@@ -52,7 +52,7 @@ type App struct {
 	fetchCollection func(account *Account) (bank, dex []byte, err error)
 
 	// The game's window inside this one (embed_windows.go; nil elsewhere): the game's process (0 = it ended), where the
-	// page's game slot is (the page's pixels and its width; w = 0: not shown), and the game in a window of its own.
+	// page's game slot is (the page's pixels and its scale; w = 0: not shown), and the game in a window of its own.
 	embed *gameEmbed
 	float bool // "Fenêtre séparée": the game in its own window
 }
@@ -60,7 +60,7 @@ type App struct {
 // gameEmbed: what the window does with the game's (ui_windows.go fills it in).
 type gameEmbed struct {
 	started func(pid int)
-	place   func(x, y, w, h, pageW int)
+	place   func(x, y, w, h, scale int) // scale: the page's devicePixelRatio, in thousandths
 	free    func(float bool)
 }
 
@@ -490,13 +490,13 @@ func (a *App) handler() http.Handler {
 		b := body(r)
 		return map[string]bool{"ok": true}, a.play(b["file"], b["join"])
 	}))
-	// Where the page's game slot is, in its pixels, and the page's width (w = 0: the slot isn't shown): the game's window
-	// goes there.
+	// Where the page's game slot is, in its pixels, and its devicePixelRatio (w = 0: the slot isn't shown): the game's
+	// window goes there.
 	mux.HandleFunc("/api/gamerect", post(func(r *http.Request) (any, error) {
 		b := body(r)
 		n := func(k string) int { v, _ := strconv.Atoi(b[k]); return v }
 		if a.embed != nil {
-			a.embed.place(n("x"), n("y"), n("w"), n("h"), n("page"))
+			a.embed.place(n("x"), n("y"), n("w"), n("h"), n("scale"))
 		}
 		return map[string]bool{"ok": true}, nil
 	}))

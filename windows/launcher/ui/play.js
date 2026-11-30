@@ -259,14 +259,14 @@ async function playTick() {
 setInterval(playTick, 500);
 
 // The game's slot, told to Capsule.exe whenever it moves or shows / hides: its window follows it (in the page's
-// pixels, with the page's width for the scale). Hidden (another page, no game, the game apart): w = 0.
+// pixels, with the page's devicePixelRatio for the window's). Hidden (another page, no game, the game apart): w = 0.
 let slotSent = "";
 function sendSlot() {
   const slot = $("playCenter");
   const shown = window.capsuleView === "play" && state && state.playing && state.embedded && !document.hidden;
   const r = slot.getBoundingClientRect();
   const v = shown && r.width > 0 ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : { x: 0, y: 0, w: 0, h: 0 };
-  const body = { x: String(v.x), y: String(v.y), w: String(v.w), h: String(v.h), page: String(window.innerWidth) };
+  const body = { x: String(v.x), y: String(v.y), w: String(v.w), h: String(v.h), scale: String(Math.round((window.devicePixelRatio || 1) * 1000)) };
   const key = JSON.stringify(body);
   if (key === slotSent) return;
   slotSent = key;
