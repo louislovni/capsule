@@ -96,6 +96,11 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 	target_compile_definitions(test_pkpatch PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 	add_test(NAME pkpatch COMMAND test_pkpatch)
 
+	add_executable(test_dsitems tests/test_dsitems.cpp)
+	target_include_directories(test_dsitems PRIVATE ${ENGINE_DIR}/dsdata)
+	set_target_properties(test_dsitems PROPERTIES CXX_STANDARD 17)
+	add_test(NAME dsitems COMMAND test_dsitems)
+
 	add_executable(test_coop tests/test_coop.c)
 	target_link_libraries(test_coop PRIVATE capsulecore m)
 	target_include_directories(test_coop PRIVATE coop third_party/monocypher pkcore tests)

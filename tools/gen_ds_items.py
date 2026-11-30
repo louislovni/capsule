@@ -119,10 +119,30 @@ def headers(arm9, nevents, nscripts, events_at, scripts_at):
     raise SystemExit('no map header table')
 
 
+# Key items: lying about with the item-ball script, one is an event's (Platinum's Lunar Wing, hidden by its flag until
+# then), not an item to pick up.
+KEY4 = set(range(428, 485)) | set(range(501, 537))
+KEY5 = set(range(428, 468)) | set(range(616, 639))
+
+
+def set_flag(d, setvar_at, call, op, limit, after=(4,), before=(4,)):
+    """The gift's own flag: a SetFlag right after the call that gives it, or right before the call or the item's SetVar
+    (some set it first) - not one further on, which can be the next script's (a flag set long before the gift). An
+    item kept for good (a TM / HM, a key item) goes by the bag instead (0): a flag set near it wasn't always its own.
+    after / before: where the SetFlag starts from the call / the SetVar (Black / White push 0x8000 and 0x8001 around
+    the call: 8 bytes each side)."""
+    for j in [call + a for a in after] + [call - 4] + [setvar_at - b for b in before]:
+        if 0 <= j and j + 4 <= len(d) and d[j] == op and d[j + 1] == 0:
+            f, = struct.unpack_from('<H', d, j + 2)
+            if 0x40 < f < limit:
+                return f
+    return 0
+
+
 def gifts(d, setvar, give, unique):
     """People's gifts in a map's script file: SetVar 0x8004 = item, then (within a few commands) the common script that
-    gives it, and the SetFlag that marks it given (a flag past the map's own temporary ones). A gift with no flag counts
-    only for an item kept for good (a TM / HM, a key item): the bag then says whether it was given."""
+    gives it, and the SetFlag that marks it given (set_flag). A gift with no flag counts only for an item kept for good
+    (a TM / HM, a key item): the bag then says whether it was given."""
     out, seen = [], set()
     head = bytes([setvar, 0, 4, 0x80])
     i = d.find(head)
@@ -134,14 +154,7 @@ def gifts(d, setvar, give, unique):
             if j >= 0 and (call < 0 or j < call):
                 call = j
         if 0 < item < 600 and call >= 0:
-            flag = 0
-            # after the gift first, then before it (some set the flag first)
-            for j in list(range(call + 4, min(len(d) - 4, call + 4 + 24))) + list(range(call - 4, max(0, i - 16) - 1, -1)):
-                if d[j] == 0x1E and d[j + 1] == 0:
-                    f, = struct.unpack_from('<H', d, j + 2)
-                    if 0x40 < f < 2912:
-                        flag = f
-                        break
+            flag = 0 if item in unique else set_flag(d, i, call, 0x1E, 2912)
             if (flag or item in unique) and (item, flag) not in seen:
                 seen.add((item, flag))
                 out.append((item, flag, 2))
@@ -179,7 +192,7 @@ def game(path, ev_file, scr_file, setvar, ball_file, hidden_sig, hidden_flag_bas
         out = []
         for o in ob:
             script, flag = o[5], o[4]
-            if 7000 <= script < 7000 + len(balls) and balls[script - 7000] and flag:
+            if 7000 <= script < 7000 + len(balls) and balls[script - 7000] and flag and balls[script - 7000] not in KEY4:
                 out.append((balls[script - 7000], flag, 0))
         for script, kind in bg:
             if 8000 <= script < 8000 + len(hidden):
@@ -195,7 +208,7 @@ def unova(path, ev_file, scr_file, ball_file):
     events file: u32 size, u8 counts (bg, objects, warps, triggers), bg events of 0x14 bytes, objects of 0x24. Item
     balls: an object with script 7000 + n, entry n of ball_file (SetVar 0x800C = item), hidden by its flag; hidden
     items: a bg event with script 8000 + n, entry n of the next file (SetVar 0x8000 = item, 0x8002 = its flag).
-    Gifts: SetVar 0x8000 = item, 0x8001 = quantity, then the std script that gives it (2805 - 2807)."""
+    Gifts: SetVar 0x8000 = item, 0x8001 = quantity, then the std script that gives it (2805, 2806)."""
     r = NDS(path)
     zones, scripts = narc(r.file(ev_file)), narc(r.file(scr_file))
     hdr = narc(r.file('a/0/1/2'))[0]
@@ -229,7 +242,7 @@ def unova(path, ev_file, scr_file, ball_file):
                 if p + 0x24 > len(data):
                     break
                 flag, script = struct.unpack_from('<HH', data, p + 8)
-                if 7000 <= script < 7000 + len(balls) and balls[script - 7000] and flag:
+                if 7000 <= script < 7000 + len(balls) and balls[script - 7000] and flag and balls[script - 7000] not in KEY5:
                     out.append((balls[script - 7000], flag, 0))
             for i in range(nb):
                 script, kind = struct.unpack_from('<HH', data, 8 + 0x14 * i)
@@ -249,18 +262,12 @@ def gifts5(d, unique):
     while i >= 0:
         item, = struct.unpack_from('<H', d, i + 4) if i + 6 <= len(d) else (0,)
         call = -1
-        for c in (0xAF5, 0xAF6, 0xAF7):
+        for c in (0xAF5, 0xAF6):   # 2805 / 2806; 2807 is a found item's (its flag in 0x8002)
             j = d.find(struct.pack('<HH', 0x1C, c), i + 6, i + 6 + 24)
             if j >= 0 and (call < 0 or j < call):
                 call = j
         if 0 < item < 640 and call >= 0:
-            flag = 0
-            for j in list(range(call + 4, min(len(d) - 4, call + 4 + 24))) + list(range(call - 4, max(0, i - 16) - 1, -1)):
-                if d[j] == 0x23 and d[j + 1] == 0:
-                    f, = struct.unpack_from('<H', d, j + 2)
-                    if 0x40 < f < 0x1000:
-                        flag = f
-                        break
+            flag = 0 if item in unique else set_flag(d, i, call, 0x23, 0x1000, after=(12, 4), before=(12, 4))
             if (flag or item in unique) and (item, flag) not in seen:
                 seen.add((item, flag))
                 out.append((item, flag, 2))
