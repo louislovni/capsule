@@ -2423,7 +2423,7 @@ RETRO_API int retro_pd_assist(char* out,int cap){
     if(ds_unova(companionGame)?unovaBall:item.pocket==6)balls+=item.count;
   }
   const bool pc=game&&pk_nds_call_supported(game)&&nds->cpu(ds::Cpu::ARM9).itcm_size>=0x02000000;
-  // The map's item balls and hidden items (items_gen.h, by map header), those still to take first.
+  // The map's item balls, hidden items and people's gifts (items_gen.h, by map header), those still to take first.
   b.raw("],\"items\":[");
   int itemsLeft=0;
   {
@@ -2436,10 +2436,12 @@ RETRO_API int retro_pd_assist(char* out,int cap){
       int k=0;
       for(int pass=0;pass<2;++pass)
         for(int i=r.start;i<r.start+r.count;++i){
-          const bool got=ds_event_flag(s,list[i].flag);
+          // a gift with no flag of its own (a TM, a key item): given once it is in the bag
+          const bool got=list[i].flag?ds_event_flag(s,list[i].flag)
+            :std::any_of(s.bag.begin(),s.bag.end(),[&](const auto& it){return it.id==list[i].item&&it.count>0;});
           if(got!=(pass==1))continue;
           b.raw(k++?",{\"name\":":"{\"name\":");b.str(item(list[i].item));
-          b.raw(",\"kind\":");b.str(list[i].kind?"Caché":"Au sol");
+          b.raw(",\"kind\":");b.str(list[i].kind==2?"Donné":list[i].kind?"Caché":"Au sol");
           b.fmt(",\"got\":%s}",got?"true":"false");
           if(!got)++itemsLeft;
         }
