@@ -3,10 +3,11 @@
 package main
 
 // The game inside Capsule's window: pokedaisy.exe started with CAPSULE_EMBED=1 opens its window hidden and borderless
-// (main.c's embed_tick); this finds it (its process's SDL window), makes it a child of this window and keeps it over
-// the "En jeu" screen's game slot, where the page says the slot is (/api/gamerect). "Fenêtre séparée" lets it go (an
-// ordinary window again, which the game then shows), and so does closing this window while the game runs: a child
-// window would be destroyed with it.
+// (main.c's embed_tick); this finds it (its process's SDL window) and keeps it over the "En jeu" screen's game slot,
+// where the page says the slot is (/api/gamerect): a window owned by this one (on top of it, hidden with it, out of
+// the taskbar), moved with it. Not a child window: one in another process shares its input with this one and drew
+// only part of its picture. "Fenêtre séparée" lets it go (an ordinary window again, which the game then shows), and
+// so does closing this window while the game runs.
 
 import (
 	"sync/atomic"
@@ -22,10 +23,9 @@ var (
 	procGetClassNameW      = user32.NewProc("GetClassNameW")
 	procGetWindowLongPtrW  = user32.NewProc("GetWindowLongPtrW")
 	procSetWindowLongPtrW  = user32.NewProc("SetWindowLongPtrW")
-	procSetParent          = user32.NewProc("SetParent")
+	procClientToScreen     = user32.NewProc("ClientToScreen")
 	procSetWindowPos       = user32.NewProc("SetWindowPos")
 	procShowWindow         = user32.NewProc("ShowWindow")
-	procSetFocus           = user32.NewProc("SetFocus")
 	procSetForeground      = user32.NewProc("SetForegroundWindow")
 	procIsWindow           = user32.NewProc("IsWindow")
 	procGetClientRect      = user32.NewProc("GetClientRect")
@@ -36,12 +36,15 @@ var (
 const (
 	gwlStyle    = ^uintptr(15) // GWL_STYLE (-16)
 	gwlpWndProc = ^uintptr(3)  // GWLP_WNDPROC (-4)
+	gwlExStyle  = ^uintptr(19) // GWL_EXSTYLE (-20)
+	gwlpOwner   = ^uintptr(7)  // GWLP_HWNDPARENT (-8): a top-level window's owner
 
 	wsChild            = 0x40000000
 	wsPopup            = 0x80000000
-	wsClipSiblings     = 0x04000000
 	wsOverlappedWindow = 0x00CF0000
 	wsVisible          = 0x10000000
+	wsExToolWindow     = 0x00000080
+	wsExAppWindow      = 0x00040000
 
 	swpNoZOrder     = 0x0004
 	swpNoActivate   = 0x0010
@@ -50,8 +53,8 @@ const (
 
 	swHide = 0
 
-	wmClose    = 0x0010
-	wmActivate = 0x0006
+	wmClose            = 0x0010
+	wmWindowPosChanged = 0x0047
 )
 
 type rect struct{ left, top, right, bottom int32 }
@@ -64,7 +67,7 @@ type embedder struct {
 
 	pid        atomic.Int64
 	game       uintptr // the game's window, once found
-	in         bool    // made a child of host
+	in         bool    // over the slot, owned by host
 	float      bool    // the player wants it apart
 	x, y, w, h int     // the slot, in the page's pixels; w = 0: not shown
 	pageW      int     // the page's width in its pixels (the scale to the window's)
@@ -162,13 +165,15 @@ func (e *embedder) attach() {
 		return
 	}
 	style, _, _ := procGetWindowLongPtrW.Call(e.game, gwlStyle)
-	style = style&^(wsPopup|wsOverlappedWindow|wsVisible) | wsChild | wsClipSiblings
+	style = style&^(wsChild|wsOverlappedWindow|wsVisible) | wsPopup
 	procSetWindowLongPtrW.Call(e.game, gwlStyle, style)
-	procSetParent.Call(e.game, e.host)
+	ex, _, _ := procGetWindowLongPtrW.Call(e.game, gwlExStyle)
+	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExAppWindow|wsExToolWindow)
+	procSetWindowLongPtrW.Call(e.game, gwlpOwner, e.host)
 	e.in = true
 	e.apply()
 	if e.w > 0 {
-		procSetFocus.Call(e.game)
+		procSetForeground.Call(e.game) // the keyboard to the game
 	}
 }
 
@@ -181,10 +186,11 @@ func (e *embedder) detach() {
 		e.game = 0
 		return
 	}
-	procSetParent.Call(e.game, 0)
+	procSetWindowLongPtrW.Call(e.game, gwlpOwner, 0)
 	style, _, _ := procGetWindowLongPtrW.Call(e.game, gwlStyle)
-	style = style&^(wsChild|wsPopup) | wsOverlappedWindow
-	procSetWindowLongPtrW.Call(e.game, gwlStyle, style)
+	procSetWindowLongPtrW.Call(e.game, gwlStyle, style&^(wsChild|wsPopup)|wsOverlappedWindow)
+	ex, _, _ := procGetWindowLongPtrW.Call(e.game, gwlExStyle)
+	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExToolWindow|wsExAppWindow)
 	// its usual size, over the middle of where Capsule's window is
 	var r rect
 	procGetWindowRect.Call(e.host, uintptr(unsafe.Pointer(&r)))
@@ -202,27 +208,30 @@ func (e *embedder) apply() {
 		procShowWindow.Call(e.game, swHide)
 		return
 	}
-	// the page's pixels to the window's: its client width over the page's
+	// the page's pixels to the window's (its client width over the page's), then to the screen's
 	var c rect
 	procGetClientRect.Call(e.host, uintptr(unsafe.Pointer(&c)))
 	s := float64(c.right) / float64(e.pageW)
 	if s <= 0 {
 		s = 1
 	}
-	px := func(v int) uintptr { return uintptr(int(float64(v)*s + 0.5)) }
-	procSetWindowPos.Call(e.game, 0, px(e.x), px(e.y), px(e.w), px(e.h), swpFrameChanged|swpShowWindow|swpNoActivate)
+	px := func(v int) int32 { return int32(float64(v)*s + 0.5) }
+	pt := struct{ x, y int32 }{px(e.x), px(e.y)}
+	procClientToScreen.Call(e.host, uintptr(unsafe.Pointer(&pt)))
+	procSetWindowPos.Call(e.game, 0, uintptr(pt.x), uintptr(pt.y), uintptr(px(e.w)), uintptr(px(e.h)),
+		swpNoZOrder|swpFrameChanged|swpShowWindow|swpNoActivate)
 }
 
-// embedProc: Capsule's window's own procedure, and around it: closed, the game's window let go first (it goes on, a
-// window of its own); brought back to the front, the keyboard to the game when it shows.
+// embedProc: Capsule's window's own procedure, and around it: moved or resized, the game's window goes with it;
+// closed, the game's window let go first (it goes on, a window of its own).
 func embedProc(hwnd, msg, wp, lp uintptr) uintptr {
 	e := hostEmbed
 	if msg == wmClose {
 		e.detach()
 	}
 	r, _, _ := procCallWindowProcW.Call(e.oldProc, hwnd, msg, wp, lp)
-	if msg == wmActivate && wp&0xFFFF != 0 && e.in && e.w > 0 {
-		procSetFocus.Call(e.game)
+	if msg == wmWindowPosChanged && e.in {
+		e.apply()
 	}
 	return r
 }

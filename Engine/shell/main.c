@@ -372,10 +372,9 @@ static void script_keys(void) {
   tick++;
 }
 #if defined(_WIN32) && defined(CAPSULE_COOP)
-// Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe takes it into its
-// own, in the "En jeu" screen's middle (the launcher's embed_windows.go: a child window it moves with the page). Once
-// in, the game takes the keyboard (and again at each click on it); not taken in after 5 seconds (an older launcher),
-// or let go (Capsule's window closed, "Fenêtre séparée"), it is an ordinary window again.
+// Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe keeps it over the
+// "En jeu" screen's middle (the launcher's embed_windows.go: a window it owns, moved with its own). Not taken in after
+// 5 seconds (an older launcher), or let go (Capsule's window closed, "Fenêtre séparée"), it is an ordinary window again.
 static struct {
   bool wanted, in, shown;
   Uint32 since;
@@ -396,9 +395,7 @@ static void embed_tick(void) {
     if (!embed.hwnd)
       return;
   }
-  bool in = GetParent(embed.hwnd) != NULL && (GetWindowLongPtrW(embed.hwnd, GWL_STYLE) & WS_CHILD);
-  if (in && !embed.in)
-    SetFocus(embed.hwnd);
+  bool in = GetWindow(embed.hwnd, GW_OWNER) != NULL;
   if (!in && (embed.in || (!embed.shown && SDL_GetTicks() - embed.since > 5000))) {
     // on its own: a framed window of its usual size, shown (the launcher has set its style back when it let it go)
     if (!embed.in) {
@@ -411,21 +408,17 @@ static void embed_tick(void) {
   }
   embed.in = in;
 }
-static void embed_click(void) {
-  if (embed.in && embed.hwnd)
-    SetFocus(embed.hwnd);
-}
 // Not on the screen (hidden by Capsule's other pages, not yet taken in, or Capsule's window minimized): presents don't
 // wait for the refresh there, so the frames go by the timer.
 static bool embed_unseen(void) {
   if (!embed.wanted || !embed.hwnd)
     return embed.wanted && !embed.shown;
-  return !IsWindowVisible(embed.hwnd) || IsIconic(GetAncestor(embed.hwnd, GA_ROOT));
+  HWND owner = GetWindow(embed.hwnd, GW_OWNER);
+  return !IsWindowVisible(embed.hwnd) || (owner && IsIconic(owner));
 }
 #else
 static void embed_start(void) {}
 static void embed_tick(void) {}
-static void embed_click(void) {}
 static bool embed_unseen(void) { return false; }
 #endif
 static void events(void) {
@@ -435,8 +428,6 @@ static void events(void) {
   while (SDL_PollEvent(&e)) {
     if (e.type == SDL_QUIT)
       running = 0;
-    if (e.type == SDL_MOUSEBUTTONDOWN)
-      embed_click();
     if (e.type == SDL_DROPFILE) { // a patch (or a game) dropped on the window: the game list takes it
       snprintf(droppedFile, sizeof droppedFile, "%s", e.drop.file);
       SDL_free(e.drop.file);
