@@ -373,16 +373,31 @@ static void script_keys(void) {
 }
 #if defined(_WIN32) && defined(CAPSULE_COOP)
 // Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe keeps it over the
-// "En jeu" screen's middle (the launcher's embed_windows.go: a window it owns, moved with its own). Not taken in after
-// 5 seconds (an older launcher), or let go (Capsule's window closed, "Fenêtre séparée"), it is an ordinary window again.
+// "En jeu" screen's middle (the launcher's embed_windows.go). Capsule makes it a window it owns and posts where it goes
+// (screen pixels; the game moves, sizes, shows and hides itself through SDL, which then knows its own size: moved from
+// another process, its pictures stayed at the old size), or that it goes apart ("Fenêtre séparée", Capsule closed): an
+// ordinary framed window again. Not placed after 5 seconds (an older launcher): on its own too.
+#define EMBED_PLACE (WM_APP + 0x343) // wParam: x | y << 16, lParam: w | h << 16 (signed 16 bits each)
+#define EMBED_HIDE (WM_APP + 0x344)
+#define EMBED_APART (WM_APP + 0x345)
 static struct {
-  bool wanted, in, shown;
+  bool wanted, placed, apart, raised;
   Uint32 since;
   HWND hwnd;
 } embed;
 static void embed_start(void) {
   embed.wanted = getenv("CAPSULE_EMBED") && !strcmp(getenv("CAPSULE_EMBED"), "1");
   embed.since = SDL_GetTicks();
+  if (embed.wanted)
+    SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
+}
+static void embed_go_apart(void) {
+  embed.apart = true;
+  SDL_SetWindowBordered(window, SDL_TRUE);
+  SDL_SetWindowSize(window, 960, 640);
+  SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+  SDL_ShowWindow(window);
+  SDL_RaiseWindow(window);
 }
 static void embed_tick(void) {
   if (!embed.wanted || !window)
@@ -392,29 +407,46 @@ static void embed_tick(void) {
     SDL_VERSION(&info.version);
     if (SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_WINDOWS)
       embed.hwnd = info.info.win.window;
-    if (!embed.hwnd)
-      return;
   }
-  bool in = GetWindow(embed.hwnd, GW_OWNER) != NULL;
-  if (!in && (embed.in || (!embed.shown && SDL_GetTicks() - embed.since > 5000))) {
-    // on its own: a framed window of its usual size, shown (the launcher has set its style back when it let it go)
-    if (!embed.in) {
-      SDL_SetWindowBordered(window, SDL_TRUE);
-      SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    }
-    SDL_ShowWindow(window);
-    SDL_RaiseWindow(window);
-    embed.shown = true;
-  }
-  embed.in = in;
+  if (!embed.placed && !embed.apart && SDL_GetTicks() - embed.since > 5000)
+    embed_go_apart();
 }
-// Not on the screen (hidden by Capsule's other pages, not yet taken in, or Capsule's window minimized): presents don't
+static void embed_message(const SDL_SysWMmsg *m) {
+  if (!embed.wanted || m->subsystem != SDL_SYSWM_WINDOWS)
+    return;
+  const UINT msg = m->msg.win.msg;
+  if (msg == EMBED_PLACE) {
+    const int x = (short)(m->msg.win.wParam & 0xFFFF), y = (short)((m->msg.win.wParam >> 16) & 0xFFFF);
+    const int w = (short)(m->msg.win.lParam & 0xFFFF), h = (short)((m->msg.win.lParam >> 16) & 0xFFFF);
+    if (embed.apart)
+      SDL_SetWindowBordered(window, SDL_FALSE);
+    embed.placed = true;
+    embed.apart = false;
+    SDL_SetWindowSize(window, w > 0 ? w : 1, h > 0 ? h : 1);
+    SDL_SetWindowPosition(window, x, y);
+    if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)
+      SDL_ShowWindow(window);
+    if (!embed.raised) { // the keyboard to the game when it first shows
+      embed.raised = true;
+      SDL_RaiseWindow(window);
+    }
+  } else if (msg == EMBED_HIDE) {
+    embed.placed = true;
+    if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN))
+      SDL_HideWindow(window);
+  } else if (msg == EMBED_APART) {
+    embed_go_apart();
+  }
+}
+// Not on the screen (hidden by Capsule's other pages, not yet placed, or Capsule's window minimized): presents don't
 // wait for the refresh there, so the frames go by the timer.
 static bool embed_unseen(void) {
-  if (!embed.wanted || !embed.hwnd)
-    return embed.wanted && !embed.shown;
-  HWND owner = GetWindow(embed.hwnd, GW_OWNER);
-  return !IsWindowVisible(embed.hwnd) || (owner && IsIconic(owner));
+  if (!embed.wanted)
+    return false;
+  if (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))
+    return true;
+  HWND owner = embed.hwnd ? GetWindow(embed.hwnd, GW_OWNER) : NULL;
+  return owner && IsIconic(owner);
 }
 #else
 static void embed_start(void) {}
@@ -428,6 +460,10 @@ static void events(void) {
   while (SDL_PollEvent(&e)) {
     if (e.type == SDL_QUIT)
       running = 0;
+#if defined(_WIN32) && defined(CAPSULE_COOP)
+    if (e.type == SDL_SYSWMEVENT)
+      embed_message(e.syswm.msg);
+#endif
     if (e.type == SDL_DROPFILE) { // a patch (or a game) dropped on the window: the game list takes it
       snprintf(droppedFile, sizeof droppedFile, "%s", e.drop.file);
       SDL_free(e.drop.file);

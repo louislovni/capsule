@@ -5,9 +5,8 @@ package main
 // The game inside Capsule's window: pokedaisy.exe started with CAPSULE_EMBED=1 opens its window hidden and borderless
 // (main.c's embed_tick); this finds it (its process's SDL window) and keeps it over the "En jeu" screen's game slot,
 // where the page says the slot is (/api/gamerect): a window owned by this one (on top of it, hidden with it, out of
-// the taskbar), moved with it. Not a child window: one in another process shares its input with this one and drew
-// only part of its picture. "Fenêtre séparée" lets it go (an ordinary window again, which the game then shows), and
-// so does closing this window while the game runs.
+// the taskbar), told where to go as this window and the page move. "Fenêtre séparée" lets it go (an ordinary window
+// again), and so does closing this window while the game runs.
 
 import (
 	"sync/atomic"
@@ -24,34 +23,20 @@ var (
 	procGetWindowLongPtrW  = user32.NewProc("GetWindowLongPtrW")
 	procSetWindowLongPtrW  = user32.NewProc("SetWindowLongPtrW")
 	procClientToScreen     = user32.NewProc("ClientToScreen")
-	procSetWindowPos       = user32.NewProc("SetWindowPos")
-	procShowWindow         = user32.NewProc("ShowWindow")
-	procSetForeground      = user32.NewProc("SetForegroundWindow")
+	procPostMessageW       = user32.NewProc("PostMessageW")
+	procAllowSetForeground = user32.NewProc("AllowSetForegroundWindow")
 	procIsWindow           = user32.NewProc("IsWindow")
 	procGetClientRect      = user32.NewProc("GetClientRect")
-	procGetWindowRect      = user32.NewProc("GetWindowRect")
 	procCallWindowProcW    = user32.NewProc("CallWindowProcW")
 )
 
 const (
-	gwlStyle    = ^uintptr(15) // GWL_STYLE (-16)
 	gwlpWndProc = ^uintptr(3)  // GWLP_WNDPROC (-4)
 	gwlExStyle  = ^uintptr(19) // GWL_EXSTYLE (-20)
 	gwlpOwner   = ^uintptr(7)  // GWLP_HWNDPARENT (-8): a top-level window's owner
 
-	wsChild            = 0x40000000
-	wsPopup            = 0x80000000
-	wsOverlappedWindow = 0x00CF0000
-	wsVisible          = 0x10000000
-	wsExToolWindow     = 0x00000080
-	wsExAppWindow      = 0x00040000
-
-	swpNoZOrder     = 0x0004
-	swpNoActivate   = 0x0010
-	swpFrameChanged = 0x0020
-	swpShowWindow   = 0x0040
-
-	swHide = 0
+	wsExToolWindow = 0x00000080
+	wsExAppWindow  = 0x00040000
 
 	wmClose            = 0x0010
 	wmWindowPosChanged = 0x0047
@@ -160,21 +145,26 @@ func enumGame(h, _ uintptr) uintptr {
 	return 1
 }
 
+// The game's window moves, sizes, shows and hides itself (main.c's embed_message): moved from here, SDL didn't know
+// its new size and its pictures stayed at the old one. These post it where to go.
+const (
+	wmApp      = 0x8000
+	embedPlace = wmApp + 0x343 // wParam: x | y << 16, lParam: w | h << 16 (screen pixels, signed 16 bits)
+	embedHide  = wmApp + 0x344
+	embedApart = wmApp + 0x345
+)
+
 func (e *embedder) attach() {
 	if e.game == 0 || e.in {
 		return
 	}
-	style, _, _ := procGetWindowLongPtrW.Call(e.game, gwlStyle)
-	style = style&^(wsChild|wsOverlappedWindow|wsVisible) | wsPopup
-	procSetWindowLongPtrW.Call(e.game, gwlStyle, style)
+	// owned by this window: over it, hidden with it, out of the taskbar
 	ex, _, _ := procGetWindowLongPtrW.Call(e.game, gwlExStyle)
 	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExAppWindow|wsExToolWindow)
 	procSetWindowLongPtrW.Call(e.game, gwlpOwner, e.host)
+	procAllowSetForeground.Call(uintptr(e.pid.Load())) // the game takes the keyboard as it first shows
 	e.in = true
 	e.apply()
-	if e.w > 0 {
-		procSetForeground.Call(e.game) // the keyboard to the game
-	}
 }
 
 func (e *embedder) detach() {
@@ -187,17 +177,10 @@ func (e *embedder) detach() {
 		return
 	}
 	procSetWindowLongPtrW.Call(e.game, gwlpOwner, 0)
-	style, _, _ := procGetWindowLongPtrW.Call(e.game, gwlStyle)
-	procSetWindowLongPtrW.Call(e.game, gwlStyle, style&^(wsChild|wsPopup)|wsOverlappedWindow)
 	ex, _, _ := procGetWindowLongPtrW.Call(e.game, gwlExStyle)
 	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExToolWindow|wsExAppWindow)
-	// its usual size, over the middle of where Capsule's window is
-	var r rect
-	procGetWindowRect.Call(e.host, uintptr(unsafe.Pointer(&r)))
-	const w, h = 976, 679 // main.c's 960 x 640 and a frame
-	x, y := int(r.left+r.right)/2-w/2, int(r.top+r.bottom)/2-h/2
-	procSetWindowPos.Call(e.game, 0, uintptr(x), uintptr(y), w, h, swpNoZOrder|swpFrameChanged|swpShowWindow)
-	procSetForeground.Call(e.game)
+	procAllowSetForeground.Call(uintptr(e.pid.Load()))
+	procPostMessageW.Call(e.game, embedApart, 0, 0) // framed, its usual size, in the middle of the screen
 }
 
 func (e *embedder) apply() {
@@ -205,7 +188,7 @@ func (e *embedder) apply() {
 		return
 	}
 	if e.w <= 0 || e.h <= 0 || e.pageW <= 0 {
-		procShowWindow.Call(e.game, swHide)
+		procPostMessageW.Call(e.game, embedHide, 0, 0)
 		return
 	}
 	// the page's pixels to the window's (its client width over the page's), then to the screen's
@@ -218,8 +201,8 @@ func (e *embedder) apply() {
 	px := func(v int) int32 { return int32(float64(v)*s + 0.5) }
 	pt := struct{ x, y int32 }{px(e.x), px(e.y)}
 	procClientToScreen.Call(e.host, uintptr(unsafe.Pointer(&pt)))
-	procSetWindowPos.Call(e.game, 0, uintptr(pt.x), uintptr(pt.y), uintptr(px(e.w)), uintptr(px(e.h)),
-		swpNoZOrder|swpFrameChanged|swpShowWindow|swpNoActivate)
+	pack := func(a, b int32) uintptr { return uintptr(uint32(uint16(a)) | uint32(uint16(b))<<16) }
+	procPostMessageW.Call(e.game, embedPlace, pack(pt.x, pt.y), pack(px(e.w), px(e.h)))
 }
 
 // embedProc: Capsule's window's own procedure, and around it: moved or resized, the game's window goes with it;
