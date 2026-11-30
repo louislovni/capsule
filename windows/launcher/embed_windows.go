@@ -5,8 +5,8 @@ package main
 // The game inside Capsule's window: pokedaisy.exe started with CAPSULE_EMBED=1 opens its window hidden and borderless
 // (main.c's embed_tick); this finds it (its process's SDL window) and keeps it over the "En jeu" screen's game slot,
 // where the page says the slot is (/api/gamerect): a window owned by this one (on top of it, hidden with it, out of
-// the taskbar), told where the slot is in this window (it follows this window by itself). "Fenêtre séparée" lets it go (an ordinary window
-// again), and so does closing this window while the game runs.
+// the taskbar), told where the slot is in this window (it follows this window by itself). "Fenêtre séparée" lets it go
+// (an ordinary window again); closing this window closes the game inside it.
 
 import (
 	"sync/atomic"
@@ -202,11 +202,17 @@ func (e *embedder) apply() {
 	procPostMessageW.Call(e.game, embedPlace, pack(px(e.x), px(e.y)), pack(px(e.w), px(e.h)))
 }
 
-// embedProc: Capsule's window's own procedure, and before it: closed, the game's window let go first (it goes on, a
-// window of its own). Moved or resized, nothing to do: the game follows this window by itself.
+// embedProc: Capsule's window's own procedure, and before it: closed while the game is inside it, the game is closed
+// too (one window, not a second left behind): let go of first (an owned window would go with this one, before it
+// saves), hidden, then asked to close - it saves as on its own close, and Capsule sends the saves up once it's gone
+// (ui_windows.go). A game put apart ("Fenêtre séparée") goes on. Moved or resized, nothing to do: the game follows this
+// window by itself.
 func embedProc(hwnd, msg, wp, lp uintptr) uintptr {
-	if msg == wmClose {
-		hostEmbed.detach()
+	if e := hostEmbed; msg == wmClose && e.in && e.game != 0 {
+		procSetWindowLongPtrW.Call(e.game, gwlpOwner, 0)
+		procPostMessageW.Call(e.game, embedHide, 0, 0)
+		procPostMessageW.Call(e.game, wmClose, 0, 0)
+		e.in = false
 	}
 	r, _, _ := procCallWindowProcW.Call(hostEmbed.oldProc, hwnd, msg, wp, lp)
 	return r

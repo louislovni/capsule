@@ -41,7 +41,8 @@ func runWindow(dir string, offline bool) bool {
 	app.start()
 	w.Navigate(addr)
 	w.Run()
-	// Closed while a game runs: the game goes on; its saves still go up when it's closed (the watcher's last push).
+	// Closed while a game runs: the game inside closes too (embed_windows.go; one put apart goes on); its saves go up
+	// once it is closed (the watcher's last push).
 	for i := 0; i < 600 && app.isPlaying(); i++ {
 		time.Sleep(time.Second)
 	}

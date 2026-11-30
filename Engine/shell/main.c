@@ -376,8 +376,9 @@ static void script_keys(void) {
 // "En jeu" screen's middle (the launcher's embed_windows.go). Capsule makes it a window it owns and posts where the slot
 // is in its own window; the game, every frame, puts itself there (Capsule's window moved, resized, or a move missed):
 // it moves, sizes, shows and hides itself through SDL, which then knows its own size (moved from another process, its
-// pictures stayed at the old size). Capsule can also post it goes apart ("Fenêtre séparée", Capsule closed): an
-// ordinary framed window again. Not placed after 5 seconds (an older launcher): on its own too.
+// pictures stayed at the old size). Capsule can also post it goes apart ("Fenêtre séparée"): an ordinary framed window
+// again; Capsule closed, it closes the game (WM_CLOSE: it saves as on its own close). Not placed after 5 seconds (an
+// older launcher): on its own too.
 #define EMBED_PLACE (WM_APP + 0x343) // the slot in Capsule's client area: wParam x | y << 16, lParam w | h << 16
 #define EMBED_HIDE (WM_APP + 0x344)
 #define EMBED_APART (WM_APP + 0x345)
