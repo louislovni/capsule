@@ -133,6 +133,19 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
         else -> info.dex.takeIf { it > 0 }
     }
 
+    /** A hack's form (Unbound's Alolan Sandshrew...): a species past the games' 411 whose National number an earlier one
+     * has - not that Pokémon, for the Pokédex. */
+    private val firstOfNational: Map<Int, Int> by lazy {
+        val m = HashMap<Int, Int>()
+        rom?.let { r -> for (sp in 1 until 2048) r.nationalDex(sp)?.let { n -> if (n > 0 && n !in m) m[n] = sp } }
+        m
+    }
+    fun isHackForm(info: MonInfo): Boolean {
+        if (generation != 3 || info.species <= 411) return false
+        val n = rom?.nationalDex(info.species) ?: return false
+        return firstOfNational[n]?.let { it != info.species } ?: false
+    }
+
     fun mons(box: Int): List<BoxedMon> = (0 until Pk.boxSlots(handle, box)).mapNotNull { slot ->
         val raw = Pk.boxMon(handle, box, slot) ?: return@mapNotNull null
         val info = MonInfo.of(generation, raw) ?: return@mapNotNull null

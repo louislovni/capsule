@@ -123,10 +123,21 @@ final class PokedexStore: ObservableObject {
                 mons.append((mon.species, mon.isShiny, false))
             }
         }
+        // A hack's form (Unbound's Alolan Sandshrew...): a species past the games' 411 whose National number an earlier one
+        // has. It isn't that Pokémon: the Pokédex leaves it out.
+        var firstOf: [Int: Int] = [:]
+        if storage.generation == 3, let rom = rom, mons.contains(where: { $0.species > 411 }) {
+            for species in 1..<2048 {
+                if let number = rom.nationalDex(species: species), number > 0, firstOf[number] == nil {
+                    firstOf[number] = species
+                }
+            }
+        }
         for mon in mons {
             var dex = mon.species
             if storage.generation == 3 {
                 guard let number = rom?.nationalDex(species: mon.species) ?? (mon.species <= 251 ? mon.species : nil) else { continue }
+                if mon.species > 411, let first = firstOf[number], first != mon.species { continue }
                 dex = number
             }
             result.mons.append([dex, mon.shiny ? 1 : 0, mon.team ? 1 : 0])

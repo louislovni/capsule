@@ -30,7 +30,7 @@ object Dex {
             if (!library.saveFile(game).isFile) continue
             val s = runCatching { PcStorage.open(library, game) }.getOrNull() ?: continue
             try {
-                val mons = (0 until s.boxCount).flatMap { b -> s.mons(b).mapNotNull { m -> m.dex?.let { it to m.info.shiny } } } + s.team()
+                val mons = (0 until s.boxCount).flatMap { b -> s.mons(b).mapNotNull { m -> if (s.isHackForm(m.info)) null else m.dex?.let { it to m.info.shiny } } } + s.team()
                 for ((dex, shiny) in mons) if (dex in 1..MAX) records.getOrPut(dex, ::Record).apply { games += game.title; if (shiny) this.shiny = true }
                 s.pokedex()?.let { (caught, seen) ->
                     for (d in caught) if (d in 1..MAX) records.getOrPut(d, ::Record).games += game.title
