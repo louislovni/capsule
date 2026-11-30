@@ -3,10 +3,9 @@
 package main
 
 // The game inside Capsule's window: pokedaisy.exe started with CAPSULE_EMBED=1 opens its window hidden and borderless
-// (main.c's embed_tick); this finds it (its process's SDL window) and keeps it over the "En jeu" screen's game slot,
-// where the page says the slot is (/api/gamerect): a window owned by this one (on top of it, hidden with it, out of
-// the taskbar), told where the slot is in this window (it follows this window by itself). "Fenêtre séparée" lets it go
-// (an ordinary window again); closing this window closes the game inside it.
+// (main.c's embed_tick); this finds it (its process's SDL window) and makes it a child of this window - one window,
+// the game drawn in it, moving with it - told where the "En jeu" screen's game slot is (/api/gamerect): the game puts
+// itself there. "Fenêtre séparée" lets it go (an ordinary window again); closing this window closes the game in it.
 
 import (
 	"fmt"
@@ -28,18 +27,29 @@ var (
 	procPostMessageW       = user32.NewProc("PostMessageW")
 	procAllowSetForeground = user32.NewProc("AllowSetForegroundWindow")
 	procIsWindow           = user32.NewProc("IsWindow")
+	procSetParent          = user32.NewProc("SetParent")
+	procShowWindow         = user32.NewProc("ShowWindow")
+	procSetWindowPos       = user32.NewProc("SetWindowPos")
+	procSetFocus           = user32.NewProc("SetFocus")
 	procCallWindowProcW    = user32.NewProc("CallWindowProcW")
 )
 
 const (
 	gwlpWndProc = ^uintptr(3)  // GWLP_WNDPROC (-4)
 	gwlExStyle  = ^uintptr(19) // GWL_EXSTYLE (-20)
-	gwlpOwner   = ^uintptr(7)  // GWLP_HWNDPARENT (-8): a top-level window's owner
+	gwlStyle    = ^uintptr(15) // GWL_STYLE (-16)
 
-	wsExToolWindow = 0x00000080
-	wsExAppWindow  = 0x00040000
+	wsChild        = 0x40000000
+	wsPopup        = 0x80000000
+	wsClipSiblings = 0x04000000
 
-	wmClose = 0x0010
+	swpNoSize     = 0x0001
+	swpNoMove     = 0x0002
+	swpNoActivate = 0x0010
+	swHide        = 0
+
+	wmClose    = 0x0010
+	wmActivate = 0x0006
 )
 
 type rect struct{ left, top, right, bottom int32 }
@@ -52,7 +62,7 @@ type embedder struct {
 
 	pid        atomic.Int64
 	game       uintptr // the game's window, once found
-	in         bool    // over the slot, owned by host
+	in         bool    // a child of host
 	float      bool    // the player wants it apart
 	x, y, w, h int     // the slot, in the page's pixels; w = 0: not shown
 	scale      int     // the page's pixel to the window's, in thousandths (its devicePixelRatio)
@@ -157,8 +167,8 @@ func enumGame(h, _ uintptr) uintptr {
 	return 1
 }
 
-// The game's window moves, sizes, shows and hides itself (main.c's embed_message): moved from here, SDL didn't know
-// its new size and its pictures stayed at the old one. These post it where to go.
+// The game's window moves, sizes, shows and hides itself in this window (main.c's embed_message): moved from here,
+// SDL didn't know its new size and its pictures stayed at the old one. These post it where to go.
 const (
 	wmApp      = 0x8000
 	embedPlace = wmApp + 0x343 // the slot in this window's client area: wParam x | y << 16, lParam w | h << 16
@@ -170,31 +180,39 @@ func (e *embedder) attach() {
 	if e.game == 0 || e.in {
 		return
 	}
-	// owned by this window: over it, hidden with it, out of the taskbar
-	ex, _, _ := procGetWindowLongPtrW.Call(e.game, gwlExStyle)
-	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExAppWindow|wsExToolWindow)
-	procSetWindowLongPtrW.Call(e.game, gwlpOwner, e.host)
-	procAllowSetForeground.Call(uintptr(e.pid.Load())) // the game takes the keyboard as it first shows
-	owner, _, _ := procGetWindowLongPtrW.Call(e.game, gwlpOwner)
-	e.logf("attach: owner %#x (host %#x)", owner, e.host)
+	// a child of this window, over the page (the WebView's own child window): it moves and hides with it
+	style, _, _ := procGetWindowLongPtrW.Call(e.game, gwlStyle)
+	procSetWindowLongPtrW.Call(e.game, gwlStyle, style&^wsPopup|wsChild|wsClipSiblings)
+	procSetParent.Call(e.game, e.host)
+	procSetWindowPos.Call(e.game, 0 /* HWND_TOP */, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+	e.logf("attach: child of %#x", e.host)
 	e.in = true
 	e.apply()
 }
 
-func (e *embedder) detach() {
+// release (this window's thread): the game's window a top-level one again, hidden (closing this window would destroy
+// a child with it, before the game saved).
+func (e *embedder) release() bool {
 	if e.game == 0 || !e.in {
-		return
+		return false
 	}
 	e.in = false
 	if ok, _, _ := procIsWindow.Call(e.game); ok == 0 {
 		e.game = 0
-		return
+		return false
 	}
-	procSetWindowLongPtrW.Call(e.game, gwlpOwner, 0)
-	ex, _, _ := procGetWindowLongPtrW.Call(e.game, gwlExStyle)
-	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExToolWindow|wsExAppWindow)
-	procAllowSetForeground.Call(uintptr(e.pid.Load()))
-	procPostMessageW.Call(e.game, embedApart, 0, 0) // framed, its usual size, in the middle of the screen
+	procShowWindow.Call(e.game, swHide)
+	procSetParent.Call(e.game, 0)
+	style, _, _ := procGetWindowLongPtrW.Call(e.game, gwlStyle)
+	procSetWindowLongPtrW.Call(e.game, gwlStyle, style&^wsChild|wsPopup)
+	return true
+}
+
+func (e *embedder) detach() {
+	if e.release() {
+		procAllowSetForeground.Call(uintptr(e.pid.Load()))
+		procPostMessageW.Call(e.game, embedApart, 0, 0) // framed, its usual size, in the middle of the screen
+	}
 }
 
 func (e *embedder) apply() {
@@ -220,18 +238,19 @@ func (e *embedder) apply() {
 		px(e.x), px(e.y), px(e.w), px(e.h), ok, err)
 }
 
-// embedProc: Capsule's window's own procedure, and before it: closed while the game is inside it, the game is closed
-// too (one window, not a second left behind): let go of first (an owned window would go with this one, before it
-// saves), hidden, then asked to close - it saves as on its own close, and Capsule sends the saves up once it's gone
-// (ui_windows.go). A game put apart ("Fenêtre séparée") goes on. Moved or resized, nothing to do: the game follows this
-// window by itself.
+// embedProc: Capsule's window's own procedure, and around it: closed while the game is inside it, the game is closed
+// too (one window): let go of first, hidden, then asked to close - it saves as on its own close, and Capsule sends the
+// saves up once it's gone (ui_windows.go); a game put apart ("Fenêtre séparée") goes on. Brought back to the front
+// with the game showing: the keyboard to the game (the WebView takes it otherwise).
 func embedProc(hwnd, msg, wp, lp uintptr) uintptr {
-	if e := hostEmbed; msg == wmClose && e.in && e.game != 0 {
-		procSetWindowLongPtrW.Call(e.game, gwlpOwner, 0)
+	e := hostEmbed
+	if msg == wmClose && e.release() {
 		procPostMessageW.Call(e.game, embedHide, 0, 0)
 		procPostMessageW.Call(e.game, wmClose, 0, 0)
-		e.in = false
 	}
-	r, _, _ := procCallWindowProcW.Call(hostEmbed.oldProc, hwnd, msg, wp, lp)
+	r, _, _ := procCallWindowProcW.Call(e.oldProc, hwnd, msg, wp, lp)
+	if msg == wmActivate && wp&0xFFFF != 0 && e.in && e.w > 0 {
+		procSetFocus.Call(e.game)
+	}
 	return r
 }

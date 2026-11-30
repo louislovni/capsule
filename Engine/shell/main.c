@@ -372,18 +372,18 @@ static void script_keys(void) {
   tick++;
 }
 #if defined(_WIN32) && defined(CAPSULE_COOP)
-// Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe keeps it over the
-// "En jeu" screen's middle (the launcher's embed_windows.go). Capsule makes it a window it owns and posts where the slot
-// is in its own window; the game, every frame, puts itself there (Capsule's window moved, resized, or a move missed):
-// it moves, sizes, shows and hides itself through SDL, which then knows its own size (moved from another process, its
-// pictures stayed at the old size). Capsule can also post it goes apart ("Fenêtre séparée"): an ordinary framed window
-// again; Capsule closed, it closes the game (WM_CLOSE: it saves as on its own close). Not placed after 5 seconds (an
-// older launcher): on its own too.
+// Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe makes it a child
+// of its own window, in the "En jeu" screen's middle (the launcher's embed_windows.go): one window, the game drawn in
+// it. Capsule posts where the slot is in its window, and the game, every frame, puts itself there through SDL (moved
+// or sized from another process, SDL didn't know and its pictures stayed at the old size); it takes the keyboard when
+// it first shows and at each click on it. Capsule can also post it goes apart ("Fenêtre séparée"): an ordinary framed
+// window again; Capsule closed, it closes the game (WM_CLOSE: it saves as on its own close). Not placed after 5
+// seconds (an older launcher): on its own too.
 #define EMBED_PLACE (WM_APP + 0x343) // the slot in Capsule's client area: wParam x | y << 16, lParam w | h << 16
 #define EMBED_HIDE (WM_APP + 0x344)
 #define EMBED_APART (WM_APP + 0x345)
 static struct {
-  bool wanted, placed, apart, raised, shownIn;
+  bool wanted, placed, apart, focused, shownIn;
   int x, y, w, h; // the slot, in Capsule's client area
   Uint32 since;
   HWND hwnd;
@@ -412,6 +412,12 @@ static void embed_start(void) {
     embed.log = fopen(path, "w");
   }
 }
+// Capsule's window, when the game is inside it.
+static HWND embed_parent(void) {
+  if (!embed.hwnd || !(GetWindowLongPtrW(embed.hwnd, GWL_STYLE) & WS_CHILD))
+    return NULL;
+  return GetParent(embed.hwnd);
+}
 static void embed_go_apart(void) {
   embed.apart = true;
   embed.shownIn = false;
@@ -432,29 +438,33 @@ static void embed_tick(void) {
   }
   if (!embed.placed && !embed.apart && SDL_GetTicks() - embed.since > 5000)
     embed_go_apart();
-  // over the slot: where Capsule's window is now
-  HWND owner = embed.hwnd ? GetWindow(embed.hwnd, GW_OWNER) : NULL;
-  if (!embed.shownIn || embed.apart || !owner || IsIconic(owner)) {
+  HWND parent = embed_parent();
+  if (!embed.shownIn || embed.apart || !parent) {
     static int why = -1;
-    int w = !embed.shownIn ? 1 : embed.apart ? 2 : !owner ? 3 : 4;
+    int w = !embed.shownIn ? 1 : embed.apart ? 2 : 3;
     if (w != why)
-      embed_log("not placed: %s", w == 1 ? "hidden" : w == 2 ? "apart" : w == 3 ? "no owner" : "owner minimized");
+      embed_log("not placed: %s", w == 1 ? "hidden" : w == 2 ? "apart" : "not inside Capsule");
     why = w;
     return;
   }
-  POINT at = {embed.x, embed.y};
-  ClientToScreen(owner, &at);
+  // on the slot, in Capsule's client area
   RECT now;
   GetWindowRect(embed.hwnd, &now);
-  if (now.left != at.x || now.top != at.y || now.right - now.left != embed.w || now.bottom - now.top != embed.h) {
+  MapWindowPoints(NULL, parent, (POINT *)&now, 2);
+  if (now.left != embed.x || now.top != embed.y || now.right - now.left != embed.w || now.bottom - now.top != embed.h) {
     SDL_SetWindowSize(window, embed.w, embed.h);
-    SDL_SetWindowPosition(window, at.x, at.y);
+    SDL_SetWindowPosition(window, embed.x, embed.y);
     RECT after;
     GetWindowRect(embed.hwnd, &after);
-    embed_log("move %ld,%ld %ldx%ld -> want %ld,%ld %dx%d -> %ld,%ld %ldx%ld", now.left, now.top, now.right - now.left,
-              now.bottom - now.top, at.x, at.y, embed.w, embed.h, after.left, after.top, after.right - after.left,
+    MapWindowPoints(NULL, parent, (POINT *)&after, 2);
+    embed_log("move %ld,%ld %ldx%ld -> %d,%d %dx%d -> %ld,%ld %ldx%ld", now.left, now.top, now.right - now.left,
+              now.bottom - now.top, embed.x, embed.y, embed.w, embed.h, after.left, after.top, after.right - after.left,
               after.bottom - after.top);
   }
+}
+static void embed_focus(void) {
+  if (embed.hwnd && embed_parent() && embed.shownIn)
+    SetFocus(embed.hwnd);
 }
 static void embed_message(const SDL_SysWMmsg *m) {
   if (!embed.wanted || m->subsystem != SDL_SYSWM_WINDOWS)
@@ -477,9 +487,9 @@ static void embed_message(const SDL_SysWMmsg *m) {
     embed_tick(); // there now
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)
       SDL_ShowWindow(window);
-    if (!embed.raised) { // the keyboard to the game when it first shows
-      embed.raised = true;
-      SDL_RaiseWindow(window);
+    if (!embed.focused) { // the keyboard to the game when it first shows
+      embed.focused = true;
+      embed_focus();
     }
   } else if (msg == EMBED_HIDE) {
     embed_log("HIDE");
@@ -499,12 +509,13 @@ static bool embed_unseen(void) {
     return false;
   if (SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED))
     return true;
-  HWND owner = embed.hwnd ? GetWindow(embed.hwnd, GW_OWNER) : NULL;
-  return owner && IsIconic(owner);
+  HWND parent = embed_parent();
+  return parent && (IsIconic(GetAncestor(parent, GA_ROOT)) || !IsWindowVisible(embed.hwnd));
 }
 #else
 static void embed_start(void) {}
 static void embed_tick(void) {}
+static void embed_focus(void) {}
 static bool embed_unseen(void) { return false; }
 #endif
 static void events(void) {
@@ -518,6 +529,8 @@ static void events(void) {
     if (e.type == SDL_SYSWMEVENT)
       embed_message(e.syswm.msg);
 #endif
+    if (e.type == SDL_MOUSEBUTTONDOWN)
+      embed_focus(); // inside Capsule: a click on the game gives it the keyboard
     if (e.type == SDL_DROPFILE) { // a patch (or a game) dropped on the window: the game list takes it
       snprintf(droppedFile, sizeof droppedFile, "%s", e.drop.file);
       SDL_free(e.drop.file);
