@@ -452,8 +452,9 @@ static void embed_tick(void) {
   GetWindowRect(embed.hwnd, &now);
   MapWindowPoints(NULL, parent, (POINT *)&now, 2);
   if (now.left != embed.x || now.top != embed.y || now.right - now.left != embed.w || now.bottom - now.top != embed.h) {
-    SDL_SetWindowSize(window, embed.w, embed.h);
-    SDL_SetWindowPosition(window, embed.x, embed.y);
+    // Itself, not by SDL_SetWindowSize / Position: SDL's SetWindowPos passes HWND_NOTOPMOST, refused for a child window
+    // (it never moved). SDL learns the new size from the WM_WINDOWPOSCHANGED this sends it.
+    SetWindowPos(embed.hwnd, NULL, embed.x, embed.y, embed.w, embed.h, SWP_NOZORDER | SWP_NOACTIVATE);
     RECT after;
     GetWindowRect(embed.hwnd, &after);
     MapWindowPoints(NULL, parent, (POINT *)&after, 2);
