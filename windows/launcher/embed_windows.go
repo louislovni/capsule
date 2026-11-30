@@ -9,6 +9,9 @@ package main
 // (an ordinary window again); closing this window closes the game inside it.
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -55,6 +58,16 @@ type embedder struct {
 	x, y, w, h int     // the slot, in the page's pixels; w = 0: not shown
 	pageW      int     // the page's width in its pixels (the scale to the window's)
 	oldProc    uintptr
+	log        *os.File // capsule/embed-capsule.log: what was found and posted (the first 400 lines)
+	logged     int
+}
+
+func (e *embedder) logf(format string, a ...any) {
+	if e.log == nil || e.logged >= 400 {
+		return
+	}
+	e.logged++
+	fmt.Fprintf(e.log, time.Now().Format("15:04:05.000")+" "+format+"\n", a...)
 }
 
 var (
@@ -64,8 +77,9 @@ var (
 	enumFound uintptr
 )
 
-func newEmbedder(host uintptr, dispatch func(func())) *embedder {
+func newEmbedder(host uintptr, dispatch func(func()), dir string) *embedder {
 	e := &embedder{host: host, dispatch: dispatch}
+	e.log, _ = os.Create(filepath.Join(dir, "capsule", "embed-capsule.log"))
 	hostEmbed = e
 	e.oldProc, _, _ = procSetWindowLongPtrW.Call(host, gwlpWndProc, syscall.NewCallback(embedProc))
 	return e
@@ -111,6 +125,7 @@ func (e *embedder) started(pid int) {
 						return
 					}
 					e.game = h
+					e.logf("game %d: window %#x", pid, h)
 					if !e.float {
 						e.attach()
 					}
@@ -161,6 +176,8 @@ func (e *embedder) attach() {
 	procSetWindowLongPtrW.Call(e.game, gwlExStyle, ex&^wsExAppWindow|wsExToolWindow)
 	procSetWindowLongPtrW.Call(e.game, gwlpOwner, e.host)
 	procAllowSetForeground.Call(uintptr(e.pid.Load())) // the game takes the keyboard as it first shows
+	owner, _, _ := procGetWindowLongPtrW.Call(e.game, gwlpOwner)
+	e.logf("attach: owner %#x (host %#x)", owner, e.host)
 	e.in = true
 	e.apply()
 }
@@ -186,7 +203,8 @@ func (e *embedder) apply() {
 		return
 	}
 	if e.w <= 0 || e.h <= 0 || e.pageW <= 0 {
-		procPostMessageW.Call(e.game, embedHide, 0, 0)
+		ok, _, err := procPostMessageW.Call(e.game, embedHide, 0, 0)
+		e.logf("hide: posted %d %v", ok, err)
 		return
 	}
 	// the page's pixels to the window's client area's (its width over the page's): the game puts itself there, wherever
@@ -199,7 +217,9 @@ func (e *embedder) apply() {
 	}
 	px := func(v int) int32 { return int32(float64(v)*s + 0.5) }
 	pack := func(a, b int32) uintptr { return uintptr(uint32(uint16(a)) | uint32(uint16(b))<<16) }
-	procPostMessageW.Call(e.game, embedPlace, pack(px(e.x), px(e.y)), pack(px(e.w), px(e.h)))
+	ok, _, err := procPostMessageW.Call(e.game, embedPlace, pack(px(e.x), px(e.y)), pack(px(e.w), px(e.h)))
+	e.logf("place: page %d,%d %dx%d of %d, client %d -> %d,%d %dx%d posted %d %v", e.x, e.y, e.w, e.h, e.pageW, c.right,
+		px(e.x), px(e.y), px(e.w), px(e.h), ok, err)
 }
 
 // embedProc: Capsule's window's own procedure, and before it: closed while the game is inside it, the game is closed

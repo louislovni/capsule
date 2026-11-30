@@ -387,12 +387,30 @@ static struct {
   int x, y, w, h; // the slot, in Capsule's client area
   Uint32 since;
   HWND hwnd;
+  FILE *log; // capsule/embed-jeu.log: what it was told and where it went (the first 400 lines)
+  int logged;
 } embed;
+static void embed_log(const char *fmt, ...) {
+  if (!embed.log || embed.logged >= 400)
+    return;
+  va_list ap;
+  va_start(ap, fmt);
+  fprintf(embed.log, "%u ", (unsigned)SDL_GetTicks());
+  vfprintf(embed.log, fmt, ap);
+  va_end(ap);
+  fputc('\n', embed.log);
+  fflush(embed.log);
+  embed.logged++;
+}
 static void embed_start(void) {
   embed.wanted = getenv("CAPSULE_EMBED") && !strcmp(getenv("CAPSULE_EMBED"), "1");
   embed.since = SDL_GetTicks();
-  if (embed.wanted)
+  if (embed.wanted) {
     SDL_EventState(SDL_SYSWMEVENT, SDL_ENABLE);
+    char path[1024];
+    snprintf(path, sizeof path, "%s/capsule/embed-jeu.log", root ? root : ".");
+    embed.log = fopen(path, "w");
+  }
 }
 static void embed_go_apart(void) {
   embed.apart = true;
@@ -416,8 +434,14 @@ static void embed_tick(void) {
     embed_go_apart();
   // over the slot: where Capsule's window is now
   HWND owner = embed.hwnd ? GetWindow(embed.hwnd, GW_OWNER) : NULL;
-  if (!embed.shownIn || embed.apart || !owner || IsIconic(owner))
+  if (!embed.shownIn || embed.apart || !owner || IsIconic(owner)) {
+    static int why = -1;
+    int w = !embed.shownIn ? 1 : embed.apart ? 2 : !owner ? 3 : 4;
+    if (w != why)
+      embed_log("not placed: %s", w == 1 ? "hidden" : w == 2 ? "apart" : w == 3 ? "no owner" : "owner minimized");
+    why = w;
     return;
+  }
   POINT at = {embed.x, embed.y};
   ClientToScreen(owner, &at);
   RECT now;
@@ -425,6 +449,11 @@ static void embed_tick(void) {
   if (now.left != at.x || now.top != at.y || now.right - now.left != embed.w || now.bottom - now.top != embed.h) {
     SDL_SetWindowSize(window, embed.w, embed.h);
     SDL_SetWindowPosition(window, at.x, at.y);
+    RECT after;
+    GetWindowRect(embed.hwnd, &after);
+    embed_log("move %ld,%ld %ldx%ld -> want %ld,%ld %dx%d -> %ld,%ld %ldx%ld", now.left, now.top, now.right - now.left,
+              now.bottom - now.top, at.x, at.y, embed.w, embed.h, after.left, after.top, after.right - after.left,
+              after.bottom - after.top);
   }
 }
 static void embed_message(const SDL_SysWMmsg *m) {
@@ -440,6 +469,7 @@ static void embed_message(const SDL_SysWMmsg *m) {
       embed.w = 1;
     if (embed.h < 1)
       embed.h = 1;
+    embed_log("PLACE %d,%d %dx%d", embed.x, embed.y, embed.w, embed.h);
     if (embed.apart)
       SDL_SetWindowBordered(window, SDL_FALSE);
     embed.placed = embed.shownIn = true;
@@ -452,11 +482,13 @@ static void embed_message(const SDL_SysWMmsg *m) {
       SDL_RaiseWindow(window);
     }
   } else if (msg == EMBED_HIDE) {
+    embed_log("HIDE");
     embed.placed = true;
     embed.shownIn = false;
     if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN))
       SDL_HideWindow(window);
   } else if (msg == EMBED_APART) {
+    embed_log("APART");
     embed_go_apart();
   }
 }
