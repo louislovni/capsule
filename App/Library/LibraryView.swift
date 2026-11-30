@@ -189,7 +189,7 @@ struct LibraryView: View {
 
     // MARK: Home
 
-    /// The games as cards in their colours, then the Pokédex, the bank and the trades as tiles.
+    /// The games as cards in their colours, then the Pokédex, the bank, the trades and playing together as tiles.
     private var home: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -217,6 +217,10 @@ struct LibraryView: View {
                     NavigationLink(value: Route.account) {
                         HomeTile(icon: "person.2", title: "Échanges", detail: "Amis et échanges en ligne")
                     }
+                    // the fourth tile (the web Pokédex's place before): playing together
+                    NavigationLink(value: Route.coop) {
+                        HomeTile(icon: "person.2.wave.2", title: "Jouer à deux", detail: "Près ou à distance")
+                    }
                 }
                 .buttonStyle(SquishStyle())
                 .padding(.top, 6)
@@ -229,10 +233,6 @@ struct LibraryView: View {
                     } label: {
                         pill("bandage", "Patcher un hack")
                     }
-                }
-                .buttonStyle(SquishStyle())
-                NavigationLink(value: Route.coop) {
-                    pill("person.2.wave.2", "Jouer à deux")
                 }
                 .buttonStyle(SquishStyle())
                 HStack(spacing: 10) {
@@ -620,7 +620,7 @@ private struct GameCard: View {
     }
 }
 
-/// The home screen's Pokédex, bank, trades and web tiles.
+/// The home screen's Pokédex, bank, trades and co-op tiles.
 private struct HomeTile: View {
     let icon: String
     let title: String
