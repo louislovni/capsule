@@ -152,7 +152,8 @@ h2 { margin: 0; font-family: var(--title); font-weight: 800; font-size: 26px; le
 }
 
 /* ---- the views ---- */
-.view[hidden] { display: none !important; }
+/* hidden stays hidden whatever an element's display (the update box, a flex column, showed empty) */
+[hidden] { display: none !important; }
 button.nav { border: 0; background: transparent; cursor: pointer; text-align: left; width: 100%; }
 button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .viewtitle { font-size: 30px; }
