@@ -43,13 +43,13 @@ func main() {
 		fmt.Println()
 	}
 	offline := len(args) > 0 && args[0] == "--hors-ligne"
-	// A newer Capsule published: put in place and started instead of this one.
-	if !offline && checkUpdate(dir, args) {
+	// Capsule's window (Windows 10 / 11): the games, the account, the friends - and the updates, in the background;
+	// "--console" keeps the old flow.
+	if !(len(args) > 0 && args[0] == "--console") && runWindow(dir, offline) {
 		return
 	}
-
-	// Capsule's window (Windows 10 / 11): the games, the account, the friends; "--console" keeps the old flow.
-	if !(len(args) > 0 && args[0] == "--console") && runWindow(dir, offline) {
+	// A newer Capsule published: put in place and started instead of this one.
+	if !offline && checkUpdate(dir, args) {
 		return
 	}
 

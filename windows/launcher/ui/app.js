@@ -7,6 +7,7 @@ let state = null;
 let selected = null; // the chosen game's file
 let filter = "";
 let lastText = "";
+let teamsAsked = false;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -54,9 +55,9 @@ function current() {
   return list.find((g) => g.file === selected) || list[0] || null;
 }
 
-async function play(file) {
+async function play(file, join) {
   if (!file) return;
-  const r = await api("/api/play", { file });
+  const r = await api("/api/play", join ? { file, join } : { file });
   if (r.error) toast(r.error);
   else toast("Le jeu se lance…");
   refresh();
@@ -77,6 +78,23 @@ function drawSync() {
   $("syncNow").disabled = !state.signedIn || phase === "synchro" || !!state.playing;
   $("switchAccount").disabled = state.offline || !!state.playing || phase === "connexion";
   $("version").textContent = "Capsule " + state.version;
+  const up = $("update");
+  up.hidden = !state.update;
+  up.textContent = "";
+  if (state.update === "telechargement") {
+    up.append(el("b", null, "Mise à jour " + state.updateTo));
+    up.append(el("span", null, state.playing ? "Elle se télécharge quand tu fermes le jeu." : "Téléchargement…"));
+  } else if (state.update === "pret") {
+    up.append(el("b", null, "Capsule " + state.updateTo + " est prêt"));
+    const b = el("button", null, "Redémarrer");
+    b.type = "button";
+    b.disabled = !!state.playing;
+    b.onclick = async () => { const r = await api("/api/restart", {}); if (r.error) toast(r.error); else toast("Capsule redémarre…"); };
+    up.append(b);
+  } else if (state.update === "erreur") {
+    up.append(el("b", null, "Mise à jour " + state.updateTo));
+    up.append(el("span", null, "Elle n'a pas pu se télécharger : nouvel essai au prochain lancement."));
+  }
 }
 
 function drawHero() {
@@ -116,6 +134,18 @@ function drawHero() {
   if (g.bank) badges.append(el("span", "badge", "Banque"));
   if (!g.sha1 || g.kind.startsWith("Jeu inconnu")) badges.append(el("span", "badge", g.file));
   info.append(badges);
+  const team = teamOf(g.file);
+  if (team.length) {
+    const row = el("div", "team");
+    for (const [n, shiny] of team) {
+      const i = el("img", "sprite");
+      i.alt = "";
+      i.src = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/" + (shiny ? "shiny/" : "") + n + ".png";
+      row.append(i);
+    }
+    row.append(el("small", null, "ton équipe, à la dernière synchro du téléphone"));
+    info.append(row);
+  }
   const actions = el("div", "actions");
   const playing = state.playing === g.file;
   const p = el("button", "play tap");
@@ -203,8 +233,8 @@ function drawFriends() {
       const j = el("button", "join tap", "Rejoindre");
       j.type = "button";
       j.disabled = !f.mine || !!state.playing;
-      j.title = f.mine ? "Lance " + f.game + " : en jeu, menu puis « JOUER A DEUX » et « REJOINDRE UN AMI »" : "Tu n'as pas ce jeu dans ton dossier roms";
-      j.onclick = () => { play(f.mine); toast("En jeu : menu, « JOUER A DEUX », puis « REJOINDRE UN AMI » et " + (f.name || "ton ami") + "."); };
+      j.title = f.mine ? "Lance " + f.game + " et demande à " + (f.name || "ton ami") + " de te rejoindre" : "Tu n'as pas ce jeu dans ton dossier roms";
+      j.onclick = () => { play(f.mine, f.uid); toast("Le jeu se lance et demande à " + (f.name || "ton ami") + " de te rejoindre : il doit accepter."); };
       row.append(j);
     }
     box.append(row);
@@ -227,6 +257,7 @@ async function refresh() {
     if (text === lastText) return; // nothing new: no redraw (the cards' animations stay put)
     lastText = text;
     state = JSON.parse(text);
+    if (state.signedIn && !teamsAsked) { teamsAsked = true; setTimeout(loadTeams, 0); }
     if (selected && !state.games.some((g) => g.file === selected)) selected = null;
     // keep the focus on the grid across redraws
     const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.file : null;
@@ -273,6 +304,26 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// The team of each game, from the Pokédex summary the phone sends (the games by their save's name).
+let teams = {};
+async function loadTeams() {
+  try {
+    const j = await (await fetch("/api/collection")).json();
+    const games = (j.dex && j.dex.games) || [], dex = (j.dex && j.dex.dex) || {};
+    const t = {};
+    for (const [n, r] of Object.entries(dex))
+      for (const i of r.t || []) (t[games[i]] = t[games[i]] || []).push([+n, !!r.s]);
+    teams = t;
+    lastText = "";
+    refresh();
+  } catch (e) {}
+}
+function teamOf(file) {
+  const stem = file.replace(/\.[^.]+$/, "");
+  return (teams[stem] || []).slice(0, 6);
+}
+
 refresh();
 setInterval(refresh, 2000);
+setInterval(loadTeams, 120000);
 window.addEventListener("resize", () => { const n = document.querySelector(".hero-name"); if (n) { n.style.fontSize = "104px"; fitName(n); } });

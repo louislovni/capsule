@@ -36,7 +36,10 @@ type App struct {
 	playing  string // the ROM file being played, "" = none
 	friends  []friendInfo
 	friendAt time.Time
-	launch   func(app *App, file string) error // starts pokedaisy.exe (a test's own)
+	launch   func(app *App, file, join string) error // starts pokedaisy.exe (a test's own); join: a friend's uid to ask
+
+	// a newer Capsule: "" none, "telechargement", "pret" (installed: a restart takes it), "erreur"
+	update, updateVersion string
 
 	// the Pokédex's and the bank's data from the cloud (the iPhone sends them: users/UID/meta/pokedex, "#banque")
 	collection      []byte
@@ -50,8 +53,57 @@ func newApp(dir string, offline bool) *App {
 	return a
 }
 
+// checkForUpdate: a newer Capsule fetched and put in place while the window is up; a restart takes it.
+func (a *App) checkForUpdate() {
+	cleanOldFiles(a.dir)
+	latest, ok := latestVersion()
+	if !ok {
+		return
+	}
+	a.mu.Lock()
+	a.update, a.updateVersion = "telechargement", latest
+	for a.playing != "" { // pokedaisy.exe can't be replaced while it runs
+		a.mu.Unlock()
+		time.Sleep(5 * time.Second)
+		a.mu.Lock()
+	}
+	a.mu.Unlock()
+	err := fetchUpdate(a.dir)
+	a.mu.Lock()
+	if err != nil {
+		a.update = "erreur"
+	} else {
+		a.update = "pret"
+	}
+	a.mu.Unlock()
+}
+
+// restart: the new Capsule started, this one gone (the window closes with it).
+func (a *App) restart() error {
+	a.mu.Lock()
+	ready, playing := a.update == "pret", a.playing != ""
+	a.mu.Unlock()
+	if !ready {
+		return fmt.Errorf("pas de mise à jour prête")
+	}
+	if playing {
+		return fmt.Errorf("ferme d'abord le jeu")
+	}
+	if err := startCapsule(a.dir, nil); err != nil {
+		return err
+	}
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		os.Exit(0)
+	}()
+	return nil
+}
+
 // start: the sign-in and the first sync, in the background (the window is up meanwhile).
 func (a *App) start() {
+	if !a.offline && version != "dev" && os.Getenv("CAPSULE_NO_UPDATE") == "" {
+		go a.checkForUpdate()
+	}
 	if a.offline {
 		a.set("horsligne", "Hors ligne : pas de synchronisation.")
 		return
@@ -161,6 +213,8 @@ type stateJSON struct {
 	Folder   string       `json:"folder"`
 	Offline  bool         `json:"offline"`
 	SignedIn bool         `json:"signedIn"`
+	Update   string       `json:"update"`
+	UpdateTo string       `json:"updateTo"`
 }
 
 func (a *App) state() stateJSON {
@@ -178,7 +232,8 @@ func (a *App) state() stateJSON {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := stateJSON{Version: version, Phase: a.phase, Message: a.message, Playing: a.playing, Games: games, Friends: friends,
-		Folder: filepath.Join(a.dir, "roms"), Offline: a.offline, SignedIn: a.account != nil}
+		Folder: filepath.Join(a.dir, "roms"), Offline: a.offline, SignedIn: a.account != nil,
+		Update: a.update, UpdateTo: a.updateVersion}
 	if a.account != nil {
 		s.Account = a.account.Email
 	}
@@ -192,22 +247,29 @@ func (a *App) state() stateJSON {
 }
 
 // play: the game started, its saves sent up as they change, and once more when it's closed.
-func (a *App) play(file string) error {
+func (a *App) play(file, join string) error {
 	if file == "" || strings.ContainsAny(file, `/\`) || !romExts[strings.ToLower(filepath.Ext(file))] {
 		return fmt.Errorf("jeu inconnu")
 	}
 	if _, err := os.Stat(filepath.Join(a.dir, "roms", file)); err != nil {
 		return fmt.Errorf("ce jeu n'est plus dans le dossier roms")
 	}
+	if len(join) > 128 || strings.ContainsAny(join, "\x00\n\r\t ") {
+		return fmt.Errorf("ami inconnu")
+	}
 	a.mu.Lock()
 	if a.playing != "" {
 		a.mu.Unlock()
 		return fmt.Errorf("un jeu est déjà lancé")
 	}
+	if a.update == "telechargement" {
+		a.mu.Unlock()
+		return fmt.Errorf("la mise à jour se télécharge : encore quelques secondes")
+	}
 	a.playing = file
 	a.mu.Unlock()
 	markPlayed(a.dir, file, time.Now())
-	if err := a.launch(a, file); err != nil {
+	if err := a.launch(a, file, join); err != nil {
 		a.mu.Lock()
 		a.playing = ""
 		a.mu.Unlock()
@@ -217,11 +279,15 @@ func (a *App) play(file string) error {
 }
 
 // startGame: pokedaisy.exe beside this program, straight into the game; the window is told when it's closed.
-func startGame(a *App, file string) error {
+func startGame(a *App, file, join string) error {
 	cmd := exec.Command(filepath.Join(a.dir, "pokedaisy.exe"), "--data", a.dir, filepath.Join(a.dir, "roms", file))
 	cmd.Dir = a.dir
+	cmd.Env = os.Environ()
 	if a.bridge != 0 {
-		cmd.Env = append(os.Environ(), fmt.Sprintf("CAPSULE_BRIDGE=%d", a.bridge))
+		cmd.Env = append(cmd.Env, fmt.Sprintf("CAPSULE_BRIDGE=%d", a.bridge))
+	}
+	if join != "" { // Rejoindre: the game asks that friend as soon as it's up (coop_pc.c)
+		cmd.Env = append(cmd.Env, "CAPSULE_JOIN="+join)
 	}
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("le jeu ne démarre pas : %v", err)
@@ -368,7 +434,8 @@ func (a *App) handler() http.Handler {
 		w.Write(a.collectionJSON(r.URL.Query().Get("fresh") != ""))
 	})
 	mux.HandleFunc("/api/play", post(func(r *http.Request) (any, error) {
-		return map[string]bool{"ok": true}, a.play(body(r)["file"])
+		b := body(r)
+		return map[string]bool{"ok": true}, a.play(b["file"], b["join"])
 	}))
 	mux.HandleFunc("/api/open", post(func(r *http.Request) (any, error) {
 		switch body(r)["what"] {
@@ -384,6 +451,9 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("/api/sync", post(func(r *http.Request) (any, error) {
 		go a.sync("Synchronisation…")
 		return map[string]bool{"ok": true}, nil
+	}))
+	mux.HandleFunc("/api/restart", post(func(r *http.Request) (any, error) {
+		return map[string]bool{"ok": true}, a.restart()
 	}))
 	mux.HandleFunc("/api/account", post(func(r *http.Request) (any, error) {
 		a.switchAccount()

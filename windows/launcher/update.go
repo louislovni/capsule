@@ -87,39 +87,58 @@ func keptFolder(dir, path string) bool {
 }
 
 // checkUpdate: true when a newer Capsule was put in place and has run (this one then just ends).
-func checkUpdate(dir string, args []string) bool {
-	cleanOldFiles(dir)
+// latestVersion: the published Capsule's version, when it's newer than this one.
+func latestVersion() (string, bool) {
 	if version == "dev" || os.Getenv("CAPSULE_NO_UPDATE") != "" {
-		return false
+		return "", false
 	}
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Get(updateVersionURL)
 	if err != nil {
-		return false
+		return "", false
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
 	resp.Body.Close()
 	latest := strings.TrimSpace(string(body))
 	if resp.StatusCode != 200 || !newerVersion(latest, version) {
+		return "", false
+	}
+	return latest, true
+}
+
+// fetchUpdate: the published Capsule downloaded and put in place of this one's files.
+func fetchUpdate(dir string) error {
+	zipPath := filepath.Join(dir, ".mise-a-jour.zip")
+	if err := download(updateZipURL, zipPath); err != nil {
+		return err
+	}
+	defer os.Remove(zipPath)
+	return install(dir, zipPath)
+}
+
+// startCapsule: the (new) Capsule.exe started, not waited for; it doesn't look for an update again.
+func startCapsule(dir string, args []string) error {
+	cmd := exec.Command(filepath.Join(dir, "Capsule.exe"), args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "CAPSULE_NO_UPDATE=1")
+	return cmd.Start()
+}
+
+// checkUpdate (the console's flow): a newer Capsule published is put in place and started instead of this one.
+func checkUpdate(dir string, args []string) bool {
+	cleanOldFiles(dir)
+	latest, ok := latestVersion()
+	if !ok {
 		return false
 	}
 	fmt.Printf("Mise à jour : Capsule %s est disponible (tu as la %s).\n", latest, version)
 	fmt.Println("Téléchargement…")
-	zipPath := filepath.Join(dir, ".mise-a-jour.zip")
-	if err := download(updateZipURL, zipPath); err != nil {
-		fmt.Println("  La mise à jour n'a pas pu être téléchargée :", err)
-		fmt.Println("  Capsule se lance dans sa version actuelle.")
-		fmt.Println()
-		return false
-	}
-	if err := install(dir, zipPath); err != nil {
+	if err := fetchUpdate(dir); err != nil {
 		fmt.Println("  La mise à jour n'a pas pu être installée :", err)
 		fmt.Println("  Capsule se lance dans sa version actuelle.")
 		fmt.Println()
-		os.Remove(zipPath)
 		return false
 	}
-	os.Remove(zipPath)
 	fmt.Printf("Capsule %s est installé. Redémarrage…\n\n", latest)
 	cmd := exec.Command(filepath.Join(dir, "Capsule.exe"), args...)
 	cmd.Dir = dir

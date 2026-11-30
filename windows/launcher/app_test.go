@@ -16,7 +16,7 @@ func TestAppAPI(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "roms", "jeu.gba"), []byte("x"), 0o644)
 	a := &App{dir: dir, offline: true, social: newSocial(nil), phase: "horsligne"}
 	started := ""
-	a.launch = func(app *App, file string) error { started = file; return nil }
+	a.launch = func(app *App, file, join string) error { started = file; return nil }
 	srv := httptest.NewServer(a.handler())
 	defer srv.Close()
 
@@ -64,7 +64,9 @@ func TestAppAPI(t *testing.T) {
 	a.mu.Lock()
 	a.account = &Account{UID: "u"}
 	a.mu.Unlock()
-	a.fetchCollection = func(*Account) ([]byte, []byte, error) { return []byte(`{"entries":[{"id":"x"}]}`), []byte(`{"games":[]}`), nil }
+	a.fetchCollection = func(*Account) ([]byte, []byte, error) {
+		return []byte(`{"entries":[{"id":"x"}]}`), []byte(`{"games":[]}`), nil
+	}
 	r, _ = http.Get(srv.URL + "/api/collection")
 	c = nil
 	json.NewDecoder(r.Body).Decode(&c)

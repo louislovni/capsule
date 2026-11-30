@@ -151,6 +151,8 @@ static struct {
 	int64_t friendsAsk;
 	char outText[96];
 	bool outWaiting;
+	char autoJoin[64]; /* CAPSULE_JOIN: the friend Capsule's window asked to join (Rejoindre), asked once */
+	bool autoJoinTried;
 	char incId[64], incName[48], incGame[64], incKey[65];
 	bool incoming, incAlready;
 	/* pairing with a friend's device, no questions asked (the join request was the question) */
@@ -193,6 +195,9 @@ static void fold(const char* in, char* out, size_t outSize) {
 	}
 	out[o] = 0;
 }
+
+struct friend_row;
+static bool ask_friend(const struct friend_row* r);
 
 static void say(const char* fmt, const char* name) {
 	char raw[128];
@@ -682,6 +687,9 @@ static void start(void) {
 	mdns_open();
 	C.nextIp = now_ms() + 10000;
 	announce();
+	const char* join = getenv("CAPSULE_JOIN");
+	if (join)
+		snprintf(C.autoJoin, sizeof C.autoJoin, "%s", join);
 	const char* bridge = getenv("CAPSULE_BRIDGE");
 	C.bridge = bridge ? (uint16_t)atoi(bridge) : 0;
 	if (C.bridge)
@@ -861,6 +869,17 @@ static void launcher_poll(int64_t now) {
 				memcpy(C.fr, C.frNext, sizeof C.fr);
 				C.frN = C.frNextN;
 				C.frNextN = 0;
+				/* Rejoindre from Capsule's window: that friend asked at once, the game up */
+				if (C.autoJoin[0] && !C.autoJoinTried && C.host && C.frN) {
+					C.autoJoinTried = true;
+					for (int i = 0; i < C.frN; i++)
+						if (!strcmp(C.fr[i].uid, C.autoJoin)) {
+							if (ask_friend(&C.fr[i]))
+								say("Demande envoyee a %s : il doit accepter", C.fr[i].name);
+							else
+								say("%s ne joue plus au meme jeu", C.fr[i].name);
+						}
+				}
 			} else if (C.frNextN < 10) {
 				split_tabs(l + 2, f, 7);
 				struct friend_row* r = &C.frNext[C.frNextN++];
@@ -902,6 +921,13 @@ static void launcher_poll(int64_t now) {
 			say("%s veut te rejoindre : menu > Jouer a deux", C.incName);
 			break;
 		}
+	}
+	bool shaKnown = false;
+	for (size_t i = 0; i < sizeof C.sha; i++)
+		shaKnown |= C.sha[i] != 0;
+	if (C.autoJoin[0] && !C.autoJoinTried && shaKnown && C.soc.s != BAD_SOCK && C.signedIn && now >= C.friendsAsk) {
+		C.friendsAsk = now + 10000; /* the list, then the ask (above) */
+		line_send(&C.soc, "f\n");
 	}
 	if (C.friendsMode && now >= C.friendsAsk) {
 		C.friendsAsk = now + 10000;
@@ -1268,6 +1294,26 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 	return n < max ? n : max;
 }
 
+/* Asks a friend to join their game (the friends page's pick, or Capsule's window's Rejoindre). */
+static bool ask_friend(const struct friend_row* r) {
+	char mine[41], partner[65], line[200];
+	hexs(C.sha, 20, mine);
+	if (C.outWaiting || C.fActive)
+		return false;
+	if (!r->online || !r->playing || !r->key[0] || !same_text(r->rom, mine)) {
+		snprintf(line, sizeof line, "%s ne joue pas au meme jeu", r->name);
+		fold(line, C.outText, sizeof C.outText);
+		return false;
+	}
+	coop_pairs_current_partner(C.host, partner);
+	snprintf(line, sizeof line, "r %s\t%s\n", r->uid, partner);
+	line_send(&C.soc, line);
+	C.outWaiting = true;
+	snprintf(line, sizeof line, "Demande envoyee a %s...", r->name);
+	fold(line, C.outText, sizeof C.outText);
+	return true;
+}
+
 bool capsule_coop_page_pick(int r) {
 	if (r < 0 || r >= 12 || !C.host)
 		return true;
@@ -1276,22 +1322,7 @@ bool capsule_coop_page_pick(int r) {
 	if (action != ACT_FORGET)
 		C.forgetAsked = false;
 	if (action >= ACT_FRIEND) { /* ask that friend to join their game */
-		struct friend_row* r = &C.fr[action - ACT_FRIEND];
-		char mine[41], partner[65], line[200];
-		hexs(C.sha, 20, mine);
-		if (C.outWaiting || C.fActive)
-			return false;
-		if (!r->online || !r->playing || !r->key[0] || !same_text(r->rom, mine)) {
-			snprintf(line, sizeof line, "%s ne joue pas au meme jeu", r->name);
-			fold(line, C.outText, sizeof C.outText);
-			return false;
-		}
-		coop_pairs_current_partner(C.host, partner);
-		snprintf(line, sizeof line, "r %s\t%s\n", r->uid, partner);
-		line_send(&C.soc, line);
-		C.outWaiting = true;
-		snprintf(line, sizeof line, "Demande envoyee a %s...", r->name);
-		fold(line, C.outText, sizeof C.outText);
+		ask_friend(&C.fr[action - ACT_FRIEND]);
 		return false;
 	}
 	if (action >= 100) {
