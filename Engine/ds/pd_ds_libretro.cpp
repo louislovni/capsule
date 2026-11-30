@@ -2431,6 +2431,8 @@ RETRO_API int retro_pd_assist(char* out,int cap){
     const Item* list=nullptr;const Range* maps=nullptr;size_t nmaps=0;
     if(companionGame==DsGame::Platinum){list=ptItems;maps=ptMaps;nmaps=std::size(ptMaps);}
     else if(companionGame==DsGame::Johto){list=johtoItems;maps=johtoMaps;nmaps=std::size(johtoMaps);}
+    else if(companionGame==DsGame::Black||companionGame==DsGame::White){list=bwItems;maps=bwMaps;nmaps=std::size(bwMaps);}
+    else if(ds_unova_sequel(companionGame)){list=b2Items;maps=b2Maps;nmaps=std::size(b2Maps);}
     if(list&&!ds_origin()&&s.map>=0&&size_t(s.map)<nmaps){   // not a hack's own maps (Origin)
       const Range r=maps[s.map];
       int k=0;

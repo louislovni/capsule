@@ -3,7 +3,7 @@
 item balls (an object with the item-ball script 7000 + n, its hide flag set once taken) and its hidden items (a bg event
 with the script 8000 + n: the n-th entry of the game's hidden-item table, its flag 730 + index in Platinum, 800 + index
 in HeartGold / SoulSilver, as pret's pokeplatinum and pokeheartgold have them).
-  tools/gen_ds_items.py PLATINUM.nds SOULSILVER.nds > Engine/dsdata/items_gen.h
+  tools/gen_ds_items.py PLATINUM.nds SOULSILVER.nds BLACK.nds BLACK2.nds > Engine/dsdata/items_gen.h
 The data is the same in every language and in HeartGold: one table per game, by map header."""
 import struct, sys
 
@@ -190,9 +190,88 @@ def game(path, ev_file, scr_file, setvar, ball_file, hidden_sig, hidden_flag_bas
     return [per_zone.get(e, []) + gifts(scripts[s], setvar, give, unique) for e, s in hdr]
 
 
+def unova(path, ev_file, scr_file, ball_file):
+    """Black / White (2): the map headers are a/0/1/2's 48-byte entries (scripts file at +6, events at +22). An
+    events file: u32 size, u8 counts (bg, objects, warps, triggers), bg events of 0x14 bytes, objects of 0x24. Item
+    balls: an object with script 7000 + n, entry n of ball_file (SetVar 0x800C = item), hidden by its flag; hidden
+    items: a bg event with script 8000 + n, entry n of the next file (SetVar 0x8000 = item, 0x8002 = its flag).
+    Gifts: SetVar 0x8000 = item, 0x8001 = quantity, then the std script that gives it (2805 - 2807)."""
+    r = NDS(path)
+    zones, scripts = narc(r.file(ev_file)), narc(r.file(scr_file))
+    hdr = narc(r.file('a/0/1/2'))[0]
+    balls, hidden = [], []
+    d = scripts[ball_file]
+    for p in entries(d):
+        if p + 8 > len(d):
+            balls.append(0)
+            continue
+        cmd, var, item = struct.unpack_from('<HHH', d, p + 2)
+        balls.append(item if cmd == 0x28 and var == 0x800C else 0)
+    d = scripts[ball_file + 1]
+    for p in entries(d):
+        if p + 20 > len(d):
+            hidden.append((0, 0))
+            continue
+        a = struct.unpack_from('<9H', d, p + 2)
+        ok = a[0] == 0x2A and a[1] == 0x8000 and a[6] == 0x2A and a[7] == 0x8002
+        hidden.append((a[2], a[8]) if ok else (0, 0))
+    unique = set(range(328, 468)) | set(range(616, 639))
+    table = []
+    for k in range(len(hdr) // 48):
+        scr, = struct.unpack_from('<H', hdr, 48 * k + 6)
+        ev, = struct.unpack_from('<H', hdr, 48 * k + 22)
+        out = []
+        data = zones[ev] if ev < len(zones) else b''
+        if len(data) >= 8:
+            nb, no = data[4], data[5]
+            for i in range(no):
+                p = 8 + 0x14 * nb + 0x24 * i
+                if p + 0x24 > len(data):
+                    break
+                flag, script = struct.unpack_from('<HH', data, p + 8)
+                if 7000 <= script < 7000 + len(balls) and balls[script - 7000] and flag:
+                    out.append((balls[script - 7000], flag, 0))
+            for i in range(nb):
+                script, kind = struct.unpack_from('<HH', data, 8 + 0x14 * i)
+                if 8000 <= script < 8000 + len(hidden) and hidden[script - 8000][0]:
+                    item, flag = hidden[script - 8000]
+                    out.append((item, flag, 1))
+        if scr < len(scripts) and scr not in (ball_file, ball_file + 1):
+            out += gifts5(scripts[scr], unique)
+        table.append(out)
+    return table
+
+
+def gifts5(d, unique):
+    out, seen = [], set()
+    head = bytes([0x2A, 0, 0, 0x80])
+    i = d.find(head)
+    while i >= 0:
+        item, = struct.unpack_from('<H', d, i + 4) if i + 6 <= len(d) else (0,)
+        call = -1
+        for c in (0xAF5, 0xAF6, 0xAF7):
+            j = d.find(struct.pack('<HH', 0x1C, c), i + 6, i + 6 + 24)
+            if j >= 0 and (call < 0 or j < call):
+                call = j
+        if 0 < item < 640 and call >= 0:
+            flag = 0
+            for j in list(range(call + 4, min(len(d) - 4, call + 4 + 24))) + list(range(call - 4, max(0, i - 16) - 1, -1)):
+                if d[j] == 0x23 and d[j + 1] == 0:
+                    f, = struct.unpack_from('<H', d, j + 2)
+                    if 0x40 < f < 0x1000:
+                        flag = f
+                        break
+            if (flag or item in unique) and (item, flag) not in seen:
+                seen.add((item, flag))
+                out.append((item, flag, 2))
+        i = d.find(head, i + 1)
+    return out
+
+
 def emit(name, table):
     items, index = [], []
     for row in table:
+        row = list(dict.fromkeys(row))   # two events with the same script: one item
         index.append((len(items), len(row)))
         items += row
     print(f'inline constexpr Item {name}Items[] = {{')
@@ -214,7 +293,9 @@ def main():
     js = game(sys.argv[2], 'a/0/3/2', 'a/0/1/2', 0x29, 141,
               struct.pack('<HBBHH', 17, 1, 0, 0, 0) + struct.pack('<HBBHH', 92, 1, 0, 0, 1), 800, 16, 6,
               (0x7F1, 0x7D8), set(range(328, 485)) | set(range(501, 537)))   # std scripts 33 / 8: GiveItem
-    print('// Generated by tools/gen_ds_items.py from the Platinum and SoulSilver carts: each map header\'s item balls and')
+    bw = unova(sys.argv[3], 'a/1/2/5', 'a/0/5/7', 864)
+    b2 = unova(sys.argv[4], 'a/1/2/6', 'a/0/5/6', 1240)
+    print('// Generated by tools/gen_ds_items.py from the Platinum, SoulSilver, Black and Black 2 carts: each map header\'s item balls and')
     print('// hidden items and people\'s gifts (kind 0 / 1 / 2) and the flag set once each is taken (0: a gift kept for good,\n// taken once it is in the bag).')
     print('#pragma once')
     print('#include <cstdint>')
@@ -223,6 +304,8 @@ def main():
     print('struct Range { uint16_t start, count; };')
     emit('pt', pt)
     emit('johto', js)
+    emit('bw', bw)
+    emit('b2', b2)
     print('}')
 
 
