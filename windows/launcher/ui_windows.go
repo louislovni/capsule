@@ -37,7 +37,7 @@ func runWindow(dir string, offline bool) bool {
 	}
 	defer w.Destroy()
 	w.SetSize(1000, 640, webview2.HintMin)
-	app.embed = newEmbedder(uintptr(w.Window()), w.Dispatch, dir).hooks() // the game inside this window (embed_windows.go)
+	app.embed = newEmbedder(uintptr(w.Window()), dir).hooks() // the game inside this window (embed_windows.go)
 	app.start()
 	w.Navigate(addr)
 	w.Run()

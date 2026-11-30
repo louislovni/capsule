@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -54,11 +55,12 @@ const (
 
 type rect struct{ left, top, right, bottom int32 }
 
-// Everything below runs on the window's thread (dispatch, or its window procedure): no lock. Only pid is read by the
-// goroutine looking for the game's window.
+// Everything below runs under mu, on whatever thread calls it - not through the window's thread (webview's Dispatch):
+// Windows drops its thread messages while the window is being resized or moved, and the slot's last moves were lost.
+// The game is only posted to (never sent), and SetParent and the rest take any thread.
 type embedder struct {
-	host     uintptr
-	dispatch func(func())
+	host uintptr
+	mu   sync.Mutex
 
 	pid        atomic.Int64
 	game       uintptr // the game's window, once found
@@ -86,8 +88,8 @@ var (
 	enumFound uintptr
 )
 
-func newEmbedder(host uintptr, dispatch func(func()), dir string) *embedder {
-	e := &embedder{host: host, dispatch: dispatch}
+func newEmbedder(host uintptr, dir string) *embedder {
+	e := &embedder{host: host}
 	e.log, _ = os.Create(filepath.Join(dir, "capsule", "embed-capsule.log"))
 	hostEmbed = e
 	e.oldProc, _, _ = procSetWindowLongPtrW.Call(host, gwlpWndProc, syscall.NewCallback(embedProc))
@@ -98,20 +100,20 @@ func (e *embedder) hooks() *gameEmbed {
 	return &gameEmbed{
 		started: e.started,
 		place: func(x, y, w, h, scale int) {
-			e.dispatch(func() {
-				e.x, e.y, e.w, e.h, e.scale = x, y, w, h, scale
-				e.apply()
-			})
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.x, e.y, e.w, e.h, e.scale = x, y, w, h, scale
+			e.apply()
 		},
 		free: func(float bool) {
-			e.dispatch(func() {
-				e.float = float
-				if float {
-					e.detach()
-				} else {
-					e.attach()
-				}
-			})
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			e.float = float
+			if float {
+				e.detach()
+			} else {
+				e.attach()
+			}
 		},
 	}
 }
@@ -119,33 +121,32 @@ func (e *embedder) hooks() *gameEmbed {
 // started: a game's process (0: it ended): its window looked for, up to 30 seconds.
 func (e *embedder) started(pid int) {
 	e.pid.Store(int64(pid))
-	e.dispatch(func() { e.game, e.in, e.float = 0, false, false })
+	e.mu.Lock()
+	e.game, e.in, e.float = 0, false, false
+	e.mu.Unlock()
 	if pid == 0 {
 		return
 	}
 	go func() {
 		for i := 0; i < 300 && e.pid.Load() == int64(pid); i++ {
 			time.Sleep(100 * time.Millisecond)
-			found := make(chan uintptr, 1)
-			e.dispatch(func() { found <- gameWindow(pid) })
-			if h := <-found; h != 0 {
-				e.dispatch(func() {
-					if e.pid.Load() != int64(pid) {
-						return
-					}
+			if h := gameWindow(pid); h != 0 {
+				e.mu.Lock()
+				if e.pid.Load() == int64(pid) {
 					e.game = h
 					e.logf("game %d: window %#x", pid, h)
 					if !e.float {
 						e.attach()
 					}
-				})
+				}
+				e.mu.Unlock()
 				return
 			}
 		}
 	}()
 }
 
-// gameWindow (the window's thread): the process's SDL window, shown or not.
+// gameWindow (the finder's goroutine only): the process's SDL window, shown or not.
 func gameWindow(pid int) uintptr {
 	enumPid, enumFound = uint32(pid), 0
 	procEnumWindows.Call(enumProc, 0)
@@ -190,7 +191,7 @@ func (e *embedder) attach() {
 	e.apply()
 }
 
-// release (this window's thread): the game's window a top-level one again, hidden (closing this window would destroy
+// release: the game's window a top-level one again, hidden (closing this window would destroy
 // a child with it, before the game saved).
 func (e *embedder) release() bool {
 	if e.game == 0 || !e.in {
@@ -244,13 +245,28 @@ func (e *embedder) apply() {
 // with the game showing: the keyboard to the game (the WebView takes it otherwise).
 func embedProc(hwnd, msg, wp, lp uintptr) uintptr {
 	e := hostEmbed
-	if msg == wmClose && e.release() {
-		procPostMessageW.Call(e.game, embedHide, 0, 0)
-		procPostMessageW.Call(e.game, wmClose, 0, 0)
+	if msg == wmClose {
+		// mu is only held around posts and quick calls; never wait for good on this thread (the window's)
+		locked := false
+		for i := 0; i < 100 && !locked; i++ {
+			if locked = e.mu.TryLock(); !locked {
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+		if e.release() {
+			procPostMessageW.Call(e.game, embedHide, 0, 0)
+			procPostMessageW.Call(e.game, wmClose, 0, 0)
+		}
+		if locked {
+			e.mu.Unlock()
+		}
 	}
 	r, _, _ := procCallWindowProcW.Call(e.oldProc, hwnd, msg, wp, lp)
-	if msg == wmActivate && wp&0xFFFF != 0 && e.in && e.w > 0 {
-		procSetFocus.Call(e.game)
+	if msg == wmActivate && wp&0xFFFF != 0 && e.mu.TryLock() {
+		if e.in && e.w > 0 {
+			procSetFocus.Call(e.game)
+		}
+		e.mu.Unlock()
 	}
 	return r
 }
