@@ -5,7 +5,7 @@ package main
 // The game inside Capsule's window: pokedaisy.exe started with CAPSULE_EMBED=1 opens its window hidden and borderless
 // (main.c's embed_tick); this finds it (its process's SDL window) and keeps it over the "En jeu" screen's game slot,
 // where the page says the slot is (/api/gamerect): a window owned by this one (on top of it, hidden with it, out of
-// the taskbar), told where to go as this window and the page move. "Fenêtre séparée" lets it go (an ordinary window
+// the taskbar), told where the slot is in this window (it follows this window by itself). "Fenêtre séparée" lets it go (an ordinary window
 // again), and so does closing this window while the game runs.
 
 import (
@@ -22,7 +22,6 @@ var (
 	procGetClassNameW      = user32.NewProc("GetClassNameW")
 	procGetWindowLongPtrW  = user32.NewProc("GetWindowLongPtrW")
 	procSetWindowLongPtrW  = user32.NewProc("SetWindowLongPtrW")
-	procClientToScreen     = user32.NewProc("ClientToScreen")
 	procPostMessageW       = user32.NewProc("PostMessageW")
 	procAllowSetForeground = user32.NewProc("AllowSetForegroundWindow")
 	procIsWindow           = user32.NewProc("IsWindow")
@@ -38,8 +37,7 @@ const (
 	wsExToolWindow = 0x00000080
 	wsExAppWindow  = 0x00040000
 
-	wmClose            = 0x0010
-	wmWindowPosChanged = 0x0047
+	wmClose = 0x0010
 )
 
 type rect struct{ left, top, right, bottom int32 }
@@ -149,7 +147,7 @@ func enumGame(h, _ uintptr) uintptr {
 // its new size and its pictures stayed at the old one. These post it where to go.
 const (
 	wmApp      = 0x8000
-	embedPlace = wmApp + 0x343 // wParam: x | y << 16, lParam: w | h << 16 (screen pixels, signed 16 bits)
+	embedPlace = wmApp + 0x343 // the slot in this window's client area: wParam x | y << 16, lParam w | h << 16
 	embedHide  = wmApp + 0x344
 	embedApart = wmApp + 0x345
 )
@@ -191,7 +189,8 @@ func (e *embedder) apply() {
 		procPostMessageW.Call(e.game, embedHide, 0, 0)
 		return
 	}
-	// the page's pixels to the window's (its client width over the page's), then to the screen's
+	// the page's pixels to the window's client area's (its width over the page's): the game puts itself there, wherever
+	// this window is (main.c's embed_tick)
 	var c rect
 	procGetClientRect.Call(e.host, uintptr(unsafe.Pointer(&c)))
 	s := float64(c.right) / float64(e.pageW)
@@ -199,22 +198,16 @@ func (e *embedder) apply() {
 		s = 1
 	}
 	px := func(v int) int32 { return int32(float64(v)*s + 0.5) }
-	pt := struct{ x, y int32 }{px(e.x), px(e.y)}
-	procClientToScreen.Call(e.host, uintptr(unsafe.Pointer(&pt)))
 	pack := func(a, b int32) uintptr { return uintptr(uint32(uint16(a)) | uint32(uint16(b))<<16) }
-	procPostMessageW.Call(e.game, embedPlace, pack(pt.x, pt.y), pack(px(e.w), px(e.h)))
+	procPostMessageW.Call(e.game, embedPlace, pack(px(e.x), px(e.y)), pack(px(e.w), px(e.h)))
 }
 
-// embedProc: Capsule's window's own procedure, and around it: moved or resized, the game's window goes with it;
-// closed, the game's window let go first (it goes on, a window of its own).
+// embedProc: Capsule's window's own procedure, and before it: closed, the game's window let go first (it goes on, a
+// window of its own). Moved or resized, nothing to do: the game follows this window by itself.
 func embedProc(hwnd, msg, wp, lp uintptr) uintptr {
-	e := hostEmbed
 	if msg == wmClose {
-		e.detach()
+		hostEmbed.detach()
 	}
-	r, _, _ := procCallWindowProcW.Call(e.oldProc, hwnd, msg, wp, lp)
-	if msg == wmWindowPosChanged && e.in {
-		e.apply()
-	}
+	r, _, _ := procCallWindowProcW.Call(hostEmbed.oldProc, hwnd, msg, wp, lp)
 	return r
 }

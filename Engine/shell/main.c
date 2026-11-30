@@ -373,15 +373,17 @@ static void script_keys(void) {
 }
 #if defined(_WIN32) && defined(CAPSULE_COOP)
 // Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe keeps it over the
-// "En jeu" screen's middle (the launcher's embed_windows.go). Capsule makes it a window it owns and posts where it goes
-// (screen pixels; the game moves, sizes, shows and hides itself through SDL, which then knows its own size: moved from
-// another process, its pictures stayed at the old size), or that it goes apart ("Fenêtre séparée", Capsule closed): an
+// "En jeu" screen's middle (the launcher's embed_windows.go). Capsule makes it a window it owns and posts where the slot
+// is in its own window; the game, every frame, puts itself there (Capsule's window moved, resized, or a move missed):
+// it moves, sizes, shows and hides itself through SDL, which then knows its own size (moved from another process, its
+// pictures stayed at the old size). Capsule can also post it goes apart ("Fenêtre séparée", Capsule closed): an
 // ordinary framed window again. Not placed after 5 seconds (an older launcher): on its own too.
-#define EMBED_PLACE (WM_APP + 0x343) // wParam: x | y << 16, lParam: w | h << 16 (signed 16 bits each)
+#define EMBED_PLACE (WM_APP + 0x343) // the slot in Capsule's client area: wParam x | y << 16, lParam w | h << 16
 #define EMBED_HIDE (WM_APP + 0x344)
 #define EMBED_APART (WM_APP + 0x345)
 static struct {
-  bool wanted, placed, apart, raised;
+  bool wanted, placed, apart, raised, shownIn;
+  int x, y, w, h; // the slot, in Capsule's client area
   Uint32 since;
   HWND hwnd;
 } embed;
@@ -393,6 +395,7 @@ static void embed_start(void) {
 }
 static void embed_go_apart(void) {
   embed.apart = true;
+  embed.shownIn = false;
   SDL_SetWindowBordered(window, SDL_TRUE);
   SDL_SetWindowSize(window, 960, 640);
   SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
@@ -410,20 +413,37 @@ static void embed_tick(void) {
   }
   if (!embed.placed && !embed.apart && SDL_GetTicks() - embed.since > 5000)
     embed_go_apart();
+  // over the slot: where Capsule's window is now
+  HWND owner = embed.hwnd ? GetWindow(embed.hwnd, GW_OWNER) : NULL;
+  if (!embed.shownIn || embed.apart || !owner || IsIconic(owner))
+    return;
+  POINT at = {embed.x, embed.y};
+  ClientToScreen(owner, &at);
+  RECT now;
+  GetWindowRect(embed.hwnd, &now);
+  if (now.left != at.x || now.top != at.y || now.right - now.left != embed.w || now.bottom - now.top != embed.h) {
+    SDL_SetWindowSize(window, embed.w, embed.h);
+    SDL_SetWindowPosition(window, at.x, at.y);
+  }
 }
 static void embed_message(const SDL_SysWMmsg *m) {
   if (!embed.wanted || m->subsystem != SDL_SYSWM_WINDOWS)
     return;
   const UINT msg = m->msg.win.msg;
   if (msg == EMBED_PLACE) {
-    const int x = (short)(m->msg.win.wParam & 0xFFFF), y = (short)((m->msg.win.wParam >> 16) & 0xFFFF);
-    const int w = (short)(m->msg.win.lParam & 0xFFFF), h = (short)((m->msg.win.lParam >> 16) & 0xFFFF);
+    embed.x = (short)(m->msg.win.wParam & 0xFFFF);
+    embed.y = (short)((m->msg.win.wParam >> 16) & 0xFFFF);
+    embed.w = (short)(m->msg.win.lParam & 0xFFFF);
+    embed.h = (short)((m->msg.win.lParam >> 16) & 0xFFFF);
+    if (embed.w < 1)
+      embed.w = 1;
+    if (embed.h < 1)
+      embed.h = 1;
     if (embed.apart)
       SDL_SetWindowBordered(window, SDL_FALSE);
-    embed.placed = true;
+    embed.placed = embed.shownIn = true;
     embed.apart = false;
-    SDL_SetWindowSize(window, w > 0 ? w : 1, h > 0 ? h : 1);
-    SDL_SetWindowPosition(window, x, y);
+    embed_tick(); // there now
     if (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN)
       SDL_ShowWindow(window);
     if (!embed.raised) { // the keyboard to the game when it first shows
@@ -432,6 +452,7 @@ static void embed_message(const SDL_SysWMmsg *m) {
     }
   } else if (msg == EMBED_HIDE) {
     embed.placed = true;
+    embed.shownIn = false;
     if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN))
       SDL_HideWindow(window);
   } else if (msg == EMBED_APART) {
