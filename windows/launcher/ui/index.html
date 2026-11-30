@@ -68,6 +68,35 @@
         <div class="note">Les amis s'ajoutent avec le code ami, sur le téléphone. « Rejoindre » lance le même jeu et demande à ton ami de te rejoindre : il n'a plus qu'à accepter.</div>
       </aside>
 
+      <!-- EN JEU: the game being played - its team, its window's place, the assistant (the PC mockup) -->
+      <section class="view playview" id="view-play" hidden aria-label="En jeu">
+        <header class="playhead">
+          <div>
+            <div class="playname" id="playName"></div>
+            <div class="caps" id="playPlace"></div>
+          </div>
+          <div class="grow"></div>
+          <span class="chip big" id="playMoney"></span>
+        </header>
+        <div class="playbody">
+          <section class="playteam" aria-label="Équipe">
+            <div class="caps">Équipe</div>
+            <div id="playTeam"></div>
+          </section>
+          <section class="playgame" aria-label="Le jeu">
+            <div class="gamecard">
+              <div class="gamecard-in" id="playCenter"></div>
+            </div>
+            <div class="keys" id="playKeys"></div>
+          </section>
+          <aside class="playassist" aria-label="Assistant">
+            <div class="card-head"><h2>Assistant</h2><span class="caps">en direct</span></div>
+            <div class="tabs" role="tablist" id="playTabs"></div>
+            <div class="playpane" id="playPane"></div>
+          </aside>
+        </div>
+      </section>
+
       <!-- POKÉDEX: the list on the left, the Pokémon's page on the right (the PC mockup) -->
       <section class="view dexview" id="view-dex" hidden aria-label="Pokédex">
         <nav class="dexlist" aria-label="Liste du Pokédex">
@@ -113,5 +142,6 @@
 <script src="data/dex.js"></script>
 <script src="app.js"></script>
 <script src="views.js"></script>
+<script src="play.js"></script>
 </body>
 </html>

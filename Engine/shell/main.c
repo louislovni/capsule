@@ -2531,6 +2531,17 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
       continue;
     }
     muted = false;
+#ifdef CAPSULE_COOP
+    { // the companion's data on to Capsule's window (its "En jeu" page), twice a second
+      static int coopAssistTick;
+      static char coopAssist[96 * 1024];
+      if (assistFn && ++coopAssistTick % 30 == 0) {
+        int n = assistFn(coopAssist, (int)sizeof coopAssist);
+        if (n > 0 && n < (int)sizeof coopAssist)
+          capsule_coop_assist(coopAssist);
+      }
+    }
+#endif
 #ifdef POCKET_PURE
     if (assistFn && ++assistTick % 30 == 0) // the companion's data, twice a second
       assist_refresh();

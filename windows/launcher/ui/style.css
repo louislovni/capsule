@@ -261,3 +261,63 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .team { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .team img { width: 56px; height: 56px; border-radius: 28px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.6), rgba(255,255,255,0.18) 70%); }
 .team small { font-size: 11px; color: rgba(29,23,18,0.6); margin-left: 4px; }
+
+/* En jeu */
+.playview { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px 22px 18px 6px; }
+.playhead { display: flex; align-items: center; gap: 12px; }
+.playname { font-family: var(--title); font-weight: 800; font-size: 32px; letter-spacing: -1px; color: var(--ink-strong); line-height: 1; }
+.chip.big { padding: 10px 16px; border-radius: 20px; font-size: 14px; }
+.playbody { flex: 1; min-height: 0; display: flex; gap: 16px; }
+.playteam { width: 230px; flex: none; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.tm { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 7px; border-radius: 24px; cursor: pointer; text-align: left; width: 100%;
+  background: rgba(255,255,255,0.36); border: 2px solid rgba(255,255,255,0.5); }
+.tm.on { background: rgba(255,255,255,0.78); border-color: var(--ink); }
+.tm.foe { border-color: #d4602e; }
+.tm img { width: 44px; height: 44px; border-radius: 22px; background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.7), rgba(255,255,255,0.2) 70%); flex: none; }
+.tm .t { flex: 1; min-width: 0; }
+.tm .n { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; font-weight: 600; }
+.tm .n span:last-child { font-weight: 500; color: rgba(29,23,18,0.62); white-space: nowrap; }
+.tm .hp { display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: rgba(29,23,18,0.13); overflow: hidden; }
+.tm .hp i { display: block; height: 100%; border-radius: 3px; }
+.tm .st { font-size: 11px; color: rgba(29,23,18,0.6); }
+.playgame { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; }
+.gamecard { width: 100%; max-width: 760px; aspect-ratio: 3 / 2; border-radius: 30px; background: #120f0d; box-shadow: 0 30px 60px rgba(40,20,60,0.3), inset 0 0 0 1px rgba(255,255,255,0.08); position: relative; overflow: hidden; }
+.gamecard-in { position: absolute; inset: 12px; border-radius: 20px; background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02)); color: var(--cream);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; }
+.gamecard-in .big { font-family: var(--title); font-weight: 800; font-size: 30px; letter-spacing: -0.6px; }
+.gamecard-in .small { font-size: 13px; color: rgba(244,239,233,0.6); max-width: 420px; line-height: 19px; }
+.gamecard-in img { width: 120px; height: 120px; }
+.keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.keys span { display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border-radius: 16px; background: rgba(29,23,18,0.08); font-size: 12px; color: rgba(29,23,18,0.8); }
+.keys kbd { min-width: 22px; padding: 3px 7px; border-radius: 9px; background: var(--pill); color: var(--cream); font: 600 11px var(--body); text-align: center; }
+.playassist { width: 340px; flex: none; border-radius: 28px; background: rgba(255,255,255,0.4); border: 1px solid rgba(255,255,255,0.62); padding: 18px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 22px; background: rgba(29,23,18,0.08); flex: none; }
+.tabs button { flex: 1 1 auto; min-width: 0; padding: 0 6px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 4px; height: 34px; border-radius: 17px; border: 0; cursor: pointer; font-size: 12px; font-weight: 600; background: transparent; }
+.tabs button.on { background: var(--pill); color: var(--cream); }
+.playpane { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.list { display: flex; flex-direction: column; gap: 4px; }
+.li { display: flex; align-items: center; gap: 10px; padding: 7px 12px 7px 8px; border-radius: 16px; background: rgba(255,255,255,0.5); font-size: 13px; }
+.li img { width: 30px; height: 30px; flex: none; }
+.li .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.li .grow b, .li .grow small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li b { font-weight: 600; }
+.li small { font-size: 11px; color: rgba(29,23,18,0.62); white-space: nowrap; }
+.li.got { opacity: .5; }
+.li.got b { text-decoration: line-through; }
+.tag2 { padding: 3px 9px; border-radius: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.tag2.todo { background: rgba(232,87,28,0.14); color: #a83d0f; }
+.tag2.done { background: rgba(47,143,91,0.14); color: #1f6b42; }
+.lead { font-size: 14px; font-weight: 700; }
+.lead.todo { color: #a83d0f; }
+.lead.done { color: #1f6b42; }
+.step { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 14px; background: rgba(255,255,255,0.45); font-size: 13px; }
+.step em { width: 40px; flex: none; font-style: normal; font-size: 11px; font-weight: 700; color: rgba(29,23,18,0.6); }
+.step.evo { background: rgba(255,255,255,0.75); }
+.step.evo b { color: #a83d0f; }
+.step img { width: 26px; height: 26px; }
+.step small { margin-left: auto; font-size: 11px; color: rgba(29,23,18,0.6); white-space: nowrap; }
+@media (max-width: 1280px) {
+  .playteam { width: 200px; }
+  .playassist { width: 300px; }
+}
+.tabs button i { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; box-sizing: border-box; }

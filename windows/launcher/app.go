@@ -38,6 +38,10 @@ type App struct {
 	friendAt time.Time
 	launch   func(app *App, file, join string) error // starts pokedaisy.exe (a test's own); join: a friend's uid to ask
 
+	// the game's companion data (pokedaisy.exe, twice a second while it runs) and when it came
+	assist   []byte
+	assistAt time.Time
+
 	// a newer Capsule: "" none, "telechargement", "pret" (installed: a restart takes it), "erreur"
 	update, updateVersion string
 
@@ -49,6 +53,14 @@ type App struct {
 
 func newApp(dir string, offline bool) *App {
 	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame, fetchCollection: cloudCollection}
+	a.social.onAssist = func(b []byte) {
+		if !json.Valid(b) {
+			return
+		}
+		a.mu.Lock()
+		a.assist, a.assistAt = append([]byte(nil), b...), time.Now()
+		a.mu.Unlock()
+	}
 	a.bridge = startBridge(a.social)
 	return a
 }
@@ -432,6 +444,19 @@ func (a *App) handler() http.Handler {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(a.collectionJSON(r.URL.Query().Get("fresh") != ""))
+	})
+	// The game's companion data: its JSON (retro_pd_assist's), or null when no game sent any lately.
+	mux.HandleFunc("/api/assist", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		a.mu.Lock()
+		b, fresh := a.assist, a.playing != "" && time.Since(a.assistAt) < 10*time.Second
+		a.mu.Unlock()
+		if !fresh || b == nil {
+			w.Write([]byte("null"))
+			return
+		}
+		w.Write(b)
 	})
 	mux.HandleFunc("/api/play", post(func(r *http.Request) (any, error) {
 		b := body(r)

@@ -1314,6 +1314,37 @@ static bool ask_friend(const struct friend_row* r) {
 	return true;
 }
 
+/* The companion's data to Capsule's window: a connection of its own ("i" then a line per update), so a slow read
+ * there never breaks the friends' one; a send that doesn't go whole closes it (opened again 5 s later). */
+static struct {
+	sock_t s;
+	int64_t retry;
+} assistOut = {BAD_SOCK, 0};
+
+void capsule_coop_assist(const char* json) {
+	if (!C.bridge || !json || !json[0] || strchr(json, '\n'))
+		return;
+	int64_t now = now_ms();
+	if (assistOut.s == BAD_SOCK) {
+		if (now < assistOut.retry)
+			return;
+		assistOut.retry = now + 5000;
+		assistOut.s = local_connect();
+		if (assistOut.s == BAD_SOCK)
+			return;
+		if (send(assistOut.s, "i\n", 2, 0) != 2) {
+			close_sock(assistOut.s);
+			assistOut.s = BAD_SOCK;
+			return;
+		}
+	}
+	size_t n = strlen(json);
+	if (send(assistOut.s, json, (int)n, 0) != (int)n || send(assistOut.s, "\n", 1, 0) != 1) {
+		close_sock(assistOut.s);
+		assistOut.s = BAD_SOCK;
+	}
+}
+
 bool capsule_coop_page_pick(int r) {
 	if (r < 0 || r >= 12 || !C.host)
 		return true;

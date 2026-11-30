@@ -451,17 +451,22 @@ function drawView() {
 }
 
 function show(v) {
+  if (v === "games" && state && state.playing) v = "play"; // a game runs: "Jeux" is its page
   view = v;
   window.capsuleView = v;
   for (const b of document.querySelectorAll(".nav[data-view]")) {
-    b.classList.toggle("on", b.dataset.view === v);
-    b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false");
+    const on = b.dataset.view === v || (v === "play" && b.dataset.view === "games");
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-current", on ? "page" : "false");
   }
   $("view-games").hidden = v !== "games";
   $("view-games-rail").hidden = v !== "games";
   $("view-dex").hidden = v !== "dex";
   $("view-bank").hidden = v !== "bank";
-  if (v !== "games") {
+  $("view-play").hidden = v !== "play";
+  if (v === "play") {
+    if (typeof drawPlay === "function") drawPlay();
+  } else if (v !== "games") {
     $("window").style.backgroundImage = "linear-gradient(135deg, #ece4da 0%, #d9cbbd 35%, #cfc4dc 70%, #ebe2d6 100%)";
     if (!coll.loaded) loadCollection(false);
     if (v === "dex") loadInfo().then(() => { if (view === "dex") drawDexPage(); });
@@ -492,7 +497,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (!typing && !e.ctrlKey && !e.altKey) {
     const to = { j: "games", p: "dex", b: "bank" }[e.key.toLowerCase()];
-    if (to && to !== view) { e.preventDefault(); show(to); return; }
+    if (to && to !== view && !(to === "games" && view === "play")) { e.preventDefault(); show(to); return; }
   }
   if (view === "dex" && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
     e.preventDefault();

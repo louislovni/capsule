@@ -12,6 +12,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
@@ -226,6 +227,8 @@ func bridge(local net.Conn, social *Social) {
 		listen(local, r, f[1])
 	case len(f) == 1 && f[0] == "s":
 		social.serve(local, r)
+	case len(f) == 1 && f[0] == "i": // the game's companion data, a JSON line twice a second (Capsule's "En jeu")
+		readAssist(local, r, social)
 	default:
 		local.Close()
 	}
@@ -312,4 +315,21 @@ func listen(local net.Conn, r *bufio.Reader, box string) {
 	}
 	ws.close()
 	local.Close()
+}
+
+// readAssist: the game's companion data, line after line, handed to the window until the game closes it.
+func readAssist(local net.Conn, r *bufio.Reader, social *Social) {
+	defer local.Close()
+	for {
+		line, err := r.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		social.mu.Lock()
+		f := social.onAssist
+		social.mu.Unlock()
+		if f != nil && len(line) > 2 {
+			f(bytes.TrimSpace(line))
+		}
+	}
 }
