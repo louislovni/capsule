@@ -125,6 +125,33 @@ KEY4 = set(range(428, 485)) | set(range(501, 537))
 KEY5 = set(range(428, 468)) | set(range(616, 639))
 
 
+def walk_to_flag(d, at, op, limit, skip):
+    """From a gift's call on: through the few commands that end its message (each opcode's size in skip: the message,
+    waiting for it, closing it, letting the player go, setting a var) to a SetFlag - stopped by anything else (an End,
+    a jump: what follows can be another script's)."""
+    for _ in range(8):
+        if at + 4 > len(d):
+            return 0
+        cmd, = struct.unpack_from('<H', d, at)
+        if cmd == op:
+            f, = struct.unpack_from('<H', d, at + 2)
+            return f if 0x40 < f < limit else 0
+        if cmd not in skip:
+            return 0
+        at += skip[cmd]
+    return 0
+
+
+# Gen 4's commands that close a gift's message (opcode: size): Platinum's message (0x2C + its u8), wait for A (0x31),
+# close (0x34), release all (0x61), SetVar (0x28); HeartGold / SoulSilver's are 0x2D, 0x32, 0x35, 0x61, 0x29, and 0x2D5
+# (+ a u8).
+SKIP_PT = {0x2C: 3, 0x31: 2, 0x34: 2, 0x61: 2, 0x28: 6}
+SKIP_JOHTO = {0x2D: 3, 0x32: 2, 0x35: 2, 0x61: 2, 0x29: 6, 0x2D5: 3}
+# Black / White's (after the Pops of 0x8001 and 0x8000): its messages 0x3C (5 u16) and 0x3D (4 u16), wait (0x32),
+# close (0x3E, 0x3F).
+SKIP_UNOVA = {0x3C: 12, 0x3D: 10, 0x32: 2, 0x3E: 2, 0x3F: 2}
+
+
 def set_flag(d, setvar_at, call, op, limit, after=(4,), before=(4,)):
     """The gift's own flag: a SetFlag right after the call that gives it, or right before the call or the item's SetVar
     (some set it first) - not one further on, which can be the next script's (a flag set long before the gift). An
@@ -139,7 +166,7 @@ def set_flag(d, setvar_at, call, op, limit, after=(4,), before=(4,)):
     return 0
 
 
-def gifts(d, setvar, give, unique):
+def gifts(d, setvar, give, unique, skip):
     """People's gifts in a map's script file: SetVar 0x8004 = item, then (within a few commands) the common script that
     gives it, and the SetFlag that marks it given (set_flag). A gift with no flag counts only for an item kept for good
     (a TM / HM, a key item): the bag then says whether it was given."""
@@ -154,7 +181,7 @@ def gifts(d, setvar, give, unique):
             if j >= 0 and (call < 0 or j < call):
                 call = j
         if 0 < item < 600 and call >= 0:
-            flag = 0 if item in unique else set_flag(d, i, call, 0x1E, 2912)
+            flag = 0 if item in unique else set_flag(d, i, call, 0x1E, 2912) or walk_to_flag(d, call + 4, 0x1E, 2912, skip)
             if (flag or item in unique) and (item, flag) not in seen:
                 seen.add((item, flag))
                 out.append((item, flag, 2))
@@ -200,7 +227,7 @@ def game(path, ev_file, scr_file, setvar, ball_file, hidden_sig, hidden_flag_bas
                 out.append((item, flag, 1))
         per_zone[z] = out
     hdr = headers(arm9, len(zones), len(scripts), events_at, scripts_at)
-    return [per_zone.get(e, []) + gifts(scripts[s], setvar, give, unique) for e, s in hdr]
+    return [per_zone.get(e, []) + gifts(scripts[s], setvar, give, unique, SKIP_PT if setvar == 0x28 else SKIP_JOHTO) for e, s in hdr]
 
 
 def unova(path, ev_file, scr_file, ball_file):
@@ -267,7 +294,8 @@ def gifts5(d, unique):
             if j >= 0 and (call < 0 or j < call):
                 call = j
         if 0 < item < 640 and call >= 0:
-            flag = 0 if item in unique else set_flag(d, i, call, 0x23, 0x1000, after=(12, 4), before=(12, 4))
+            flag = 0 if item in unique else (set_flag(d, i, call, 0x23, 0x1000, after=(12, 4), before=(12, 4))
+                                             or walk_to_flag(d, call + 12, 0x23, 0x1000, SKIP_UNOVA))
             if (flag or item in unique) and (item, flag) not in seen:
                 seen.add((item, flag))
                 out.append((item, flag, 2))

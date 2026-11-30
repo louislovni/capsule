@@ -59,8 +59,10 @@ int main() {
   // Jubilife City (3): the Vs. Recorder and the coupons, given (in the bag once given)
   CHECK(has(ptItems, ptMaps, 3, 465, 0, 2));
   CHECK(has(ptItems, ptMaps, 3, 460, 0, 2));
-  // Mr. Pokémon's house (HeartGold / SoulSilver's 143): the Mystery Egg
+  // Mr. Pokémon's house (HeartGold / SoulSilver's 143): the Mystery Egg (in the bag once given)
   CHECK(has(johtoItems, johtoMaps, 143, 484, 0, 2));
+  // ...and the Exp. Share, its flag set after the gift's message
+  CHECK(has(johtoItems, johtoMaps, 143, 216, 108, 2));
   // Platinum's Lunar Wing lies about with the item-ball script but is an event's: not an item to pick up
   for (const Item& it : ptItems)
     CHECK(!(it.item == 453 && it.kind == 0));
