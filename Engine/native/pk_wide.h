@@ -284,6 +284,8 @@ void pk_ride_info(char* out, int n);
 #define PK_WIDE_LIGHT_WINDOW 1
 #define PK_WIDE_MB_ANIMATED_DOOR 0x69   /* MB_ANIMATED_DOOR (Emerald's and FireRed's) */
 int pk_wide_lights(int x0, int y0, int x1, int y1, int* out, int max);
+// Capsule: the map's items - out: item, kind (0 a ball, 1 hidden, 2 a person's gift), taken (1 / 0); their count.
+int pk_wide_items(struct mCore* core, int* out, int max);
 
 /** BATTLE SPRITES: the OAM entries drawing these tile numbers (a battle's Pokémon) are left out of the frames from the
  * next on (n = 0: none); pk_wide_battle_seen gives where each was in the last frame: tile, centre x, y (GBA screen

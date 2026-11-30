@@ -72,7 +72,10 @@ object Assist {
         val wild: List<Method>, val bag: List<Pocket>, val missing: Int?,
         /** The game's PC can be opened here; the REPEL's steps left; the Poké Balls in the bag. */
         val pc: Boolean = false, val repel: Int = 0, val balls: Int = 0,
+        /** The map's items (on the ground, hidden, given by someone) and how many are still to take. */
+        val items: List<ZoneItem> = emptyList(), val itemsLeft: Int? = null,
     )
+    class ZoneItem(val name: String, val kind: String, val got: Boolean)
 
     private fun ints(a: JSONArray?) = a?.let { arr -> (0 until arr.length()).map { arr.getInt(it) } }
 
@@ -113,7 +116,9 @@ object Assist {
         } ?: emptyList()
         Data(o.optString("place"), o.optLong("money", -1), team, o.optJSONObject("foe")?.let(::mon),
             o.optBoolean("wildBattle"), wild, bag, if (o.has("missing")) o.optInt("missing") else null,
-            o.optBoolean("pc"), o.optInt("repel"), o.optInt("balls"))
+            o.optBoolean("pc"), o.optInt("repel"), o.optInt("balls"),
+            o.optJSONArray("items")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { ZoneItem(it.optString("name"), it.optString("kind"), it.optBoolean("got")) } } } ?: emptyList(),
+            if (o.has("itemsLeft")) o.optInt("itemsLeft") else null)
     }.getOrNull()
 
     /** pd_guide.h's PD_WILD_METHODS, in French. */
@@ -247,12 +252,28 @@ private fun TeamPageBody(data: Assist.Data, picked: Int, pick: (Int) -> Unit) {
 @Composable
 private fun BagPage(data: Assist.Data) {
     val pockets = data.bag.filter { it.items.isNotEmpty() }
-    if (pockets.isEmpty()) {
+    if (pockets.isEmpty() && data.items.isEmpty()) {
         Text("Le sac est vide.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
         return
     }
     LazyColumn(Modifier.fillMaxWidth().height(520.dp), contentPadding = PaddingValues(bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (data.items.isNotEmpty()) {
+            val left = data.itemsLeft ?: 0
+            item(key = "zl") {
+                Text(when (left) { 0 -> "Tous les objets d'ici sont pris !"; 1 -> "1 objet à récupérer ici"; else -> "$left objets à récupérer ici" },
+                    color = if (left == 0) Color(0xFF81D981) else Capsule.accent, fontWeight = FontWeight.Black, fontSize = 15.sp)
+            }
+            items(data.items.size, key = { "z$it" }) { k ->
+                val it = data.items[k]
+                Row(Modifier.fillMaxWidth().panel(14).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it.name, Modifier.weight(1f), color = Capsule.cream.copy(alpha = if (it.got) 0.4f else 1f), fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp, textDecoration = if (it.got) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                    SmallCaps(if (it.got) "pris" else it.kind, alpha = if (it.got) 0.35f else 0.6f)
+                }
+            }
+            if (pockets.isNotEmpty()) item(key = "sac") { SmallCaps("Sac", Modifier.padding(top = 10.dp)) }
+        }
         pockets.forEachIndexed { p, pocket ->
             item(key = "p$p") { SmallCaps(pocket.name, Modifier.padding(top = 8.dp)) }
             items(pocket.items.size, key = { "i${p}_$it" }) { k ->
@@ -433,7 +454,8 @@ fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, look: HudLook, 
         val buttons = @Composable {
             Row(horizontalArrangement = Arrangement.spacedBy((5 * k).dp)) {
                 if (look.pc && data.pc) HudButton(Pixel.PC, null, k, onClick = pc)
-                if (look.bag) HudButton(Pixel.BALL, null, k) { open(2) }
+                if (look.bag) HudButton(Pixel.BALL, data.itemsLeft?.takeIf { it > 0 }?.toString(), k,
+                    done = data.itemsLeft == 0 && data.items.isNotEmpty()) { open(2) }
                 if (look.zone && data.wild.isNotEmpty())
                     HudButton(Pixel.GRASS, data.missing?.takeIf { it > 0 }?.toString(), k, done = data.missing == 0) { open(1) }
             }

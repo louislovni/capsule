@@ -381,13 +381,34 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
       ab_raw(&b, "]}");
     }
   }
+  // The map's items still to take (pk_wide_items): its balls, hidden ones and people's gifts, the taken ones after.
+  ab_raw(&b, "],\"items\":[");
+  int itemsLeft = 0;
+  if (PD_BE_IS_GBA() && wideSupported) {
+    int it[3 * 64];
+    int ni = pk_wide_items(core, it, 64), k = 0;
+    static const char *const KIND[3] = {"Au sol", "Caché", "Donné"};
+    for (int pass = 0; pass < 2; pass++)
+      for (int i = 0; i < ni; i++) {
+        if (it[3 * i + 2] != pass)
+          continue;
+        const char *name = assist_fr_items(pd_item_name(&game, it[3 * i]));
+        ab_raw(&b, k++ ? ",{\"name\":" : "{\"name\":");
+        ab_str(&b, name && *name ? name : "?");
+        ab_raw(&b, ",\"kind\":");
+        ab_str(&b, KIND[it[3 * i + 1] % 3]);
+        ab_fmt(&b, ",\"got\":%s}", pass ? "true" : "false");
+        if (!pass)
+          itemsLeft++;
+      }
+  }
   // What the app's own HUD shows besides: the PC button (the game's PC can be opened), the REPEL's steps, the balls.
   int balls = 0;
   if (snap.bagOk)
     for (int i = 0; i < snap.bag[PD_POCKET_BALLS].count && i < PD_POCKET_SLOTS; i++)
       balls += snap.bag[PD_POCKET_BALLS].items[i].quantity;
   int repel = polishedActions ? 0 : (!PD_BE_IS_GB() && itemsOk && game.cfg) ? repel_steps(core, game.cfg) : 0;
-  ab_fmt(&b, "],\"missing\":%d,\"pc\":%s,\"repel\":%d,\"balls\":%d}", missingCount,
+  ab_fmt(&b, "],\"itemsLeft\":%d,\"missing\":%d,\"pc\":%s,\"repel\":%d,\"balls\":%d}", itemsLeft, missingCount,
          (pcOk || gbf || polishedActions) ? "true" : "false", repel > 0 ? repel : 0, balls);
   if (b.len < cap)
     out[b.len] = 0;

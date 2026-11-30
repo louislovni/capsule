@@ -5376,3 +5376,100 @@ int pk_wide_lights(int x0, int y0, int x1, int y1, int* out, int max) {
     }
     return n;
 }
+
+// ---- ITEMS HERE (Capsule): the map's items still to take - its item balls, its hidden items and what its people give -
+// from the map's own events (gMapHeader.events, the save's object templates) and the flags that say each is taken.
+// A person's gift is read from its script: the first "give an item" (setorcopyvar / setvar 0x8000, the item; 0x8001;
+// callstd STD_OBTAIN_ITEM) in it or in what it calls or jumps to, with the flag set after it; one without such a flag
+// isn't listed (taken or not can't be told).
+
+/** A script's "set 0x8000 = item; set 0x8001 = n; callstd std" at p (setvar 0x16 or setorcopyvar 0x1A): the item. */
+static int itemCall(const uint8_t* p, int std) {
+    if ((p[0] != 0x16 && p[0] != 0x1A) || p[1] != 0x00 || p[2] != 0x80) return 0;
+    if ((p[5] != 0x16 && p[5] != 0x1A) || p[6] != 0x01 || p[7] != 0x80) return 0;
+    if (p[10] != 0x09 || p[11] != std) return 0;
+    int item = p[3] | p[4] << 8;
+    return item > 0 && item < 0x400 ? item : 0;
+}
+
+/** A person's gift in the script at `script` (and one level of what it calls / jumps to): its item and flag. */
+static bool giftOf(uint32_t script, int* item, int* flag) {
+    uint32_t todo[9] = { script };
+    int nt = 1;
+    for (int t = 0; t < nt; t++) {
+        const uint8_t* p = mem(todo[t], 160);
+        if (!p) continue;
+        for (int i = 0; i + 12 <= 160; i++) {
+            // calls and jumps out (call, goto: a pointer; goto_if, call_if: a condition then a pointer), followed once
+            if (t == 0 && nt < 9 && i + 5 <= 160) {
+                uint32_t to = 0;
+                if (p[i] == 0x04 || p[i] == 0x05) to = le32(p + i + 1);
+                else if ((p[i] == 0x06 || p[i] == 0x07) && i + 6 <= 160) to = le32(p + i + 2);
+                if ((to >> 24) == 8 || (to >> 24) == 9) todo[nt++] = to;
+            }
+            int it = itemCall(p + i, 0);
+            if (!it) continue;
+            // its flag: set right after (setflag 0x29), within the next few commands
+            for (int j = i + 12; j + 3 <= 160 && j < i + 12 + 48; j++)
+                if (p[j] == 0x29) {
+                    int f = p[j + 1] | p[j + 2] << 8;
+                    if (f > 0 && f < 0x4000) {
+                        *item = it;
+                        *flag = f;
+                        return true;
+                    }
+                }
+        }
+    }
+    return false;
+}
+
+int pk_wide_items(struct mCore* core, int* out, int max) {
+    if (!core || !lightCam.ok || max <= 0) return 0;
+    struct GBA* const keepG = G;
+    const bool keepBad = badRead;   // the frame's own rebuild isn't this one's business
+    G = (struct GBA*) core->board;
+    if (!C[PK_WIDE_MAP_HEADER]) { G = keepG; return 0; }
+    uint32_t sb1 = C[PK_WIDE_SAVE_STATIC] ? (uint32_t) C[PK_WIDE_SAVE_BLOCK1_PTR] : r32((uint32_t) C[PK_WIDE_SAVE_BLOCK1_PTR]);
+    uint32_t events = r32((uint32_t) C[PK_WIDE_MAP_HEADER] + 4);
+    if (!sb1 || !mem(events, 0x14)) { G = keepG; badRead = keepBad; return 0; }
+    const bool fireRed = C[PK_WIDE_PRIMARY_METATILES] == 640;   // FireRed's hidden items: a byte of flag, 0x3E8 on
+    int n = 0;
+    // item balls and people, from the save's copy of the map's templates
+    int objects = (int) r8(events);
+    if (objects > 64) objects = 64;
+    for (int k = 0; k < objects && n < max && C[PK_WIDE_SB1_TEMPLATES]; k++) {
+        uint32_t t = sb1 + (uint32_t) C[PK_WIDE_SB1_TEMPLATES] + 0x18 * (uint32_t) k;
+        uint32_t script = r32(t + 0x10);
+        int flag = (int) r16(t + 0x14);
+        const uint8_t* p = mem(script, 12);
+        if (!p) continue;
+        int item = itemCall(p, 1), giftFlag = 0;   // STD_FIND_ITEM: an item ball
+        if (item && flag) {
+            out[3 * n] = item; out[3 * n + 1] = 0; out[3 * n + 2] = flagSet(sb1, flag);
+            n++;
+        } else if (!item && giftOf(script, &item, &giftFlag)) {
+            bool dup = false;   // two people sharing a script (a gift given once)
+            for (int i = 0; i < n; i++) dup |= out[3 * i] == item && out[3 * i + 1] == 2;
+            if (dup) continue;
+            out[3 * n] = item; out[3 * n + 1] = 2; out[3 * n + 2] = flagSet(sb1, giftFlag);
+            n++;
+        }
+    }
+    // hidden items: BG_EVENT_HIDDEN_ITEM (kind 7), the item and its flag in the event's last word
+    int bgs = (int) r8(events + 3);
+    uint32_t bg = r32(events + 0x10);
+    for (int k = 0; k < bgs && k < 128 && n < max; k++) {
+        uint32_t e = bg + 12 * (uint32_t) k;
+        if (r8(e + 5) != 7) continue;
+        uint32_t v = r32(e + 8);
+        int item = (int) (v & 0xFFFF);
+        int flag = fireRed ? 0x3E8 + (int) ((v >> 16) & 0xFF) : 0x1F4 + (int) (v >> 16);
+        if (item <= 0 || item >= 0x400) continue;
+        out[3 * n] = item; out[3 * n + 1] = 1; out[3 * n + 2] = flagSet(sb1, flag);
+        n++;
+    }
+    G = keepG;
+    badRead = keepBad;
+    return n;
+}

@@ -88,6 +88,15 @@ struct AssistData: Decodable, Equatable {
     let pc: Bool?
     let repel: Int?
     let balls: Int?
+    /// The map's items: on the ground, hidden, given by someone; and how many are still to take.
+    let items: [ZoneItem]?
+    let itemsLeft: Int?
+
+    struct ZoneItem: Decodable, Equatable {
+        let name: String
+        let kind: String
+        let got: Bool
+    }
 
     static let teamStripKey = "assistTeamStrip"
     /// Capsule's own HUD (the map and the buttons; the core's HUD hidden).
@@ -264,6 +273,30 @@ struct AssistantView: View {
     }
 
     @ViewBuilder private func bag(_ data: AssistData) -> some View {
+        if let items = data.items, !items.isEmpty {
+            let left = data.itemsLeft ?? 0
+            Text(left == 0 ? "Tous les objets d'ici sont pris !" : left == 1 ? "1 objet à récupérer ici" : "\(left) objets à récupérer ici")
+                .font(.system(size: 15, weight: .heavy))
+                .foregroundStyle(left == 0 ? Color(red: 0.5, green: 0.85, blue: 0.5) : Color.capsuleAccent)
+            VStack(spacing: 0) {
+                ForEach(Array(items.enumerated()), id: \.offset) { k, item in
+                    HStack {
+                        Text(item.name).font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color.capsuleCream.opacity(item.got ? 0.4 : 1))
+                            .strikethrough(item.got, color: Color.capsuleCream.opacity(0.4))
+                        Spacer()
+                        Text(item.got ? "pris" : item.kind).smallCaps(.capsuleCream, opacity: item.got ? 0.35 : 0.6)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    if k < items.count - 1 {
+                        Divider().overlay(Color.capsuleCream.opacity(0.08))
+                    }
+                }
+            }
+            .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            Text("Sac").smallCaps(.capsuleCream).padding(.top, 10)
+        }
         let pockets = (data.bag ?? []).filter { !$0.items.isEmpty }
         if pockets.isEmpty {
             Text("Le sac est vide.").foregroundStyle(Color.capsuleCream.opacity(0.6))
@@ -540,7 +573,8 @@ struct CapsuleHud: View {
                 HudButton(icon: Pixel.pc, badge: nil, size: size, action: pc)
             }
             if showBag {
-                HudButton(icon: Pixel.ball, badge: nil, size: size) { open(2) }
+                HudButton(icon: Pixel.ball, badge: data.itemsLeft.flatMap { $0 > 0 ? "\($0)" : nil },
+                          done: data.itemsLeft == 0 && !(data.items ?? []).isEmpty, size: size) { open(2) }
             }
             if showZone, !data.wild.isEmpty {
                 HudButton(icon: Pixel.grass, badge: data.missing.flatMap { $0 > 0 ? "\($0)" : nil },
