@@ -119,6 +119,9 @@ windows)
 	# The cloud sync against a fake Firestore first (cloud_test.go): two devices, clock footers, conflicts.
 	# The window (WebView2, github.com/jchv/go-webview2): its modules fetched and checked here (-mod=mod fills go.sum).
 	export GOFLAGS=-mod=mod
+	# The Pokédex's species data, the web page's own (docs/, from tools/gen_webdex.c and PokeAPI): built into the window.
+	mkdir -p "$ROOT/windows/launcher/ui/data"
+	cp "$ROOT/docs/dex.js" "$ROOT/docs/pokedex-data.json" "$ROOT/windows/launcher/ui/data/"
 	(cd "$ROOT/windows/launcher" && go test ./...)
 	(cd "$ROOT/windows/launcher" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...)
 	(cd "$ROOT/windows/launcher" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \

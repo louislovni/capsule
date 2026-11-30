@@ -14,9 +14,9 @@
 
       <nav class="side" aria-label="Navigation">
         <div class="brand">Capsule</div>
-        <a class="nav on" href="#" aria-current="page">Jeux<span class="key">J</span></a>
-        <span class="nav off" title="Bientôt">Pokédex<span class="key">bientôt</span></span>
-        <span class="nav off" title="Bientôt">Banque<span class="key">bientôt</span></span>
+        <button class="nav on" type="button" data-view="games">Jeux<span class="key">J</span></button>
+        <button class="nav" type="button" data-view="dex">Pokédex<span class="key">P</span></button>
+        <button class="nav" type="button" data-view="bank">Banque<span class="key">B</span></button>
         <div class="grow"></div>
         <div class="sync">
           <div class="sync-title"><span class="dot" id="syncDot"></span><span id="syncTitle">Connexion…</span></div>
@@ -29,7 +29,7 @@
         <div class="version" id="version"></div>
       </nav>
 
-      <main class="main">
+      <main class="main view" id="view-games">
         <div class="bar">
           <label class="search">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#c9c2bb" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
@@ -56,7 +56,7 @@
         </section>
       </main>
 
-      <aside class="rail" aria-label="Amis">
+      <aside class="rail view" id="view-games-rail" aria-label="Amis">
         <div class="card friends">
           <div class="card-head">
             <h2>Amis</h2>
@@ -66,10 +66,51 @@
         </div>
         <div class="note">Les amis s'ajoutent avec le code ami, sur le téléphone. En jeu : menu, « JOUER A DEUX », puis « REJOINDRE UN AMI ».</div>
       </aside>
+
+      <!-- POKÉDEX: the list on the left, the Pokémon's page on the right (the PC mockup) -->
+      <section class="view dexview" id="view-dex" hidden aria-label="Pokédex">
+        <nav class="dexlist" aria-label="Liste du Pokédex">
+          <div class="dexlist-head"><h2>Pokédex</h2><span class="caps" id="dexCount"></span></div>
+          <label class="search dark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9c2bb" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+            <span class="sr">Rechercher un Pokémon</span>
+            <input id="dexSearch" placeholder="Nom ou numéro" autocomplete="off">
+          </label>
+          <div class="filters" id="dexFilters" role="group" aria-label="Filtre"></div>
+          <div class="rows" id="dexRows"></div>
+          <div class="dexlist-foot">↑ ↓ pour parcourir · Ctrl F pour chercher</div>
+        </nav>
+        <div class="dexpage" id="dexPage"></div>
+      </section>
+
+      <!-- BANQUE: the bank's Pokémon (the iPhone's, through the cloud) and the one picked -->
+      <section class="view bankview" id="view-bank" hidden aria-label="Banque">
+        <div class="bankmain">
+          <div class="bar">
+            <h2 class="viewtitle">Banque</h2>
+            <span class="caps" id="bankCount"></span>
+            <div class="grow"></div>
+            <label class="search small">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9c2bb" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+              <span class="sr">Rechercher dans la banque</span>
+              <input id="bankSearch" placeholder="Rechercher" autocomplete="off">
+            </label>
+            <label class="sr" for="bankGame">Jeu d'origine</label>
+            <select id="bankGame" class="select"></select>
+            <button class="round tap" id="bankRefresh" type="button" aria-label="Recharger depuis le cloud">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1d1712" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"></path></svg>
+            </button>
+          </div>
+          <div class="bankgrid" id="bankGrid"></div>
+        </div>
+        <aside class="bankside" id="bankSide" aria-label="Pokémon choisi"></aside>
+      </section>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
 </div>
+<script src="data/dex.js"></script>
 <script src="app.js"></script>
+<script src="views.js"></script>
 </body>
 </html>

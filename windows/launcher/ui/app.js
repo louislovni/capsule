@@ -214,6 +214,7 @@ function drawFriends() {
 function draw() {
   if (!state) return;
   drawSync();
+  if (window.capsuleView && window.capsuleView !== "games") return; // the Pokédex or the bank is up (views.js)
   drawHero();
   drawGrid();
   drawFriends();
@@ -246,6 +247,7 @@ $("syncNow").onclick = () => { api("/api/sync", {}); setTimeout(refresh, 300); }
 $("switchAccount").onclick = () => { api("/api/account", {}); toast("Une page Google s'ouvre dans ton navigateur pour choisir le compte."); setTimeout(refresh, 300); };
 
 document.addEventListener("keydown", (e) => {
+  if (window.capsuleView && window.capsuleView !== "games") return; // views.js has the keys
   if (e.ctrlKey && (e.key === "f" || e.key === "F")) { e.preventDefault(); $("search").focus(); return; }
   if (e.target === $("search")) {
     if (e.key === "Escape") { $("search").value = ""; filter = ""; $("search").blur(); drawGrid(); }

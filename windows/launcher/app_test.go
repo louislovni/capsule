@@ -54,6 +54,23 @@ func TestAppAPI(t *testing.T) {
 	if r, _ := http.Get(srv.URL + "/"); r.StatusCode != 200 {
 		t.Fatalf("page %d", r.StatusCode)
 	}
+	// the bank and the Pokédex: from the cloud, so nothing while offline, said why
+	var c map[string]any
+	r, _ = http.Get(srv.URL + "/api/collection")
+	json.NewDecoder(r.Body).Decode(&c)
+	if c["bank"] != nil || c["error"] == nil {
+		t.Fatalf("collection offline %v", c)
+	}
+	a.mu.Lock()
+	a.account = &Account{UID: "u"}
+	a.mu.Unlock()
+	a.fetchCollection = func(*Account) ([]byte, []byte, error) { return []byte(`{"entries":[{"id":"x"}]}`), []byte(`{"games":[]}`), nil }
+	r, _ = http.Get(srv.URL + "/api/collection")
+	c = nil
+	json.NewDecoder(r.Body).Decode(&c)
+	if b, ok := c["bank"].(map[string]any); !ok || len(b["entries"].([]any)) != 1 {
+		t.Fatalf("collection %v", c)
+	}
 	if lib := loadPlayed(dir); lib["jeu.gba"] == 0 {
 		t.Fatal("not marked played")
 	}

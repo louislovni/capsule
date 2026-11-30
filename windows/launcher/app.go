@@ -37,10 +37,15 @@ type App struct {
 	friends  []friendInfo
 	friendAt time.Time
 	launch   func(app *App, file string) error // starts pokedaisy.exe (a test's own)
+
+	// the Pokédex's and the bank's data from the cloud (the iPhone sends them: users/UID/meta/pokedex, "#banque")
+	collection      []byte
+	collectionAt    time.Time
+	fetchCollection func(account *Account) (bank, dex []byte, err error)
 }
 
 func newApp(dir string, offline bool) *App {
-	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame}
+	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame, fetchCollection: cloudCollection}
 	a.bridge = startBridge(a.social)
 	return a
 }
@@ -97,6 +102,9 @@ func (a *App) sync(title string) {
 		a.set("erreur", "Échec de la synchronisation : "+err.Error())
 		return
 	}
+	a.mu.Lock()
+	a.collection = nil // the bank may have changed with it
+	a.mu.Unlock()
 	a.set("pret", strings.TrimSpace(report))
 }
 
@@ -243,6 +251,63 @@ func startGame(a *App, file string) error {
 	return nil
 }
 
+// cloudCollection: the bank's file (its JSON) and the games' Pokédex summary, as the web page reads them.
+func cloudCollection(account *Account) (bank, dex []byte, err error) {
+	s := store{account: account, root: "users/" + account.UID}
+	files, err := s.list("files")
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, d := range files {
+		if d.str("name") == bankName {
+			if bank, err = s.download(d); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	if d, err := s.get("meta/pokedex"); err == nil && d != nil {
+		dex = []byte(d.str("json"))
+	}
+	return bank, dex, nil
+}
+
+// collectionJSON: {"bank": the bank file or null, "dex": the summary or null, "error": why not}, kept a minute.
+func (a *App) collectionJSON(fresh bool) []byte {
+	a.mu.Lock()
+	account := a.account
+	cached, at := a.collection, a.collectionAt
+	a.mu.Unlock()
+	if account == nil {
+		why := "Connecte-toi à ton compte : le Pokédex et la banque viennent de ton téléphone, par le cloud."
+		if a.offline {
+			why = "Hors ligne : le Pokédex et la banque viennent du cloud."
+		}
+		b, _ := json.Marshal(map[string]any{"bank": nil, "dex": nil, "error": why})
+		return b
+	}
+	if cached != nil && !fresh && time.Since(at) < time.Minute {
+		return cached
+	}
+	bank, dex, err := a.fetchCollection(account)
+	out := map[string]any{"bank": nil, "dex": nil}
+	if err != nil {
+		out["error"] = "Le cloud ne répond pas : " + err.Error()
+	}
+	if json.Valid(bank) {
+		out["bank"] = json.RawMessage(bank)
+	}
+	if json.Valid(dex) {
+		out["dex"] = json.RawMessage(dex)
+	}
+	b, _ := json.Marshal(out)
+	if err == nil {
+		a.mu.Lock()
+		a.collection, a.collectionAt = b, time.Now()
+		a.mu.Unlock()
+	}
+	return b
+}
+
 func (a *App) isPlaying() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -297,6 +362,11 @@ func (a *App) handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state()) })
+	mux.HandleFunc("/api/collection", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(a.collectionJSON(r.URL.Query().Get("fresh") != ""))
+	})
 	mux.HandleFunc("/api/play", post(func(r *http.Request) (any, error) {
 		return map[string]bool{"ok": true}, a.play(body(r)["file"])
 	}))
