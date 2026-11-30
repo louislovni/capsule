@@ -13,7 +13,10 @@ Tes jeux Pokémon sur PC, avec les mêmes sauvegardes que sur ton iPhone.
    - Capsule récupère tes sauvegardes du cloud (en bas à gauche : l'état
      de la synchronisation).
    - Choisis un jeu (clic, ou flèches) puis Jouer (ou Entrée) : il s'ouvre
-     dans sa propre fenêtre.
+     dans la fenêtre Capsule, au milieu de l'écran « En jeu » (l'équipe à
+     gauche, l'assistant à droite). Clique sur le jeu pour lui donner le
+     clavier. « Fenêtre séparée » (en haut à droite) le met dans sa propre
+     fenêtre, « Dans Capsule » l'y ramène.
 3. Quand tu fermes le jeu, Capsule renvoie tes sauvegardes dans le cloud.
    Sur l'iPhone, elles arrivent à la prochaine ouverture de l'app.
    La fenêtre Capsule a besoin de WebView2 (déjà là sur Windows 10 et 11).

@@ -281,12 +281,16 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .tm .hp i { display: block; height: 100%; border-radius: 3px; }
 .tm .st { font-size: 11px; color: rgba(29,23,18,0.6); }
 .playgame { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; }
-.gamecard { width: 100%; max-width: 760px; aspect-ratio: 3 / 2; border-radius: 30px; background: #120f0d; box-shadow: 0 30px 60px rgba(40,20,60,0.3), inset 0 0 0 1px rgba(255,255,255,0.08); position: relative; overflow: hidden; }
+.gamecard { width: min(100%, calc((100vh - 230px) * 1.5)); max-width: 1100px; aspect-ratio: 3 / 2; border-radius: 30px; background: #120f0d; box-shadow: 0 30px 60px rgba(40,20,60,0.3), inset 0 0 0 1px rgba(255,255,255,0.08); position: relative; overflow: hidden; }
 .gamecard-in { position: absolute; inset: 12px; border-radius: 20px; background: linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02)); color: var(--cream);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; }
 .gamecard-in .big { font-family: var(--title); font-weight: 800; font-size: 30px; letter-spacing: -0.6px; }
 .gamecard-in .small { font-size: 13px; color: rgba(244,239,233,0.6); max-width: 420px; line-height: 19px; }
 .gamecard-in img { width: 120px; height: 120px; }
+/* the game's own window lies over the slot (embed_windows.go): square, black under it while it comes */
+.gamecard.ingame .gamecard-in { background: #000; border-radius: 6px; }
+.chip.btn { cursor: pointer; font-family: inherit; color: inherit; }
+.chip.btn:hover { filter: brightness(0.95); }
 .keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .keys span { display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border-radius: 16px; background: rgba(29,23,18,0.08); font-size: 12px; color: rgba(29,23,18,0.8); }
 .keys kbd { min-width: 22px; padding: 3px 7px; border-radius: 9px; background: var(--pill); color: var(--cream); font: 600 11px var(--body); text-align: center; }
@@ -319,5 +323,14 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 @media (max-width: 1280px) {
   .playteam { width: 200px; }
   .playassist { width: 300px; }
+}
+/* the game inside: room for it - the team as its sprites (a name on hover), the assistant narrower */
+@media (max-width: 1360px) {
+  .playview.ingame .playteam { width: 62px; }
+  .playview.ingame .tm { padding: 5px; justify-content: center; }
+  .playview.ingame .tm .t { display: none; }
+}
+@media (max-width: 1100px) {
+  .playview.ingame .playassist { width: 270px; }
 }
 .tabs button i { font-style: normal; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; line-height: 18px; box-sizing: border-box; }

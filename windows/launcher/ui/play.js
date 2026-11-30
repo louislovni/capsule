@@ -1,4 +1,4 @@
-// Capsule for Windows, "En jeu": while a game runs (in its own window), its team, its place and the assistant - what the
+// Capsule for Windows, "En jeu": while a game runs (inside this window, or in its own), its team, its place and the assistant - what the
 // phone's assistant shows (IVs, EVs, the next steps, the place's Pokémon and items, the bag) - from the game's own data
 // twice a second (app.go's /api/assist). The PC mockup's layout; names from the game only ever go in as text.
 "use strict";
@@ -60,21 +60,29 @@ function drawPlay() {
     }
     if (m.status) t.append(el("span", "st", m.status));
     b.append(t);
+    b.title = (i === -1 ? "En face : " : "") + (m.nickname || m.name) + (m.egg ? "" : " · N. " + m.level);
     b.onclick = () => { live.mon = i; live.tab = 0; drawPlay(); };
     team.append(b);
   }
   if (!rows.length) team.append(el("div", "muted", d ? "Pas encore d'équipe." : "En attente du jeu…"));
 
-  // the middle: where the game is, or the foe in a battle
+  // the middle: the game itself (its window over the slot, embed_windows.go), else where it is or the foe in a battle
   const c = $("playCenter");
   c.textContent = "";
-  if (d && d.foe) {
+  const inside = !!(state && state.embedded);
+  c.parentElement.classList.toggle("ingame", inside);
+  $("view-play").classList.toggle("ingame", inside);
+  $("playFloat").textContent = inside ? "Fenêtre séparée" : "Dans Capsule";
+  $("playFloat").hidden = !(state && state.playing);
+  if (inside) {
+    c.append(el("div", "small", "Le jeu s'affiche ici…"));
+  } else if (d && d.foe) {
     c.append(sprImg(d.foe.national, d.foe.shiny));
     c.append(el("div", "big", (d.wildBattle ? "Sauvage : " : "En face : ") + (d.foe.nickname || d.foe.name) + " N. " + d.foe.level));
     if (d.foe.ivs) c.append(el("div", "small", "IV " + d.foe.ivs.reduce((a, b) => a + b, 0) + (d.foe.nature ? " · " + d.foe.nature : "") + " — détails à droite"));
   } else {
     c.append(el("div", "big", "Le jeu est dans sa fenêtre"));
-    c.append(el("div", "small", "Joue dans la fenêtre du jeu : ici, l'équipe et l'assistant suivent en direct. Ferme le jeu pour revenir à tes jeux (tes sauvegardes partent dans le cloud)."));
+    c.append(el("div", "small", "Joue dans la fenêtre du jeu : ici, l'équipe et l'assistant suivent en direct. « Dans Capsule » le ramène ici. Ferme le jeu pour revenir à tes jeux (tes sauvegardes partent dans le cloud)."));
   }
   const keys = $("playKeys");
   if (!keys.childElementCount)
@@ -249,3 +257,31 @@ async function playTick() {
   } catch (e) {}
 }
 setInterval(playTick, 500);
+
+// The game's slot, told to Capsule.exe whenever it moves or shows / hides: its window follows it (in the page's
+// pixels, with the page's width for the scale). Hidden (another page, no game, the game apart): w = 0.
+let slotSent = "";
+function sendSlot() {
+  const slot = $("playCenter");
+  const shown = window.capsuleView === "play" && state && state.playing && state.embedded && !document.hidden;
+  const r = slot.getBoundingClientRect();
+  const v = shown && r.width > 0 ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : { x: 0, y: 0, w: 0, h: 0 };
+  const body = { x: String(v.x), y: String(v.y), w: String(v.w), h: String(v.h), page: String(window.innerWidth) };
+  const key = JSON.stringify(body);
+  if (key === slotSent) return;
+  slotSent = key;
+  api("/api/gamerect", body).catch(() => { slotSent = ""; });
+}
+new ResizeObserver(sendSlot).observe($("playCenter"));
+window.addEventListener("resize", sendSlot);
+document.addEventListener("visibilitychange", sendSlot);
+setInterval(sendSlot, 250); // the page changed, a game started or ended: cheap, only sent when it changed
+
+$("playFloat").onclick = async () => {
+  const float = !!(state && state.embedded);
+  await api("/api/gamewin", { mode: float ? "float" : "embed" });
+  if (state) state.embedded = !float;
+  slotSent = "";
+  drawPlay();
+  sendSlot();
+};

@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +50,18 @@ type App struct {
 	collection      []byte
 	collectionAt    time.Time
 	fetchCollection func(account *Account) (bank, dex []byte, err error)
+
+	// The game's window inside this one (embed_windows.go; nil elsewhere): the game's process (0 = it ended), where the
+	// page's game slot is (the page's pixels and its width; w = 0: not shown), and the game in a window of its own.
+	embed *gameEmbed
+	float bool // "Fenêtre séparée": the game in its own window
+}
+
+// gameEmbed: what the window does with the game's (ui_windows.go fills it in).
+type gameEmbed struct {
+	started func(pid int)
+	place   func(x, y, w, h, pageW int)
+	free    func(float bool)
 }
 
 func newApp(dir string, offline bool) *App {
@@ -227,6 +240,7 @@ type stateJSON struct {
 	SignedIn bool         `json:"signedIn"`
 	Update   string       `json:"update"`
 	UpdateTo string       `json:"updateTo"`
+	Embedded bool         `json:"embedded"` // the game shows inside this window (not in one of its own)
 }
 
 func (a *App) state() stateJSON {
@@ -245,7 +259,7 @@ func (a *App) state() stateJSON {
 	defer a.mu.Unlock()
 	s := stateJSON{Version: version, Phase: a.phase, Message: a.message, Playing: a.playing, Games: games, Friends: friends,
 		Folder: filepath.Join(a.dir, "roms"), Offline: a.offline, SignedIn: a.account != nil,
-		Update: a.update, UpdateTo: a.updateVersion}
+		Update: a.update, UpdateTo: a.updateVersion, Embedded: a.embed != nil && !a.float}
 	if a.account != nil {
 		s.Account = a.account.Email
 	}
@@ -301,8 +315,19 @@ func startGame(a *App, file, join string) error {
 	if join != "" { // Rejoindre: the game asks that friend as soon as it's up (coop_pc.c)
 		cmd.Env = append(cmd.Env, "CAPSULE_JOIN="+join)
 	}
+	a.mu.Lock()
+	embed := a.embed
+	if embed != nil {
+		// the game's window inside this one (main.c's embed_tick), unless the player wants it apart
+		cmd.Env = append(cmd.Env, "CAPSULE_EMBED=1")
+		a.float = false
+	}
+	a.mu.Unlock()
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("le jeu ne démarre pas : %v", err)
+	}
+	if embed != nil {
+		embed.started(cmd.Process.Pid)
 	}
 	a.mu.Lock()
 	account := a.account
@@ -319,6 +344,9 @@ func startGame(a *App, file, join string) error {
 	}
 	go func() {
 		cmd.Wait()
+		if embed != nil {
+			embed.started(0)
+		}
 		close(done)
 		<-watching
 		a.sync("Envoi des sauvegardes…") // before the game counts as over: closing the window waits for it
@@ -461,6 +489,27 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("/api/play", post(func(r *http.Request) (any, error) {
 		b := body(r)
 		return map[string]bool{"ok": true}, a.play(b["file"], b["join"])
+	}))
+	// Where the page's game slot is, in its pixels, and the page's width (w = 0: the slot isn't shown): the game's window
+	// goes there.
+	mux.HandleFunc("/api/gamerect", post(func(r *http.Request) (any, error) {
+		b := body(r)
+		n := func(k string) int { v, _ := strconv.Atoi(b[k]); return v }
+		if a.embed != nil {
+			a.embed.place(n("x"), n("y"), n("w"), n("h"), n("page"))
+		}
+		return map[string]bool{"ok": true}, nil
+	}))
+	// "Fenêtre séparée" / "Dans Capsule": the game in a window of its own, or back in this one.
+	mux.HandleFunc("/api/gamewin", post(func(r *http.Request) (any, error) {
+		float := body(r)["mode"] == "float"
+		a.mu.Lock()
+		a.float = float
+		a.mu.Unlock()
+		if a.embed != nil {
+			a.embed.free(float)
+		}
+		return map[string]bool{"ok": true}, nil
 	}))
 	mux.HandleFunc("/api/open", post(func(r *http.Request) (any, error) {
 		switch body(r)["what"] {

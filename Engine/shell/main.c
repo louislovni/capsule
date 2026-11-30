@@ -19,6 +19,9 @@
 #include "capsule_coop.h" // Capsule's co-op (JOUER A DEUX): its Windows build only
 #endif
 #include <SDL.h>
+#if defined(_WIN32) && defined(CAPSULE_COOP)
+#include <SDL_syswm.h>
+#endif
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -368,12 +371,72 @@ static void script_keys(void) {
   }
   tick++;
 }
+#if defined(_WIN32) && defined(CAPSULE_COOP)
+// Capsule's window (CAPSULE_EMBED=1): the game's window starts hidden and borderless, and Capsule.exe takes it into its
+// own, in the "En jeu" screen's middle (the launcher's embed_windows.go: a child window it moves with the page). Once
+// in, the game takes the keyboard (and again at each click on it); not taken in after 5 seconds (an older launcher),
+// or let go (Capsule's window closed, "Fenêtre séparée"), it is an ordinary window again.
+static struct {
+  bool wanted, in, shown;
+  Uint32 since;
+  HWND hwnd;
+} embed;
+static void embed_start(void) {
+  embed.wanted = getenv("CAPSULE_EMBED") && !strcmp(getenv("CAPSULE_EMBED"), "1");
+  embed.since = SDL_GetTicks();
+}
+static void embed_tick(void) {
+  if (!embed.wanted || !window)
+    return;
+  if (!embed.hwnd) {
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_WINDOWS)
+      embed.hwnd = info.info.win.window;
+    if (!embed.hwnd)
+      return;
+  }
+  bool in = GetParent(embed.hwnd) != NULL && (GetWindowLongPtrW(embed.hwnd, GWL_STYLE) & WS_CHILD);
+  if (in && !embed.in)
+    SetFocus(embed.hwnd);
+  if (!in && (embed.in || (!embed.shown && SDL_GetTicks() - embed.since > 5000))) {
+    // on its own: a framed window of its usual size, shown (the launcher has set its style back when it let it go)
+    if (!embed.in) {
+      SDL_SetWindowBordered(window, SDL_TRUE);
+      SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    }
+    SDL_ShowWindow(window);
+    SDL_RaiseWindow(window);
+    embed.shown = true;
+  }
+  embed.in = in;
+}
+static void embed_click(void) {
+  if (embed.in && embed.hwnd)
+    SetFocus(embed.hwnd);
+}
+// Not on the screen (hidden by Capsule's other pages, not yet taken in, or Capsule's window minimized): presents don't
+// wait for the refresh there, so the frames go by the timer.
+static bool embed_unseen(void) {
+  if (!embed.wanted || !embed.hwnd)
+    return embed.wanted && !embed.shown;
+  return !IsWindowVisible(embed.hwnd) || IsIconic(GetAncestor(embed.hwnd, GA_ROOT));
+}
+#else
+static void embed_start(void) {}
+static void embed_tick(void) {}
+static void embed_click(void) {}
+static bool embed_unseen(void) { return false; }
+#endif
 static void events(void) {
   pressed = 0;
   SDL_Event e;
+  embed_tick();
   while (SDL_PollEvent(&e)) {
     if (e.type == SDL_QUIT)
       running = 0;
+    if (e.type == SDL_MOUSEBUTTONDOWN)
+      embed_click();
     if (e.type == SDL_DROPFILE) { // a patch (or a game) dropped on the window: the game list takes it
       snprintf(droppedFile, sizeof droppedFile, "%s", e.drop.file);
       SDL_free(e.drop.file);
@@ -2616,10 +2679,12 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
       break;
     }
     uint64_t now = SDL_GetPerformanceCounter(), f = SDL_GetPerformanceFrequency();
-    pacing_check((double)(now - lastFrame) * 1000.0 / f);
+    const bool unseen = embed_unseen();
+    if (!unseen)
+      pacing_check((double)(now - lastFrame) * 1000.0 / f);
     lastFrame = now;
-    audio_trim(hz, vsyncPaced ? screenHz : hz);
-    if (!vsyncPaced && !maxFrames) {
+    audio_trim(hz, vsyncPaced && !unseen ? screenHz : hz);
+    if ((!vsyncPaced || unseen) && !maxFrames) {
       due += (uint64_t)(f / hz);
       if (now < due)
         SDL_Delay((Uint32)((due - now) * 1000 / f));
@@ -2782,9 +2847,21 @@ int main(int argc, char **argv) {
   if (size &&
       (sscanf(size, "%dx%d", &winW, &winH) != 2 || winW < 160 || winH < 144 || winW > 8192 || winH > 8192))
     winW = W, winH = H;
+  embed_start();
+#if defined(_WIN32) && defined(CAPSULE_COOP)
+  if (embed.wanted)
+    fullscreen = false;
+#endif
   window = SDL_CreateWindow("Capsule", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                             fullscreen ? display.w : winW, fullscreen ? display.h : winH,
-                            fullscreen ? SDL_WINDOW_FULLSCREEN : SDL_WINDOW_RESIZABLE);
+                            fullscreen ? SDL_WINDOW_FULLSCREEN
+                            : SDL_WINDOW_RESIZABLE |
+#if defined(_WIN32) && defined(CAPSULE_COOP)
+                                  (embed.wanted ? SDL_WINDOW_HIDDEN | SDL_WINDOW_BORDERLESS : 0)
+#else
+                                  0
+#endif
+                            );
   // Presents wait for the refresh (the pacing, above); a driver without it gets the timer.
   renderer = window ? SDL_CreateRenderer(window, -1, getenv("POCKET_NO_VSYNC") ? 0 : SDL_RENDERER_PRESENTVSYNC) : NULL;
   if (!renderer && window)
