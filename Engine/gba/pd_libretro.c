@@ -3091,10 +3091,20 @@ static void bs_draw(void) {
     // Its ground: the game's picture's lowest row, as scaled round the sprite's middle.
     float ground = (float)e[2] + ((float)e[4] / 2 - (float)bsMon[b].gap) * sy;
     float bottom;
-    if (bsMon[b].back) {
+    if (bsMon[b].back && !bsDouble) {
       if (bsMon[b].rest < 0 && sx > 0.99f && sy > 0.99f)
         bsMon[b].rest = ground;
       bottom = bsMon[b].rest >= 0 ? bsMon[b].rest + 1 : 160;
+    } else if (bsMon[b].back) {
+      // Capsule: a double battle's two of the player's own stand on their places' ground, as a foe (the picture's own
+      // lowest row put the right one's feet in the middle of the field in Unbound), moved as the game's sprite moves.
+      static const int backY[4] = {80, 40, 88, 32};
+      float g0 = (float)(backY[bsMon[b].pos] + 32);
+      if (bsMon[b].rest < 0 && sx > 0.99f && sy > 0.99f)
+        bsMon[b].rest = (float)e[2];
+      float moved = bsMon[b].rest >= 0 ? (float)e[2] - bsMon[b].rest : 0;
+      ground = g0 + moved;
+      bottom = 160;
     } else {
       // A foe stands on its place's ground (sBattlerCoords' y + 32): the game lifts a flying one's picture
       // (gEnemyMonElevation), the DS picture flies by itself. Moved as far as the game's sprite has from where it rests.
