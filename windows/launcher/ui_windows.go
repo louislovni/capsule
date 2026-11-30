@@ -26,8 +26,8 @@ func runWindow(dir string, offline bool) bool {
 		DataPath:  data,
 		WindowOptions: webview2.WindowOptions{
 			Title:  "Capsule",
-			Width:  1440,
-			Height: 900,
+			Width:  1280,
+			Height: 800,
 			IconId: 0,
 			Center: true,
 		},
@@ -36,7 +36,7 @@ func runWindow(dir string, offline bool) bool {
 		return false
 	}
 	defer w.Destroy()
-	w.SetSize(960, 620, webview2.HintMin)
+	w.SetSize(1000, 640, webview2.HintMin)
 	app.start()
 	w.Navigate(addr)
 	w.Run()

@@ -105,9 +105,11 @@ function drawHero() {
   info.append(meta);
   const name = el("div", "hero-name", g.title);
   // The name on one line where it can: Bricolage's letters are about 0.58 em wide.
-  const room = Math.max(300, Math.min(620, ($("hero").clientWidth || 900) - 460));
-  name.style.fontSize = Math.max(40, Math.min(110, Math.floor(room / (Math.max(4, g.title.length) * 0.58)))) + "px";
+  const heroW = $("hero").clientWidth || 900;
+  const room = Math.max(260, Math.min(620, heroW > 760 ? heroW - Math.min(460, heroW * 0.45) - 28 : heroW));
+  name.style.fontSize = Math.max(36, Math.min(innerHeight < 700 ? 72 : 104, Math.floor(room / (Math.max(4, g.title.length) * 0.68)))) + "px";
   info.append(name);
+  requestAnimationFrame(() => fitName(name));
   const badges = el("div", "badges");
   if (g.fullTitle && g.fullTitle !== g.title) badges.append(el("span", "badge", g.fullTitle));
   if (g.companion) badges.append(el("span", "badge", "Assistant et compagnon"));
@@ -134,6 +136,15 @@ function drawHero() {
   screen.append(inner);
   if (g.saved) screen.append(el("div", "saved", "Sauvegarde · " + ago(g.saved)));
   hero.append(screen);
+}
+
+// The name as big as its column lets it be on one line.
+function fitName(name) {
+  let size = parseFloat(name.style.fontSize) || 80;
+  while (size > 32 && name.scrollWidth > name.clientWidth + 1) {
+    size -= 4;
+    name.style.fontSize = size + "px";
+  }
 }
 
 function drawGrid() {
@@ -262,3 +273,4 @@ document.addEventListener("keydown", (e) => {
 
 refresh();
 setInterval(refresh, 2000);
+window.addEventListener("resize", () => { const n = document.querySelector(".hero-name"); if (n) { n.style.fontSize = "104px"; fitName(n); } });
