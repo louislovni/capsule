@@ -594,3 +594,34 @@ const game = (() => {
 
   return { canvas, connect, disconnect };
 })();
+
+// Grand écran: the game alone, as big as the window, and the window over the whole screen (F11, the button, a double
+// click on the game; the same again to come back).
+let big = false;
+let bigHintTimer = 0;
+function bigAllowed() {
+  return window.capsuleView === "play" && !!state && !!state.playing && !!(state.embedded || state.inPage);
+}
+function setBig(on) {
+  on = !!on;
+  if (on === big) return;
+  big = on;
+  document.body.classList.toggle("biggame", on);
+  api("/api/fullscreen", { on: on ? "1" : "0" }).catch(() => {});
+  const hint = $("bigHint");
+  clearTimeout(bigHintTimer);
+  hint.classList.toggle("on", on);
+  if (on) bigHintTimer = setTimeout(() => hint.classList.remove("on"), 2500);
+  sendSlot();
+}
+$("playBig").onclick = () => setBig(true);
+$("playCenter").addEventListener("dblclick", () => { if (big || bigAllowed()) setBig(!big); });
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "F11") return;
+  e.preventDefault();
+  if (!e.repeat && (big || bigAllowed())) setBig(!big);
+});
+setInterval(() => {
+  $("playBig").hidden = !bigAllowed();
+  if (big && !bigAllowed()) setBig(false); // the game ended, or another page
+}, 300);

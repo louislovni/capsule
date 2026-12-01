@@ -37,6 +37,7 @@ func runWindow(dir string, offline bool) bool {
 	}
 	defer w.Destroy()
 	w.SetSize(1000, 640, webview2.HintMin)
+	app.fullscreen = fullscreener(uintptr(w.Window()))        // "Grand écran" (fullscreen_windows.go)
 	app.embed = newEmbedder(uintptr(w.Window()), dir).hooks() // pokedaisy.exe's game inside this window (embed_windows.go)
 	// the game played in this window when its core is here (player.go)
 	app.inPage = func(file string) bool {

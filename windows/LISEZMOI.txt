@@ -18,6 +18,8 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
      flèches, Z (A), X (B), Entrée (Start), Retour (Select), Q / E (L / R),
      F (menu rapide), Tab (l'assistant, à droite), 1 / 2 (L2 / R2),
      Espace maintenu (accélérer), F2 / F4 (sauver / charger l'état),
+     F11 ou double-clic sur le jeu (Grand écran : le jeu seul, en plein
+     écran ; pareil pour revenir - la fenêtre se redimensionne aussi),
      Échap (les options : rendu de l'image - original, lissé HD, télé
      CRT, remaster -, météo et lumières - pluie, neige, brume, la nuit et
      les fenêtres éclairées -, sprites animés en combat, monstre qui

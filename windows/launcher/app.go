@@ -60,6 +60,8 @@ type App struct {
 	player *player
 	// inPage: games are played here when the bridge and its core are beside Capsule.exe (Windows), not in pokedaisy.exe.
 	inPage func(file string) bool
+	// fullscreen: the window over the whole screen, or back as it was ("Grand écran"; Windows, ui_windows.go)
+	fullscreen func(on bool)
 }
 
 // gameEmbed: what the window does with the game's (ui_windows.go fills it in).
@@ -663,6 +665,12 @@ func (a *App) handler() http.Handler {
 		a.mu.Unlock()
 		if a.embed != nil {
 			a.embed.free(float)
+		}
+		return map[string]bool{"ok": true}, nil
+	}))
+	mux.HandleFunc("/api/fullscreen", post(func(r *http.Request) (any, error) {
+		if a.fullscreen != nil {
+			a.fullscreen(body(r)["on"] == "1")
 		}
 		return map[string]bool{"ok": true}, nil
 	}))
