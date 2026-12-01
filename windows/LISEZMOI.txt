@@ -78,8 +78,9 @@ Bon à savoir
     manette). Tes jeux y sont reconnus, avec ce qui marche pour chacun
     et la ROM d'origine d'un hack. A : les détails d'un jeu.
   - Jouer ensemble, jusqu'à 4 (un jeu GBA compatible, le même pour
-    tous : voir « Jeux compatibles ») : en jeu, ouvre le menu puis
-    "JOUER ENSEMBLE". Un joueur choisit "CREER UNE SALLE", les autres
+    tous : voir « Jeux compatibles ») : en jeu, clique « Jouer ensemble »
+    en haut de la fenêtre (flèches, Entrée et Échap marchent aussi). Un
+    joueur choisit "CREER UNE SALLE", les autres
     "REJOINDRE UNE SALLE SUR LE WI-FI" (même Wi-Fi qu'un PC, un iPhone
     ou un Android ; sur téléphone, la salle a aussi un code pour jouer à
     distance). Chacun voit alors tous les autres, et le groupe est

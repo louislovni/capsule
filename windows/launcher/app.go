@@ -313,11 +313,11 @@ func (a *App) play(file, join string) error {
 	return nil
 }
 
-// startGame: the game played in this window (startPlayer) when it can be, else pokedaisy.exe beside this program,
-// straight into the game (a friend to join: its co-op is pokedaisy.exe's); the window is told when it's closed.
+// startGame: the game played in this window (startPlayer, its co-op too) when it can be, else pokedaisy.exe beside this
+// program, straight into the game; the window is told when it's closed. join: a friend's join request to answer.
 func startGame(a *App, file, join string) error {
-	if join == "" && a.inPage != nil && a.inPage(file) {
-		if err := a.startPlayer(file); err == nil {
+	if a.inPage != nil && a.inPage(file) {
+		if err := a.startPlayer(file, join); err == nil {
 			return nil
 		}
 	}
@@ -374,8 +374,9 @@ func startGame(a *App, file, join string) error {
 
 // startPlayer: the game played here (player.go), its saves watched and sent up as pokedaisy.exe's are. An error: the
 // core didn't open (pokedaisy.exe then takes the game).
-func (a *App) startPlayer(file string) error {
+func (a *App) startPlayer(file, join string) error {
 	p := newPlayer()
+	p.launcherPort, p.join = a.bridge, join
 	opened := make(chan error, 1)
 	go func() {
 		err := p.run(a.dir, file, a.setAssist, func(err error) { opened <- err })

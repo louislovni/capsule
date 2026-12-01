@@ -294,6 +294,14 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .playassist.flash { animation: assistflash 0.9s ease-out; }
 @keyframes assistflash { from { box-shadow: 0 0 0 4px rgba(255,255,255,0.95), 0 0 40px rgba(255,255,255,0.8); } to { box-shadow: 0 0 0 0 rgba(255,255,255,0); } }
 /* the game played here: its picture as big as the slot holds, crisp */
+.gamecard { position: relative; }
+.coopsheet { position: absolute; inset: 18px; margin: auto; max-width: 520px; max-height: calc(100% - 36px); overflow: auto; border-radius: 24px; background: rgba(28,24,21,0.94); color: #fff; padding: 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 18px 48px rgba(0,0,0,0.35); }
+.coopsheet[hidden] { display: none; }
+.coopsheet-head { display: flex; align-items: center; gap: 12px; }
+.coopsheet-head h2 { flex: 1; margin: 0; font-size: 18px; white-space: pre-line; }
+.coopsheet-rows { display: flex; flex-direction: column; gap: 6px; }
+.coopsheet-rows button { text-align: left; border: 0; border-radius: 14px; padding: 11px 14px; background: rgba(255,255,255,0.08); color: #fff; font: inherit; cursor: pointer; }
+.coopsheet-rows button:hover, .coopsheet-rows button.sel { background: rgba(255,255,255,0.2); }
 .gamecanvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: default; }
 .chip.btn { cursor: pointer; font-family: inherit; color: inherit; }
 .chip.btn:hover { filter: brightness(0.95); }

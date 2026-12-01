@@ -327,6 +327,8 @@ const game = (() => {
   canvas.height = 160;
   const g = canvas.getContext("2d", { alpha: false });
   let ws = null, image = null, held = 0, padHeld = 0, sent = -1, ff = false, sentFF = false, mouseDown = false, pending = null, waiting = 0;
+  // JOUER ENSEMBLE (GBA games): the game's co-op page, as the player sends it ("c <json>": offered, row, open, title, rows)
+  let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
 
   function playing() { return window.capsuleView === "play" && state && state.inPage; }
   function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
@@ -385,6 +387,7 @@ const game = (() => {
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    if (m.startsWith("c ")) { try { showCoop(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     const f = m.split(" ");
     if (f[0] !== "r") return;
     const tab = +f[1], slot = +f[2];
@@ -394,14 +397,52 @@ const game = (() => {
     const panel = document.querySelector(".playassist");
     if (panel) { panel.classList.remove("flash"); void panel.offsetWidth; panel.classList.add("flash"); }
   }
+  function showCoop(v) {
+    coop = v;
+    coop.rows = v.rows || [];
+    const b = $("playCoop");
+    b.hidden = !v.offered;
+    b.textContent = /CONNECTE/.test(v.row || "") ? "Jouer ensemble · connecté" : "Jouer ensemble";
+    const sheet = $("coopSheet");
+    sheet.hidden = !v.open;
+    if (!v.open) return;
+    $("coopTitle").textContent = v.title || "Jouer ensemble";
+    coopSel = Math.min(coopSel, Math.max(0, coop.rows.length - 1));
+    const list = $("coopRows");
+    list.replaceChildren(...coop.rows.map((r, i) => {
+      const row = el("button", i === coopSel ? "sel" : "", r);
+      row.type = "button";
+      row.addEventListener("click", () => { coopSel = i; send("c p " + i); });
+      return row;
+    }));
+  }
+  function coopOpen() { coopSel = 0; send("c o"); }
+  function coopClose() { send("c x"); $("coopSheet").hidden = true; coop.open = false; }
+  $("playCoop").addEventListener("click", () => (coop.open ? coopClose() : coopOpen()));
+  $("coopClose").addEventListener("click", coopClose);
+
   function disconnect() {
     if (ws) { ws.onclose = null; ws.close(); ws = null; }
+    coop = { offered: false, open: false, rows: [] };
+    $("playCoop").hidden = true;
+    $("coopSheet").hidden = true;
     held = padHeld = 0;
     ff = false;
   }
 
   document.addEventListener("keydown", (e) => {
     if (!playing() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (coop.open) { // the co-op page has the keys: up / down, Enter, Escape
+      const n = coop.rows.length;
+      if (e.code === "ArrowUp" || e.code === "KeyW") coopSel = (coopSel + n - 1) % Math.max(n, 1);
+      else if (e.code === "ArrowDown" || e.code === "KeyS") coopSel = (coopSel + 1) % Math.max(n, 1);
+      else if (e.code === "Enter" || e.code === "KeyX") { if (!e.repeat) send("c p " + coopSel); }
+      else if (e.code === "Escape" || e.code === "Backspace") coopClose();
+      else return;
+      e.preventDefault();
+      [...$("coopRows").children].forEach((r, i) => r.classList.toggle("sel", i === coopSel));
+      return;
+    }
     if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }
     if (e.code === "F2" || e.code === "F4") { e.preventDefault(); if (!e.repeat) send(e.code === "F2" ? "s" : "l"); return; }
     const k = BY_CODE[e.code];

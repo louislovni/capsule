@@ -107,6 +107,14 @@ struct lan_entry {
 	bool told;
 };
 
+/* Capsule.exe's own player (capsule_coop_config): the launcher's port and a friend to join, in place of the
+ * environment pokedaisy.exe is started with. */
+static struct {
+	bool set;
+	uint16_t bridge;
+	char join[512];
+} cfg;
+
 static struct {
 	bool started;
 	char dir[1024];
@@ -691,11 +699,11 @@ static void start(void) {
 	mdns_open();
 	C.nextIp = now_ms() + 10000;
 	announce();
-	const char* join = getenv("CAPSULE_JOIN");
+	const char* join = cfg.set ? (cfg.join[0] ? cfg.join : NULL) : getenv("CAPSULE_JOIN");
 	if (join)
 		snprintf(C.autoJoin, sizeof C.autoJoin, "%s", join);
 	const char* bridge = getenv("CAPSULE_BRIDGE");
-	C.bridge = bridge ? (uint16_t)atoi(bridge) : 0;
+	C.bridge = cfg.set ? cfg.bridge : bridge ? (uint16_t)atoi(bridge) : 0;
 	if (C.bridge)
 		coop_host_set_relay(C.host, true);
 }
@@ -962,6 +970,12 @@ static void launcher_poll(int64_t now) {
 /* ---- the frontend's calls ---- */
 
 void capsule_coop_init(const char* dataDir) { snprintf(C.dir, sizeof C.dir, "%s", dataDir); }
+
+void capsule_coop_config(unsigned launcherPort, const char* join) {
+	cfg.set = true;
+	cfg.bridge = (uint16_t)launcherPort;
+	snprintf(cfg.join, sizeof cfg.join, "%s", join ? join : "");
+}
 
 /* The battery save's trainer for the host: false while the game has never been saved. */
 static bool use_save(void) {

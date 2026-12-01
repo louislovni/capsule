@@ -69,6 +69,15 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 	# Capsule for Windows plays the games itself, as the phones do (Capsule.exe loads it: windows/launcher/core_windows.go).
 	add_library(capsule_bridge SHARED EXCLUDE_FROM_ALL $<TARGET_OBJECTS:bridge>)
 	target_link_libraries(capsule_bridge PRIVATE ${CMAKE_DL_LIBS})
+	if(WIN32)
+		# Its co-op too (JOUER ENSEMBLE in the window: windows/coop_pc.c, as pokedaisy.exe has it).
+		set(WINDIR "${CMAKE_CURRENT_SOURCE_DIR}/../windows")
+		target_sources(capsule_bridge PRIVATE ${WINDIR}/coop_pc.c ${WINDIR}/coop_bridge.c coop/coop_crypto.c coop/coop_noise.c
+			coop/coop_wire.c coop/coop_host.c third_party/monocypher/monocypher.c pkcore/pk_text.c pkcore/pk_mon.c pkcore/pk_save.c)
+		target_include_directories(capsule_bridge PRIVATE ${WINDIR} bridge coop pkcore third_party/monocypher third_party/mdns
+			${WINDIR}/include-mdns)
+		target_link_libraries(capsule_bridge PRIVATE ws2_32 bcrypt)
+	endif()
 endif()
 
 # Co-op (PokeDaisy's link, its bytes on the wire): crypto, Noise IK, the transport, pairing and the link; Monocypher's X25519.

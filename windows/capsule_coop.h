@@ -27,6 +27,9 @@ struct capsule_coop_core {
 
 /* Where its key and pairs are kept (a folder made if missing). Once, before a game. */
 void capsule_coop_init(const char* dataDir);
+/* Capsule.exe's own player (the game in its window): the launcher's port for the relay and the friends, and a friend's
+ * join request to answer ("" none), in place of CAPSULE_BRIDGE / CAPSULE_JOIN. Before capsule_coop_game. */
+void capsule_coop_config(unsigned launcherPort, const char* join);
 /* A GBA game is loaded: its ROM, its battery save's file and the core's presence. */
 void capsule_coop_game(const unsigned char* rom, size_t romSize, const char* savPath, const struct capsule_coop_core* core);
 /* The game is closing. */

@@ -78,6 +78,7 @@
           <div class="grow"></div>
           <span class="chip big" id="playMoney"></span>
           <button type="button" class="chip big btn" id="playFloat" hidden></button>
+          <button type="button" class="chip big btn" id="playCoop" hidden>Jouer ensemble</button>
         </header>
         <div class="playbody">
           <section class="playteam" aria-label="Équipe">
@@ -87,6 +88,11 @@
           <section class="playgame" aria-label="Le jeu">
             <div class="gamecard">
               <div class="gamecard-in" id="playCenter"></div>
+              <!-- JOUER ENSEMBLE: the game's co-op page (coop_pc.c), its rows picked with the mouse or the keys -->
+              <div class="coopsheet" id="coopSheet" hidden role="dialog" aria-label="Jouer ensemble">
+                <div class="coopsheet-head"><h2 id="coopTitle">Jouer ensemble</h2><button type="button" class="chip btn" id="coopClose">Fermer</button></div>
+                <div class="coopsheet-rows" id="coopRows"></div>
+              </div>
             </div>
             <div class="keys" id="playKeys"></div>
           </section>

@@ -45,13 +45,19 @@ type player struct {
 
 	done chan struct{}
 
+	// co-op (coop.go): the launcher's port and a friend's join request to answer, set before run; the page's panel
+	// ("c o" open, "c p <row>" pick, "c x" closed) on its way to the player's thread
+	launcherPort int
+	join         string
+	coopCmds     chan string
+
 	// what the game says to the page between its pictures (pagews.go): "r <tab> <slot>" (the assistant asked for),
-	// "n <text>" (a notice)
+	// "n <text>" (a notice), "c <json>" (the co-op panel: coopView)
 	notes []string
 }
 
 func newPlayer() *player {
-	p := &player{done: make(chan struct{})}
+	p := &player{done: make(chan struct{}), coopCmds: make(chan string, 16)}
 	p.cond = sync.NewCond(&p.mu)
 	return p
 }
@@ -128,6 +134,15 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		core.destroy()
 		backupSave(sav)
 	}()
+	// JOUER ENSEMBLE (GBA games): coop_pc.c on this thread, its menu in the page's panel
+	var co coopLink
+	if !strings.EqualFold(filepath.Ext(file), ".nds") {
+		co = openCoop(dir, core, filepath.Join(dir, "roms", file), sav, p.launcherPort, p.join)
+	}
+	if co != nil {
+		defer co.end() // before the core goes (deferred calls run last first)
+	}
+	coopOpen, coopSaid := false, ""
 	rate := core.audioRate()
 	fps := float64(core.frameRateMilli()) / 1000
 	if fps < 30 || fps > 120 {
@@ -160,8 +175,51 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		if p.ff.Load() {
 			runs = 4
 		}
+		if co != nil {
+			co.poll()
+			if s := co.notice(); s != "" {
+				p.note("n " + s)
+			}
+		coop:
+			for {
+				select {
+				case cmd := <-p.coopCmds:
+					switch {
+					case cmd == "o":
+						coopOpen = true
+					case cmd == "x":
+						if coopOpen {
+							co.left()
+						}
+						coopOpen = false
+					case strings.HasPrefix(cmd, "p "):
+						row, _ := strconv.Atoi(cmd[2:])
+						if coopOpen && co.pick(row) {
+							co.left()
+							coopOpen = false
+						}
+					}
+					coopSaid = "" // the panel's next view goes now
+				default:
+					break coop
+				}
+			}
+			if n%10 == 0 || coopSaid == "" {
+				v := coopView{Offered: co.offered(), Row: co.menuRow(), Open: coopOpen}
+				if coopOpen {
+					v.Title, v.Rows = co.page()
+				}
+				if s := v.note(); s != coopSaid {
+					coopSaid = s
+					p.note(s)
+				}
+			}
+		}
 		for i := 0; i < runs; i++ {
 			core.runFrame(i < runs-1)
+			if co != nil {
+				co.afterRun()
+			}
 		}
 		if w, h, px := core.video(); px != nil {
 			p.publish(w, h, px)
@@ -274,7 +332,7 @@ func (p *player) stop() {
 }
 
 // input: one message from the page: "k <keys>", "p <0|1> <x> <y>" (the touch screen, libretro's -32767..32767),
-// "f <0|1>" (fast-forward held), "s" / "l" (save / load the state, F2 / F4).
+// "f <0|1>" (fast-forward held), "s" / "l" (save / load the state, F2 / F4), "c ..." (the co-op panel).
 func (p *player) input(msg string) {
 	f := strings.Fields(msg)
 	if len(f) == 0 {
@@ -296,6 +354,11 @@ func (p *player) input(msg string) {
 		p.state.Store(1)
 	case "l": // F4: load state
 		p.state.Store(2)
+	case "c": // the "Jouer ensemble" panel: "c o", "c p <row>", "c x"
+		select {
+		case p.coopCmds <- strings.TrimSpace(strings.TrimPrefix(msg, "c")):
+		default:
+		}
 	case "p":
 		p.mu.Lock()
 		p.pointer.down, p.pointer.x, p.pointer.y, p.pointer.pending = n(1) != 0, n(2), n(3), true
