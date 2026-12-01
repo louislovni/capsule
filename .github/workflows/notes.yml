@@ -1,0 +1,17 @@
+name: Release notes (one-off)
+# Neutral notes on two old Android releases. Removed right after.
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh release edit v1.6.1.170 --notes "Un hack GBA en français (patch b37ae6af) reconnu"
+          gh release edit v1.6.1.169 --notes "Sprites animés en combat sur les jeux DS de 4e génération"
