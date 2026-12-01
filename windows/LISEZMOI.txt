@@ -16,8 +16,9 @@ Tes jeux Pokémon sur PC, avec les mêmes sauvegardes que sur ton iPhone.
      dans la fenêtre Capsule, au milieu de l'écran « En jeu » (l'équipe à
      gauche, l'assistant à droite), comme sur le téléphone. Touches :
      flèches, Z (A), X (B), Entrée (Start), Retour (Select), Q / E (L / R),
-     F (menu rapide), Tab (compagnon), 1 / 2 (L2 / R2), Espace maintenu
-     (accélérer) ; une manette marche aussi. Sur DS, la souris touche
+     F (menu rapide), Tab (l'assistant, à droite), 1 / 2 (L2 / R2),
+     Espace maintenu (accélérer), F2 / F4 (sauver / charger l'état) ; une
+     manette marche aussi. Sur DS, la souris touche
      l'écran tactile. « Quitter le jeu » (en haut à droite) le ferme ;
      fermer Capsule aussi. Rejoindre un ami ouvre encore le jeu dans sa
      propre fenêtre.

@@ -79,6 +79,26 @@ func (k *cgoCore) assist(buf []byte) int {
 	return int(C.lr_assist(k.c, (*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf))))
 }
 
+func (k *cgoCore) companionOff() { C.lr_companion_off(k.c, true) }
+
+func (k *cgoCore) assistRequest() (bool, int, int) {
+	var tab, slot C.int
+	r := C.lr_assist_request(k.c, &tab, &slot)
+	return r == 1, int(tab), int(slot)
+}
+
+func (k *cgoCore) saveState(path string) bool {
+	s := C.CString(path)
+	defer C.free(unsafe.Pointer(s))
+	return bool(C.lr_save_state(k.c, s))
+}
+
+func (k *cgoCore) loadState(path string) bool {
+	s := C.CString(path)
+	defer C.free(unsafe.Pointer(s))
+	return bool(C.lr_load_state(k.c, s))
+}
+
 func (k *cgoCore) destroy() {
 	if k.c != nil {
 		C.lr_destroy(k.c)

@@ -73,7 +73,8 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 	core := &dllCore{procs: map[string]*syscall.Proc{}}
 	for _, name := range []string{"lr_create", "lr_last_error", "lr_destroy", "lr_run_frame", "lr_set_keys",
 		"lr_set_pointer", "lr_video_buffer", "lr_video_width", "lr_video_height", "lr_audio_rate", "lr_frame_rate_milli",
-		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist"} {
+		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
+		"lr_assist_request", "lr_save_state", "lr_load_state"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -169,6 +170,28 @@ func (k *dllCore) assist(buf []byte) int {
 	n := int(int32(k.call("lr_assist", uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))))
 	runtime.KeepAlive(buf)
 	return n
+}
+
+func (k *dllCore) companionOff() { k.call("lr_companion_off", 1) }
+
+func (k *dllCore) assistRequest() (bool, int, int) {
+	var tab, slot int32
+	r := k.call("lr_assist_request", uintptr(unsafe.Pointer(&tab)), uintptr(unsafe.Pointer(&slot)))
+	return int32(r) == 1, int(tab), int(slot)
+}
+
+func (k *dllCore) saveState(path string) bool {
+	p := cstr(path)
+	r := k.call("lr_save_state", ptr(p))
+	runtime.KeepAlive(p)
+	return r&0xFF != 0
+}
+
+func (k *dllCore) loadState(path string) bool {
+	p := cstr(path)
+	r := k.call("lr_load_state", ptr(p))
+	runtime.KeepAlive(p)
+	return r&0xFF != 0
 }
 
 func (k *dllCore) destroy() {

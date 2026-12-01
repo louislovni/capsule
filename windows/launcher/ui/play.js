@@ -97,7 +97,7 @@ function drawPlay() {
   }
   const keys = $("playKeys");
   const keyRow = inPage
-    ? [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["Q / E", "L / R"], ["F", "Menu rapide"], ["Tab", "Compagnon"], ["Espace", "Accélérer"]]
+    ? [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["Q / E", "L / R"], ["F", "Menu rapide"], ["Tab", "Assistant"], ["Espace", "Accélérer"], ["F2 / F4", "État"]]
     : [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["F", "Menu rapide"], ["F1", "Les touches"]];
   if (keys.dataset.row !== String(inPage)) {
     keys.dataset.row = String(inPage);
@@ -310,7 +310,8 @@ $("playFloat").onclick = async () => {
 
 // ---- The game played by Capsule itself (state.inPage; player.go): its pictures from /ws/game into a canvas, the keys,
 // the pad and the mouse (a DS's touch screen) back. Keys as pokedaisy.exe's: arrows, Z / X A / B, Entrée Start, Retour
-// Select, Q / E L / R, F Y (quick menu), Tab X (companion), 1 / 2 L2 / R2, Espace fast-forward (held).
+// Select, Q / E L / R, F Y (quick menu), Tab X (the assistant: the core asks for it), 1 / 2 L2 / R2, Espace
+// fast-forward (held), F2 / F4 save / load the state.
 const game = (() => {
   const KEY = { B: 1, Y: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, A: 256, X: 512, L: 1024, R: 2048, L2: 4096, R2: 8192 };
   const BY_CODE = {
@@ -365,6 +366,7 @@ const game = (() => {
     // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
     // lets two be on their way) - the pictures never come faster than they're drawn
     ws.onmessage = (e) => {
+      if (typeof e.data === "string") { word(e.data); return; }
       if (!(e.data instanceof ArrayBuffer)) return;
       const first = !pending;
       pending = e.data;
@@ -379,6 +381,19 @@ const game = (() => {
     };
     ws.onclose = () => { ws = null; };
   }
+  // what the game says: "r <tab> <slot>" - X, the HUD or the quick menu asked for the assistant (its tab: 0 the team
+  // and that Pokémon, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
+  function word(m) {
+    if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    const f = m.split(" ");
+    if (f[0] !== "r") return;
+    const tab = +f[1], slot = +f[2];
+    live.tab = [0, 1, 3, 1][tab] ?? 0;
+    if (tab === 0 && slot >= 0) live.mon = slot;
+    drawPlay();
+    const panel = document.querySelector(".playassist");
+    if (panel) { panel.classList.remove("flash"); void panel.offsetWidth; panel.classList.add("flash"); }
+  }
   function disconnect() {
     if (ws) { ws.onclose = null; ws.close(); ws = null; }
     held = padHeld = 0;
@@ -388,6 +403,7 @@ const game = (() => {
   document.addEventListener("keydown", (e) => {
     if (!playing() || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }
+    if (e.code === "F2" || e.code === "F4") { e.preventDefault(); if (!e.repeat) send(e.code === "F2" ? "s" : "l"); return; }
     const k = BY_CODE[e.code];
     if (!k) return;
     e.preventDefault();

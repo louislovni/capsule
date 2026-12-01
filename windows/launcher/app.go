@@ -586,8 +586,24 @@ func (a *App) handler() http.Handler {
 			case <-credit:
 			case <-time.After(time.Second): // an answer lost: go on
 			}
-			buf, seen = p.next(seen, buf)
-			if buf == nil || ws.write(0x2, buf) != nil {
+			var notes []string
+			buf, seen, notes = p.next(seen, buf)
+			if buf == nil {
+				return
+			}
+			for _, m := range notes {
+				if ws.write(0x1, []byte(m)) != nil {
+					return
+				}
+			}
+			if len(buf) == 0 { // only words: the picture's credit stays
+				select {
+				case credit <- struct{}{}:
+				default:
+				}
+				continue
+			}
+			if ws.write(0x2, buf) != nil {
 				return
 			}
 		}

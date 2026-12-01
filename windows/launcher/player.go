@@ -27,6 +27,7 @@ type audioOut interface {
 
 type player struct {
 	keys    atomic.Uint32
+	state   atomic.Int32 // a save state asked for: 1 save, 2 load (F2 / F4, pokedaisy.exe's keys)
 	ff      atomic.Bool
 	stopped atomic.Bool
 	panel   atomic.Pointer[string] // a new screen size for the core, picked up between frames
@@ -43,6 +44,10 @@ type player struct {
 	}
 
 	done chan struct{}
+
+	// what the game says to the page between its pictures (pagews.go): "r <tab> <slot>" (the assistant asked for),
+	// "n <text>" (a notice)
+	notes []string
 }
 
 func newPlayer() *player {
@@ -116,6 +121,8 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	}
 	opened(nil)
 	core.setLanguage("fr")
+	core.companionOff() // Capsule's assistant (the page's) in place of PokeDaisy's companion, as on the phones
+	statePath := filepath.Join(dir, "states", file+".ss")
 	defer func() {
 		core.flushSave()
 		core.destroy()
@@ -168,6 +175,24 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 				out.write(samples[:k*2])
 			}
 		}
+		if asked, tab, slot := core.assistRequest(); asked {
+			p.note("r " + strconv.Itoa(tab) + " " + strconv.Itoa(slot))
+		}
+		switch p.state.Swap(0) {
+		case 1:
+			os.MkdirAll(filepath.Dir(statePath), 0o755)
+			if core.saveState(statePath) {
+				p.note("n État sauvegardé")
+			} else {
+				p.note("n L'état n'a pas pu être sauvegardé")
+			}
+		case 2:
+			if core.loadState(statePath) {
+				p.note("n État chargé")
+			} else {
+				p.note("n Pas encore d'état sauvegardé")
+			}
+		}
 		if n%30 == 0 && setAssist != nil {
 			if k := core.assist(assist); k > 0 && k < len(assist) {
 				setAssist(assist[:k])
@@ -213,17 +238,32 @@ func (p *player) publish(w, h int, px []byte) {
 	p.mu.Unlock()
 }
 
-// next: the frame after number seen (waits for it), and its number; nil once stopped.
-func (p *player) next(seen uint64, buf []byte) ([]byte, uint64) {
+// note: a word for the page, sent before the next picture.
+func (p *player) note(s string) {
+	p.mu.Lock()
+	if len(p.notes) < 16 {
+		p.notes = append(p.notes, s)
+	}
+	p.cond.Broadcast()
+	p.mu.Unlock()
+}
+
+// next: the frame after number seen (waits for it), and its number, with the notes waiting; nil once stopped.
+func (p *player) next(seen uint64, buf []byte) ([]byte, uint64, []string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for p.frameNo == seen && !p.stopped.Load() {
+	for p.frameNo == seen && len(p.notes) == 0 && !p.stopped.Load() {
 		p.cond.Wait()
 	}
 	if p.stopped.Load() {
-		return nil, seen
+		return nil, seen, nil
 	}
-	return append(buf[:0], p.frame...), p.frameNo
+	notes := p.notes
+	p.notes = nil
+	if p.frameNo == seen {
+		return buf[:0], seen, notes
+	}
+	return append(buf[:0], p.frame...), p.frameNo, notes
 }
 
 func (p *player) stop() {
@@ -234,7 +274,7 @@ func (p *player) stop() {
 }
 
 // input: one message from the page: "k <keys>", "p <0|1> <x> <y>" (the touch screen, libretro's -32767..32767),
-// "f <0|1>" (fast-forward held).
+// "f <0|1>" (fast-forward held), "s" / "l" (save / load the state, F2 / F4).
 func (p *player) input(msg string) {
 	f := strings.Fields(msg)
 	if len(f) == 0 {
@@ -252,6 +292,10 @@ func (p *player) input(msg string) {
 		p.keys.Store(uint32(n(1)) & 0xFFFF)
 	case "f":
 		p.ff.Store(n(1) != 0)
+	case "s": // F2: save state
+		p.state.Store(1)
+	case "l": // F4: load state
+		p.state.Store(2)
 	case "p":
 		p.mu.Lock()
 		p.pointer.down, p.pointer.x, p.pointer.y, p.pointer.pending = n(1) != 0, n(2), n(3), true
