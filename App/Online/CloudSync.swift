@@ -150,10 +150,13 @@ final class CloudSync: ObservableObject {
                     legacy.append(doc)
                 }
             }
+            Self.adoptSaves(byFile: byFile, gameOfFile: gameOfFile)
+            // The game's own save file wins over another file of the same game.
             var local: [String: Data] = [:]
             var fileOf: [String: String] = [:]
             for (file, data) in localSaves() {
                 let key = byFile[file] ?? gameOfFile[file] ?? file
+                if let prev = fileOf[key], byFile[prev] != nil, byFile[file] == nil { continue }
                 local[key] = data
                 fileOf[key] = file
             }
@@ -321,6 +324,22 @@ final class CloudSync: ObservableObject {
             }
         }
         manifest[Self.bankName] = hash
+    }
+
+    /// A game's save kept under another name than its ROM's (the ROM renamed, or imported again as "… (1)")
+    /// becomes the game's own save file, so the game finds it. A game that already has its own save keeps it.
+    /// The PC launcher's cloud.go does the same.
+    private static func adoptSaves(byFile: [String: String], gameOfFile: [String: String]) {
+        var own: [String: String] = [:]   // a game's key -> its ROM's save file name
+        for (file, key) in byFile { own[key] = file }
+        let files = (try? FileManager.default.contentsOfDirectory(at: Storage.saves, includingPropertiesForKeys: nil)) ?? []
+        for url in files where !url.lastPathComponent.hasPrefix(".") && url.pathExtension.lowercased() == "sav" {
+            let name = url.lastPathComponent
+            guard byFile[name] == nil, let key = gameOfFile[name], let target = own[key], target != name else { continue }
+            let to = Storage.saves.appendingPathComponent(target)
+            guard !FileManager.default.fileExists(atPath: to.path) else { continue }
+            try? FileManager.default.moveItem(at: url, to: to)
+        }
     }
 
     private func localSaves() -> [String: Data] {

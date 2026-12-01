@@ -371,3 +371,39 @@ func TestCloudHistory(t *testing.T) {
 		t.Fatalf("%d pieces", n)
 	}
 }
+
+// The ROM here downloaded again as "… (1)" (and the iPhone's name with a decomposed é): the game's save, which came
+// down under the iPhone's name, becomes the ROM's own save file, and the game's next save goes up.
+func TestSaveFollowsRenamedROM(t *testing.T) {
+	fake := &fakeFirestore{docs: map[string]map[string]any{}}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	firestoreHost = server.URL
+
+	iphone, pc := newDevice(t), newDevice(t)
+	rom := bytes.Repeat([]byte{9}, 4096)
+	iphoneName := "Pokémon Unbound (patched)"
+	iphone.rom(iphoneName+".gba", rom)
+	iphone.write(iphoneName+".sav", save(5), time.Now().Add(-time.Hour))
+	if r := iphone.sync(); !strings.Contains(r, "1 envoyée") {
+		t.Fatalf("iphone: %s", r)
+	}
+	// Before the ROM's new name: the save came down under the iPhone's name.
+	pc.write(iphoneName+".sav", save(5), time.Now().Add(-time.Hour))
+	pcName := "Pokémon Unbound (patched) (1)"
+	pc.rom(pcName+".gba", rom)
+	pc.sync()
+	if !bytes.Equal(pc.read(pcName+".sav"), save(5)) {
+		t.Fatal("the game's save didn't take the ROM's name")
+	}
+	if _, err := os.Stat(filepath.Join(pc.dir, "saves", iphoneName+".sav")); err == nil {
+		t.Fatal("the save under the old name is still there")
+	}
+	pc.write(pcName+".sav", save(6), time.Now())
+	if r := pc.sync(); !strings.Contains(r, "1 envoyée") {
+		t.Fatalf("pc progress: %s", r)
+	}
+	if r := iphone.sync(); !strings.Contains(r, "1 reçue") || !bytes.Equal(iphone.read(iphoneName+".sav"), save(6)) {
+		t.Fatalf("iphone after pc progress: %s", r)
+	}
+}

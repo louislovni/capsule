@@ -372,6 +372,33 @@ func romKeys(dir string) map[string]string {
 	return keys
 }
 
+// adoptSaves: a game's save kept under another name than its ROM's (the ROM renamed, or downloaded again as
+// "… (1)", or the name written another way by another device, é composed or not) becomes the game's own save file,
+// so the game finds it. A game that already has its own save keeps it; the other file is left as it is.
+func adoptSaves(dir string, byFile, gameOfFile map[string]string) {
+	own := map[string]string{} // a game's key -> its ROM's save file name
+	for file, key := range byFile {
+		own[key] = file
+	}
+	saves := filepath.Join(dir, "saves")
+	entries, _ := os.ReadDir(saves)
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || strings.HasPrefix(name, ".") || !strings.EqualFold(filepath.Ext(name), ".sav") || byFile[name] != "" {
+			continue
+		}
+		target := own[gameOfFile[name]]
+		if target == "" || target == name {
+			continue
+		}
+		to := filepath.Join(saves, target)
+		if _, err := os.Stat(to); err == nil {
+			continue
+		}
+		os.Rename(filepath.Join(saves, name), to)
+	}
+}
+
 func newer(a, b doc) bool { return a.time("updatedAt").After(b.time("updatedAt")) }
 
 func modTime(dir, name string) time.Time {
@@ -525,7 +552,9 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 			legacy = append(legacy, d)
 		}
 	}
-	// Local saves by key: their game's, else a game's that a cloud file names them by, else their file name.
+	adoptSaves(dir, byFile, gameOfFile)
+	// Local saves by key: their game's, else a game's that a cloud file names them by, else their file name. The
+	// game's own save file wins over another file of the same game.
 	local := map[string][]byte{}
 	fileOf := map[string]string{}
 	for file, data := range localSaves(dir) {
@@ -535,6 +564,9 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 		}
 		if key == "" {
 			key = file
+		}
+		if prev, ok := fileOf[key]; ok && byFile[prev] != "" && byFile[file] == "" {
+			continue
 		}
 		local[key], fileOf[key] = data, file
 	}
