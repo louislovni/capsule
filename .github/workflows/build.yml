@@ -65,7 +65,7 @@ jobs:
     name: Android (APK)
     runs-on: ubuntu-latest
     env:
-      SIGNED: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+      SIGNED: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -80,6 +80,8 @@ jobs:
       - name: Build Capsule for Android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # the key itself (the .p12 in base64): a secret, never in the repository
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           # The same Google "Desktop app" client as Windows: the cloud saves' sign-in.
           GOOGLE_DESKTOP_CLIENT_ID: ${{ secrets.GOOGLE_DESKTOP_CLIENT_ID }}
           GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.GOOGLE_DESKTOP_CLIENT_SECRET }}

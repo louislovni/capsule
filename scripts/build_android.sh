@@ -3,8 +3,9 @@
 # side (Core/: PokeDaisy's two cores, lr_bridge, pkcore, coop), package app.capsule.android.
 #   scripts/build_android.sh [version] [code] -> build/Capsule.apk
 # Needs JDK 17, Gradle 8.14 and the Android SDK (ANDROID_HOME) with platform 35, NDK 28.2.13676358 and CMake 3.22.1.
-# Signing: android/capsule-android.p12 (PKCS12, alias capsule), its password in ANDROID_KEYSTORE_PASSWORD;
-# without it the APK is signed with the debug key (a test build).
+# Signing: Capsule's key (PKCS12, alias capsule) - never in the repository: ANDROID_KEYSTORE_BASE64 (the .p12 in base64,
+# a GitHub secret) is written to android/capsule-android.p12 (git-ignored), its password in ANDROID_KEYSTORE_PASSWORD;
+# without them the APK is signed with the debug key (a test build).
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -14,7 +15,10 @@ CODE="${2:-2000}"
 sh "$ROOT/scripts/build_core.sh" android
 
 rm -f "$ROOT/android/keystore.properties"
-if [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
+if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+	printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ROOT/android/capsule-android.p12"
+fi
+if [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ] && [ -s "$ROOT/android/capsule-android.p12" ]; then
 	{
 		echo "storeFile=$ROOT/android/capsule-android.p12"
 		echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
@@ -23,7 +27,7 @@ if [ -n "${ANDROID_KEYSTORE_PASSWORD:-}" ]; then
 	} > "$ROOT/android/keystore.properties"
 	echo "signing: Capsule's key"
 else
-	echo "signing: debug key (no ANDROID_KEYSTORE_PASSWORD)"
+	echo "signing: debug key (no ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD)"
 fi
 
 (cd "$ROOT/android" && gradle --no-daemon -q :app:assembleRelease \

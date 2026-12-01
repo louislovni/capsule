@@ -13,3 +13,9 @@ android/app/.cxx/
 android/keystore.properties
 android/local.properties
 __pycache__/
+
+# Capsule for Android's signing key: a GitHub secret (ANDROID_KEYSTORE_BASE64), never committed
+android/capsule-android.p12
+*.p12
+*.jks
+*.keystore
