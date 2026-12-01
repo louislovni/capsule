@@ -24,6 +24,14 @@ type gameCore interface {
 	assistRequest() (asked bool, tab, slot int)
 	saveState(path string) bool
 	loadState(path string) bool
+	// The DS carts' extras (lr_battle_sprites, lr_weather_cart, lr_ambience, lr_dynamic_weather, lr_nature,
+	// lr_follower): a cart's path, "" for none.
+	battleSprites(nds string)
+	weatherCart(nds string)
+	ambience(dsWeather bool, seasons int)
+	dynamicWeather(on bool)
+	nature(on bool)
+	follower(nds string)
 	destroy()
 }
 

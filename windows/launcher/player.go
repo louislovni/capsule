@@ -50,14 +50,15 @@ type player struct {
 	launcherPort int
 	join         string
 	coopCmds     chan string
+	optCmds      chan string // the Options panel: "<key> <value>" (options.go)
 
 	// what the game says to the page between its pictures (pagews.go): "r <tab> <slot>" (the assistant asked for),
-	// "n <text>" (a notice), "c <json>" (the co-op panel: coopView)
+	// "n <text>" (a notice), "c <json>" (the co-op panel: coopView), "o <json>" (the options: gameOptions)
 	notes []string
 }
 
 func newPlayer() *player {
-	p := &player{done: make(chan struct{}), coopCmds: make(chan string, 16)}
+	p := &player{done: make(chan struct{}), coopCmds: make(chan string, 16), optCmds: make(chan string, 16)}
 	p.cond = sync.NewCond(&p.mu)
 	return p
 }
@@ -143,6 +144,10 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		defer co.end() // before the core goes (deferred calls run last first)
 	}
 	coopOpen, coopSaid := false, ""
+	// the extras (options.go): host.ini's, the page told of them; "o <key> <value>" from the page changes one
+	opts := loadOptions(dir)
+	applyOptions(core, &opts, filepath.Join(dir, "roms"))
+	p.note(opts.note())
 	rate := core.audioRate()
 	fps := float64(core.frameRateMilli()) / 1000
 	if fps < 30 || fps > 120 {
@@ -174,6 +179,23 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		runs := 1
 		if p.ff.Load() {
 			runs = 4
+		}
+	options:
+		for {
+			select {
+			case cmd := <-p.optCmds:
+				f := strings.Fields(cmd)
+				if len(f) == 2 {
+					v, _ := strconv.Atoi(f[1])
+					if opts.set(f[0], v) {
+						opts.save(dir)
+						applyOptions(core, &opts, filepath.Join(dir, "roms"))
+					}
+				}
+				p.note(opts.note())
+			default:
+				break options
+			}
 		}
 		if co != nil {
 			co.poll()
@@ -332,7 +354,7 @@ func (p *player) stop() {
 }
 
 // input: one message from the page: "k <keys>", "p <0|1> <x> <y>" (the touch screen, libretro's -32767..32767),
-// "f <0|1>" (fast-forward held), "s" / "l" (save / load the state, F2 / F4), "c ..." (the co-op panel).
+// "f <0|1>" (fast-forward held), "s" / "l" (save / load the state, F2 / F4), "c ..." (the co-op panel), "o ..." (the options).
 func (p *player) input(msg string) {
 	f := strings.Fields(msg)
 	if len(f) == 0 {
@@ -354,6 +376,11 @@ func (p *player) input(msg string) {
 		p.state.Store(1)
 	case "l": // F4: load state
 		p.state.Store(2)
+	case "o": // the Options panel: "o <key> <value>", "o ?" (the options again)
+		select {
+		case p.optCmds <- strings.TrimSpace(strings.TrimPrefix(msg, "o")):
+		default:
+		}
 	case "c": // the "Jouer ensemble" panel: "c o", "c p <row>", "c x"
 		select {
 		case p.coopCmds <- strings.TrimSpace(strings.TrimPrefix(msg, "c")):

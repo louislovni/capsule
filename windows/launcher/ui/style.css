@@ -302,6 +302,8 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .coopsheet-rows { display: flex; flex-direction: column; gap: 6px; }
 .coopsheet-rows button { text-align: left; border: 0; border-radius: 14px; padding: 11px 14px; background: rgba(255,255,255,0.08); color: #fff; font: inherit; cursor: pointer; }
 .coopsheet-rows button:hover, .coopsheet-rows button.sel { background: rgba(255,255,255,0.2); }
+.coopsheet-rows button .hint { display: block; font-size: 12px; opacity: 0.6; margin-top: 2px; }
+.coopsheet-rows button .val { float: right; font-weight: 700; margin-left: 12px; }
 .gamecanvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: default; }
 .chip.btn { cursor: pointer; font-family: inherit; color: inherit; }
 .chip.btn:hover { filter: brightness(0.95); }

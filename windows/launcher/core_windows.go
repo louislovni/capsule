@@ -74,7 +74,8 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 	for _, name := range []string{"lr_create", "lr_last_error", "lr_destroy", "lr_run_frame", "lr_set_keys",
 		"lr_set_pointer", "lr_video_buffer", "lr_video_width", "lr_video_height", "lr_audio_rate", "lr_frame_rate_milli",
 		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
-		"lr_assist_request", "lr_save_state", "lr_load_state"} {
+		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
+		"lr_dynamic_weather", "lr_nature", "lr_follower"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -193,6 +194,26 @@ func (k *dllCore) loadState(path string) bool {
 	runtime.KeepAlive(p)
 	return r&0xFF != 0
 }
+
+// cart: a path for the bridge, or NULL for "".
+func (k *dllCore) cart(name, path string) {
+	if path == "" {
+		k.call(name, 0)
+		return
+	}
+	p := cstr(path)
+	k.call(name, ptr(p))
+	runtime.KeepAlive(p)
+}
+
+func (k *dllCore) battleSprites(nds string) { k.cart("lr_battle_sprites", nds) }
+func (k *dllCore) weatherCart(nds string)   { k.cart("lr_weather_cart", nds) }
+func (k *dllCore) follower(nds string)      { k.cart("lr_follower", nds) }
+func (k *dllCore) ambience(ds bool, seasons int) {
+	k.call("lr_ambience", boolArg(ds), uintptr(seasons))
+}
+func (k *dllCore) dynamicWeather(on bool) { k.call("lr_dynamic_weather", boolArg(on)) }
+func (k *dllCore) nature(on bool)         { k.call("lr_nature", boolArg(on)) }
 
 func (k *dllCore) destroy() {
 	if k.c != 0 {

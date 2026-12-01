@@ -79,6 +79,7 @@
           <span class="chip big" id="playMoney"></span>
           <button type="button" class="chip big btn" id="playFloat" hidden></button>
           <button type="button" class="chip big btn" id="playCoop" hidden>Jouer ensemble</button>
+          <button type="button" class="chip big btn" id="playOpts" hidden>Options</button>
         </header>
         <div class="playbody">
           <section class="playteam" aria-label="Équipe">
@@ -89,6 +90,11 @@
             <div class="gamecard">
               <div class="gamecard-in" id="playCenter"></div>
               <!-- JOUER ENSEMBLE: the game's co-op page (coop_pc.c), its rows picked with the mouse or the keys -->
+              <!-- OPTIONS: the DS carts' extras (host.ini, as pokedaisy.exe's menu sets them) -->
+              <div class="coopsheet" id="optSheet" hidden role="dialog" aria-label="Options">
+                <div class="coopsheet-head"><h2>Options</h2><button type="button" class="chip btn" id="optClose">Fermer</button></div>
+                <div class="coopsheet-rows" id="optRows"></div>
+              </div>
               <div class="coopsheet" id="coopSheet" hidden role="dialog" aria-label="Jouer ensemble">
                 <div class="coopsheet-head"><h2 id="coopTitle">Jouer ensemble</h2><button type="button" class="chip btn" id="coopClose">Fermer</button></div>
                 <div class="coopsheet-rows" id="coopRows"></div>

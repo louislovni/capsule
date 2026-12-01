@@ -99,6 +99,26 @@ func (k *cgoCore) loadState(path string) bool {
 	return bool(C.lr_load_state(k.c, s))
 }
 
+func (k *cgoCore) cart(path string, set func(*C.char)) {
+	if path == "" {
+		set(nil)
+		return
+	}
+	s := C.CString(path)
+	defer C.free(unsafe.Pointer(s))
+	set(s)
+}
+func (k *cgoCore) battleSprites(nds string) {
+	k.cart(nds, func(s *C.char) { C.lr_battle_sprites(k.c, s) })
+}
+func (k *cgoCore) weatherCart(nds string) { k.cart(nds, func(s *C.char) { C.lr_weather_cart(k.c, s) }) }
+func (k *cgoCore) follower(nds string)    { k.cart(nds, func(s *C.char) { C.lr_follower(k.c, s) }) }
+func (k *cgoCore) ambience(ds bool, seasons int) {
+	C.lr_ambience(k.c, C.bool(ds), C.int(seasons))
+}
+func (k *cgoCore) dynamicWeather(on bool) { C.lr_dynamic_weather(k.c, C.bool(on)) }
+func (k *cgoCore) nature(on bool)         { C.lr_nature(k.c, C.bool(on)) }
+
 func (k *cgoCore) destroy() {
 	if k.c != nil {
 		C.lr_destroy(k.c)

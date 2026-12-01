@@ -1,0 +1,158 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// gameOptions: the extras pokedaisy.exe's menu sets (host.ini beside Capsule.exe, its keys and defaults: main.c's
+// hostSet), for the game played in this window: the "Options" panel over the game ("o <json>" to the page) changes them.
+type gameOptions struct {
+	BattleSprites bool `json:"battleSprites"` // animated battle pictures (a 5th-generation DS cart)
+	DSWeather     bool `json:"dsWeather"`     // the DS's rain, snow and sand (a 4th-generation DS cart)
+	DynWeather    bool `json:"dynWeather"`    // weather that comes and goes (with DS WEATHER)
+	Nature        bool `json:"nature"`        // fireflies, shooting stars, mist, the rain heard
+	Follower      bool `json:"follower"`      // the team's lead walks behind (a 4th-generation DS cart)
+	Seasons       int  `json:"seasons"`       // 0 off, 1 the 5th generation's (each month), 2 the calendar's, 3-6 one, 7 every 20 minutes, 8 by area
+	// the carts found in roms/ (read only)
+	HaveBW   bool `json:"haveBW"`
+	HaveHGSS bool `json:"haveHGSS"`
+}
+
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons"}
+
+// loadOptions: host.ini's values (main.c's defaults for those missing).
+func loadOptions(dir string) gameOptions {
+	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1}
+	d, _ := os.ReadFile(filepath.Join(dir, "host.ini"))
+	for _, line := range strings.Split(string(d), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			continue
+		}
+		switch k {
+		case "battle_sprites":
+			o.BattleSprites = n != 0
+		case "ds_weather":
+			o.DSWeather = n != 0
+		case "dyn_weather":
+			o.DynWeather = n != 0
+		case "nature":
+			o.Nature = n != 0
+		case "follower":
+			o.Follower = n != 0
+		case "seasons":
+			if n >= 0 && n <= 8 {
+				o.Seasons = n
+			}
+		}
+	}
+	return o
+}
+
+func b2s(b bool) string { return strconv.Itoa(b2i(b)) }
+
+// save: these keys in host.ini, its other lines kept (pokedaisy.exe's keys, hotkeys...).
+func (o gameOptions) save(dir string) {
+	path := filepath.Join(dir, "host.ini")
+	d, _ := os.ReadFile(path)
+	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
+		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons)}
+	var out []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		k, _, _ := strings.Cut(line, "=")
+		if v, ok := vals[k]; ok {
+			line = k + "=" + v
+			seen[k] = true
+		}
+		out = append(out, line)
+	}
+	for _, k := range optionKeys {
+		if !seen[k] {
+			out = append(out, k+"="+vals[k])
+		}
+	}
+	os.WriteFile(path, []byte(strings.Join(out, "\n")+"\n"), 0o644)
+}
+
+// set: one option from the page ("battleSprites 1", "seasons 2"); false when unknown.
+func (o *gameOptions) set(key string, v int) bool {
+	switch key {
+	case "battleSprites":
+		o.BattleSprites = v != 0
+	case "dsWeather":
+		o.DSWeather = v != 0
+	case "dynWeather":
+		o.DynWeather = v != 0
+	case "nature":
+		o.Nature = v != 0
+	case "follower":
+		o.Follower = v != 0
+	case "seasons":
+		if v < 0 || v > 8 {
+			return false
+		}
+		o.Seasons = v
+	default:
+		return false
+	}
+	return true
+}
+
+func (o gameOptions) note() string {
+	b, _ := json.Marshal(o)
+	return "o " + string(b)
+}
+
+// findCart: the first .nds in dir whose header's game code starts with "I" + [series] and whose region letter is one of
+// [kinds] (pokedaisy.exe's fx_find_bw / fx_find_hgss): "" when none.
+func findCart(dir string, series byte, kinds string) string {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".nds") {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		h := make([]byte, 16)
+		n, _ := f.Read(h)
+		f.Close()
+		if n == 16 && h[0xC] == 'I' && h[0xD] == series && h[0xE] != 0 && strings.IndexByte(kinds, h[0xE]) >= 0 {
+			return path
+		}
+	}
+	return ""
+}
+
+// applyOptions: the extras on the core, from the carts in roms/ (as pokedaisy.exe's battle_sprites_follow and
+// ambience_follow: DYNAMIC WEATHER is drawn with DS WEATHER's cart, and only while DS WEATHER is on).
+func applyOptions(core gameCore, o *gameOptions, roms string) {
+	bw, hgss := findCart(roms, 'R', "BAED"), findCart(roms, 'P', "KG")
+	o.HaveBW, o.HaveHGSS = bw != "", hgss != ""
+	pick := func(on bool, cart string) string {
+		if on {
+			return cart
+		}
+		return ""
+	}
+	core.battleSprites(pick(o.BattleSprites, bw))
+	core.weatherCart(pick(o.DSWeather, hgss))
+	core.ambience(o.DSWeather, o.Seasons)
+	core.dynamicWeather(o.DynWeather)
+	core.nature(o.Nature)
+	core.follower(pick(o.Follower, hgss))
+}
