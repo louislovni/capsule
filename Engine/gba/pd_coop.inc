@@ -14,6 +14,9 @@
  * Followers: every few seconds (and when it changes) one of the presence's sends is the player's follower instead (20
  * bytes too, version 2: u8 2, u8 0, u16 its key - national number, female << 12, shiny << 13 - 0 = none shown; an older
  * app drops it whole as an unknown version). A partner's is drawn trailing them, from this player's own FOLLOWER cart.
+ * Looks (Unbound: its players choose their hair and skin, their sprite's palette): with the follower, the player's own
+ * colours, in two halves (version 3: u8 3, u8 half 0 / 1, u8 its set's number, 16 bytes = 8 colours, 1 byte 0); a
+ * partner's drawn in them once both halves of one set came.
  * `now` is the device's monotonic clock in ms (only differences count; 32 bits wrap).
  *
  * The wire format is the app's (companion/data/coop/Presence.kt's PresenceCodec, 20 bytes, little endian): u8 version 1,
@@ -115,6 +118,15 @@ static struct coop_sm sms[PD_COOP_SLOTS];
 #define PD_COOP_FOLLOW_STALE_MS 10000
 static int coop_follower_key(void);
 static bool coop_follower_frames(int key, uint8_t frames[3072], uint8_t pal[32]);
+/* Looks (Unbound): the colours each partner sent (both halves of one set), and the art built with them. */
+static struct coop_look {
+  uint8_t pal[32], parts, seq;
+  bool have;
+  int builtFor; // the gender the art below was built for, -1 none
+  uint8_t art[PK_PARTNER_ART_BYTES];
+} looks[PD_COOP_SLOTS];
+static bool coop_looks(void);
+
 static struct coop_comp {
   int key, builtKey;
   uint32_t heard;
@@ -468,6 +480,9 @@ static bool coop_build_art_unbound(int female) {
   return true;
 }
 
+/* Looks are shared where the players choose them (Unbound). */
+static bool coop_looks(void) { return !strcmp(game.sha1, COOP_UNBOUND_SHA1); }
+
 static bool coop_build_art(int female) {
   if (coopArtState[female])
     return coopArtState[female] > 0;
@@ -507,6 +522,9 @@ static struct {
   bool sentOnce, shown[PD_COOP_SLOTS], haveField;
   int sentFollow;
   uint32_t lastFollow;
+  int lookHalf; // the next half of the colours to send (1 / 2), 0 none
+  uint8_t lookPal[32], lookSeq;
+  uint32_t lastLook;
   uint32_t lastSend;
   int sentGroup, sentNum;
   int32_t lastField[PK_PARTNER_SELF_N];
@@ -525,6 +543,9 @@ static void coop_game_changed(void) {
     cp.shown[i] = true; // a previous game's partner may still be asked for: place none on the first frame
   coopFocus = 0;
   memset(comps, 0, sizeof comps);
+  memset(looks, 0, sizeof looks);
+  for (int i = 0; i < PD_COOP_SLOTS; i++)
+    looks[i].builtFor = -1;
 }
 
 RETRO_API int retro_pd_coop_available(void) {
@@ -556,6 +577,21 @@ RETRO_API void retro_pd_coop_receive_slot(int slot, const uint8_t *msg, size_t n
   struct coop_update u;
   if (slot < 0 || slot >= PD_COOP_SLOTS || !msg)
     return;
+  if (n == PD_COOP_PRESENCE_SIZE && msg[0] == 3 && msg[1] <= 1) { // half of the partner's colours
+    struct coop_look *l = &looks[slot];
+    if (l->seq != msg[2])
+      l->parts = 0, l->seq = msg[2];
+    uint8_t pal[32];
+    memcpy(pal, l->pal, 32);
+    memcpy(pal + msg[1] * 16, msg + 3, 16);
+    l->parts |= (uint8_t)(1 << msg[1]);
+    if (memcmp(pal, l->pal, 32))
+      l->builtFor = -1;
+    memcpy(l->pal, pal, 32);
+    if (l->parts == 3)
+      l->have = true;
+    return;
+  }
   if (n == PD_COOP_PRESENCE_SIZE && msg[0] == 2 && msg[1] == 0) { // the partner's follower
     comps[slot].key = (msg[2] | msg[3] << 8) & 0x3FFF;
     comps[slot].heard = now;
@@ -686,6 +722,26 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
     cp.lastSend = now;
     cp.sentGroup = group;
     cp.sentNum = num;
+    // Looks: the colours' two halves, one per send, every few seconds (and when they change).
+    if (coop_looks() && cp.lookHalf == 0 && (uint32_t)(now - cp.lastLook) >= PD_COOP_FOLLOW_SEND_MS) {
+      uint8_t pal[32];
+      if (pk_partner_self_palette(core, pal)) {
+        if (memcmp(pal, cp.lookPal, 32))
+          cp.lookSeq++;
+        memcpy(cp.lookPal, pal, 32);
+        cp.lookHalf = 1;
+      }
+      cp.lastLook = now;
+    }
+    if (cp.lookHalf) {
+      memset(out, 0, PD_COOP_PRESENCE_SIZE);
+      out[0] = 3, out[1] = (uint8_t)(cp.lookHalf - 1), out[2] = cp.lookSeq;
+      memcpy(out + 3, cp.lookPal + (cp.lookHalf - 1) * 16, 16);
+      cp.lookHalf = cp.lookHalf == 1 ? 2 : 0;
+      cp.lastSend = now - PD_COOP_SEND_MS;
+      sent = 1;
+      goto placed;
+    }
     int fkey = coop_follower_key();
     if (fkey != cp.sentFollow || (uint32_t)(now - cp.lastFollow) >= PD_COOP_FOLLOW_SEND_MS) {
       cp.sentFollow = fkey;
@@ -730,9 +786,18 @@ placed:
     struct coop_place p;
     if (field && sm_at(&sms[i], now, group, num, &p)) {
       int g = p.female ? 1 : 0;
-      if (coopShownArt[i] != g) {
-        pk_partner_set_n(i, coopArt[g]);
-        coopShownArt[i] = g;
+      struct coop_look *l = &looks[i];
+      bool look = coop_looks() && l->have;
+      if (look && l->builtFor != g) { // their colours over the hero's frames
+        memcpy(l->art, coopArt[g], PK_PARTNER_ART_BYTES);
+        memcpy(l->art + PK_PARTNER_ART_BYTES - 32, l->pal, 32);
+        l->builtFor = g;
+        coopShownArt[i] = -1;
+      }
+      int want = look ? 2 + g : g;
+      if (coopShownArt[i] != want) {
+        pk_partner_set_n(i, look ? l->art : coopArt[g]);
+        coopShownArt[i] = want;
       }
       pk_partner_place_n(core, i, 1, p.fx, p.fy, p.frame, p.hflip, p.blob, p.bob);
       coop_place_follower(i, &p, group << 8 | num, now);

@@ -317,6 +317,8 @@ enum { PK_PARTNER_SELF_VALID, PK_PARTNER_SELF_GROUP, PK_PARTNER_SELF_NUM, PK_PAR
  * frame, between frames (the step's progress is the map's scroll since the player's tile last changed). 1 = [out]
  * filled (VALID 0 when there's no player object); 0 = not a GBA game the field reads know. */
 int pk_partner_self(struct mCore* core, int32_t out[PK_PARTNER_SELF_N]);
+/** The player's own colours as the game shows them (an Unbound look: its hair, skin): 0 = not now. */
+int pk_partner_self_palette(struct mCore* core, uint8_t out[32]);
 
 /** Co-op presence: the partner's art (PK_PARTNER_ART_BYTES: 42 32x32 4bpp frames in reading order, then the 16-colour
  * palette; NULL = none), copied. See PartnerArt.kt for the frame order. */

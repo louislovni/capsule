@@ -4277,6 +4277,33 @@ static int surfing(void) {
 /** Co-op presence: the map (SaveBlock1's location, the bytes Telemetry reads), the player's object's tile, eased between
  * its previous and current tile by how far BG2's scroll has moved since the current one was set (16 px a tile, any speed:
  * FOLLOWER's measure), its facing (+0x18's low nibble), the avatar's movement mode, and a count of one-tile steps. */
+/** The player's own colours (their sprite's palette slot), while the game isn't fading them: palette RAM's, found the
+ * same in gPlttBufferUnfaded and gPlttBufferFaded (the latter 0x400 on). 0 = not now (a fade, the night's tint, no player). */
+int pk_partner_self_palette(struct mCore* core, uint8_t out[32]) {
+    if (!core || core->platform(core) != mPLATFORM_GBA || !F.locked) return 0;
+    G = (struct GBA*) core->board;
+    int k = playerObject();
+    const uint8_t* oe = k < 0 ? NULL : mem(F.objects + 0x24u * (uint32_t) k, 0x24);
+    if (!oe || oe[4] >= 64) return 0;
+    uint32_t s = F.sprites + 0x44u * oe[4];
+    if (!(r8(s + 0x3E) & 1)) return 0;
+    uint32_t slot = (r16(s + 4) >> 12) & 15;
+    uint8_t live[32];
+    for (int i = 0; i < 16; i++) {
+        uint16_t c = G->video.palette[256 + slot * 16 + i];
+        live[i * 2] = (uint8_t) c;
+        live[i * 2 + 1] = (uint8_t) (c >> 8);
+    }
+    const uint8_t* wram = (const uint8_t*) G->memory.wram;
+    for (int o = 0x200 + (int) slot * 32; o + 0x400 + 32 <= SIZE_WORKING_RAM; o += 4) {
+        if (!memcmp(wram + o, live, 32) && !memcmp(wram + o + 0x400, live, 32)) {
+            memcpy(out, live, 32);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int pk_partner_self(struct mCore* core, int32_t out[PK_PARTNER_SELF_N]) {
     selfFine.valid = false;
     if (!core || core->platform(core) != mPLATFORM_GBA || !F.locked) return 0;
