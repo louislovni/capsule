@@ -493,6 +493,28 @@ final class EmulatorSession: ObservableObject {
         }
     }
 
+    /// ÉVÉNEMENTS: the running game's old distribution events (pd_events.inc), read between two frames.
+    func loadEvents(_ done: @escaping (GameEvents?) -> Void) {
+        perform { core in
+            var buf = [CChar](repeating: 0, count: 8192)
+            let n = lr_events(core, &buf, Int32(buf.count))
+            var decoded: GameEvents? = nil
+            if n > 0 && Int(n) < buf.count {
+                let data = Data(bytes: buf, count: Int(n))
+                decoded = try? JSONDecoder().decode(GameEvents.self, from: data)
+            }
+            DispatchQueue.main.async { done(decoded) }
+        }
+    }
+
+    /// One event given (its ticket in the bag, the ferry's flag): lr_event_give's code.
+    func giveEvent(_ id: Int, _ done: @escaping (Int32) -> Void) {
+        perform { core in
+            let r = lr_event_give(core, Int32(id))
+            DispatchQueue.main.async { done(r) }
+        }
+    }
+
     private func perform(_ body: @escaping (OpaquePointer) -> Void) {
         lock.lock()
         pending.append(body)

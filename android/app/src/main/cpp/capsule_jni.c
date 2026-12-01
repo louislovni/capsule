@@ -209,6 +209,22 @@ JNIEXPORT jstring JNICALL FN(assist)(JNIEnv* env, jclass cls, jlong h) {
 	return (*env)->NewStringUTF(env, buffer);
 }
 
+/* ÉVÉNEMENTS (lr_events): the game's old distribution events as JSON, or null; one given (lr_event_give's code).
+ * Emulation thread. */
+JNIEXPORT jstring JNICALL FN(events)(JNIEnv* env, jclass cls, jlong h) {
+	(void)cls;
+	static char buffer[8192];
+	int n = lr_events(CORE(h), buffer, (int)sizeof buffer);
+	if (n < 0 || n >= (int)sizeof buffer)
+		return NULL;
+	return (*env)->NewStringUTF(env, buffer);
+}
+
+JNIEXPORT jint JNICALL FN(eventGive)(JNIEnv* env, jclass cls, jlong h, jint id) {
+	(void)env, (void)cls;
+	return lr_event_give(CORE(h), id);
+}
+
 /* PokeDaisy's companion off (lr_companion_off). */
 JNIEXPORT void JNICALL FN(companionOff)(JNIEnv* env, jclass cls, jlong h, jboolean off) {
 	(void)env, (void)cls;

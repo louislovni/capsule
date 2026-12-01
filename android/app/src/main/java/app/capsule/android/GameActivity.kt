@@ -276,6 +276,60 @@ class GameActivity : ComponentActivity() {
         if (menu) GameMenu(game, speed, { speed = it }, skin, { skin = it; settings.padSkin = it }, { menu = false; editing = true }) { menu = false }
     }
 
+    /** ÉVÉNEMENTS: the old distribution events of a GBA game (pd_events.inc): each one's ticket in the bag with the
+     * ferry's flag, as the distribution did; the trip is the game's (its port, after the League). */
+    @Composable
+    private fun EventsPage(back: () -> Unit) {
+        var json by remember { mutableStateOf<org.json.JSONObject?>(null) }
+        var loaded by remember { mutableStateOf(false) }
+        var message by remember { mutableStateOf<String?>(null) }
+        val ui = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+        fun reload() = session.perform { core ->
+            val s = Native.events(core)
+            ui.post { json = s?.let { runCatching { org.json.JSONObject(it) }.getOrNull() }; loaded = true }
+        }
+        LaunchedEffect(Unit) { reload() }
+        ListItem(headlineContent = { Text("‹  Événements", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            modifier = Modifier.clickableRow { back() })
+        val list = json?.optJSONArray("events")
+        val ready = json?.optBoolean("ready") == true
+        when {
+            !loaded -> Text("…", Modifier.padding(24.dp))
+            list == null || list.length() == 0 -> Text("Pas d'événement pour ce jeu (les jeux GBA d'origine de la 3e génération en ont).",
+                Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray)
+            else -> {
+                for (i in 0 until list.length()) {
+                    val e = list.getJSONObject(i)
+                    ListItem(headlineContent = { Text(e.optString("monster"), fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text(e.optString("item") + "\n" + e.optString("where") + " · " + e.optString("when")) },
+                        trailingContent = {
+                            if (e.optBoolean("have")) Text("✓ Reçu", color = Color(0xFF81C784))
+                            else TextButton({
+                                val id = e.optInt("id")
+                                session.perform { core ->
+                                    val r = Native.eventGive(core, id)
+                                    ui.post {
+                                        message = when (r) {
+                                            0 -> e.optString("item") + " reçu : va au port avec."
+                                            1 -> "Tu l'as déjà."
+                                            3 -> "Ta poche d'objets rares est pleine."
+                                            2 -> "Pas maintenant : reviens hors d'un combat."
+                                            else -> "Ce jeu n'a pas cet événement."
+                                        }
+                                        reload()
+                                    }
+                                }
+                            }, enabled = ready) { Text("Recevoir") }
+                        })
+                }
+                Text(if (ready) "Le ticket arrive dans ton sac (objets rares). Sauvegarde ensuite dans le jeu pour le garder."
+                     else "Reviens ici hors d'un combat, une fois la partie lancée.",
+                    Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray, fontSize = 13.sp)
+                message?.let { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
+            }
+        }
+    }
+
     /** PERSONNALISER LES BOUTONS' panel: the group picked (or tapped on the controller), its size, back to the skin's. */
     @Composable
     private fun PadEditor(pad: CapsulePadView, game: Game, modifier: Modifier, done: () -> Unit) {
@@ -357,6 +411,9 @@ class GameActivity : ComponentActivity() {
                                 shape = SegmentedButtonDefaults.itemShape(i, speeds.size)) { Text("x$s") }
                         }
                     }
+                    if (!game.isDS) ListItem(headlineContent = { Text("Événements") },
+                        supportingContent = { Text("Les monstres des anciens événements : leurs tickets") },
+                        trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { page = "events" })
                     run {
                         ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et monstres de la zone") },
                             trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
@@ -409,6 +466,8 @@ class GameActivity : ComponentActivity() {
                         modifier = Modifier.clickableRow { session.reset(); close() })
                     ListItem(headlineContent = { Text("Quitter le jeu") }, leadingContent = { Icon(Icons.Filled.Close, null) },
                         modifier = Modifier.clickableRow { close(); quit() })
+                } else if (page == "events") {
+                    EventsPage { page = "main" }
                 } else {
                     ListItem(headlineContent = { Text("‹  Ambiance", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
                         modifier = Modifier.clickableRow { page = "main" })

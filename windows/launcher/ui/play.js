@@ -334,7 +334,7 @@ const game = (() => {
   // JOUER ENSEMBLE (GBA games): the game's co-op page, as the player sends it ("c <json>": offered, row, open, title, rows)
   let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
-  let opts = null, optSel = 0;
+  let opts = null, optSel = 0, evts = null; // evts: ÉVÉNEMENTS ("e <json>": pd_events.inc's list)
   const LOOKS = ["Original", "Lissé HD", "Télé CRT", "Remaster"];
   const SEASONS = ["Non", "5e génération (chaque mois)", "Calendrier", "Toujours le printemps", "Toujours l'été",
     "Toujours l'automne", "Toujours l'hiver", "Toutes les 20 minutes", "Selon le lieu"];
@@ -351,7 +351,10 @@ const game = (() => {
       { key: "dynWeather", name: "Météo dynamique", on: opts.dynWeather, hint: opts.dsWeather ? hg : "Avec la météo DS" },
       { key: "nature", name: "Nature vivante", on: opts.nature, hint: "Lucioles, étoiles filantes, brume, pluie entendue" },
       { key: "seasons", name: "Saisons", value: SEASONS[opts.seasons] || "Non", hint: hg },
-    ];
+    ].concat((evts && evts.events || []).map((e) => ({
+      key: "event", id: e.id, have: e.have, name: "Événement : " + e.monster, value: e.have ? "Reçu" : "Recevoir",
+      hint: e.item + " · " + e.where + " · " + e.when,
+    })));
   }
   function drawOpts() {
     const items = optItems();
@@ -366,12 +369,14 @@ const game = (() => {
     }));
   }
   function optToggle(it) {
+    if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
     else if (it.key === "look") send("o look " + ((opts.look + 1) % LOOKS.length));
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
   function optsShown() { return !$("optSheet").hidden; }
-  $("playOpts").addEventListener("click", () => { $("optSheet").hidden = optsShown(); optSel = 0; drawOpts(); });
+  function openOpts() { $("optSheet").hidden = false; optSel = 0; send("o events"); drawOpts(); }
+  $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
   $("optClose").addEventListener("click", () => { $("optSheet").hidden = true; });
 
   function playing() { return window.capsuleView === "play" && state && state.inPage; }
@@ -453,6 +458,11 @@ const game = (() => {
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
     if (m.startsWith("c ")) { try { showCoop(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
+    if (m.startsWith("e ")) {
+      try { evts = JSON.parse(m.slice(2)); } catch (e) { return; }
+      if (optsShown()) drawOpts();
+      return;
+    }
     if (m.startsWith("o ")) {
       try { opts = JSON.parse(m.slice(2)); } catch (e) { return; }
       $("playOpts").hidden = false;
@@ -497,6 +507,7 @@ const game = (() => {
     coop = { offered: false, open: false, rows: [] };
     $("playCoop").hidden = true;
     opts = null;
+    evts = null;
     $("playOpts").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
@@ -530,9 +541,7 @@ const game = (() => {
     }
     if (e.code === "Escape" && opts) { // Échap: the options over the game (pokedaisy.exe's menu key)
       e.preventDefault();
-      $("optSheet").hidden = false;
-      optSel = 0;
-      drawOpts();
+      openOpts();
       return;
     }
     if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }

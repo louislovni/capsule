@@ -188,6 +188,25 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			select {
 			case cmd := <-p.optCmds:
 				f := strings.Fields(cmd)
+				if len(f) >= 1 && f[0] == "events" { // ÉVÉNEMENTS: "events" (the list), "events <id>" (one given)
+					if len(f) == 2 {
+						id, _ := strconv.Atoi(f[1])
+						switch core.eventGive(id) {
+						case 0:
+							p.note("n Ticket reçu : va au port avec (sauvegarde ensuite dans le jeu)")
+						case 1:
+							p.note("n Tu l'as déjà")
+						case 2:
+							p.note("n Pas maintenant : reviens hors d'un combat")
+						case 3:
+							p.note("n Ta poche d'objets rares est pleine")
+						}
+					}
+					if ev := core.events(); ev != "" {
+						p.note("e " + ev)
+					}
+					continue
+				}
 				if len(f) == 2 {
 					v, _ := strconv.Atoi(f[1])
 					if opts.set(f[0], v) {

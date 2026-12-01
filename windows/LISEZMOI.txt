@@ -21,7 +21,10 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
      Échap (les options : rendu de l'image - original, lissé HD, télé
      CRT, remaster -, météo et lumières - pluie, neige, brume, la nuit et
      les fenêtres éclairées -, sprites animés en combat, monstre qui
-     suit, météo DS, météo dynamique, nature vivante, saisons) ; une manette
+     suit, météo DS, météo dynamique, nature vivante, saisons ; et sur
+     les jeux GBA d'origine les ÉVÉNEMENTS : les tickets des anciennes
+     distributions, pour aller chercher Mew, Deoxys, Lugia, Ho-Oh, Latios
+     ou Latias par le bateau du port après la Ligue) ; une manette
      marche aussi. Sur DS, la souris touche
      l'écran tactile. « Quitter le jeu » (en haut à droite) le ferme ;
      fermer Capsule aussi. Rejoindre un ami ouvre encore le jeu dans sa

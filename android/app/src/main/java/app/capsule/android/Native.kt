@@ -44,6 +44,9 @@ object Native {
     @JvmStatic external fun reset(core: Long)
     @JvmStatic external fun battleSprites(core: Long, ndsPath: String?)
     @JvmStatic external fun assist(core: Long): String?
+    /** ÉVÉNEMENTS: the game's old distribution events (JSON), and one given (0 given, 1 had it, 2 not now, 3 full, 4 none). */
+    @JvmStatic external fun events(core: Long): String?
+    @JvmStatic external fun eventGive(core: Long, id: Int): Int
     /** PokeDaisy's companion off: X, the HUD and the quick menu ask for the assistant instead. */
     @JvmStatic external fun companionOff(core: Long, off: Boolean)
     /** The core's HUD hidden: the app draws its own (team, map, buttons). */

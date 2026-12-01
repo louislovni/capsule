@@ -25,6 +25,7 @@ struct GameView: View {
     @AppStorage(AssistData.hudKey) private var capsuleHud = true
     @AppStorage(HudPrefs.corner) private var hudCorner = HudPrefs.Corner.topTrailing.rawValue
     @State private var hudSettings = false
+    @State private var showEvents = false
     @ObservedObject private var social = Social.shared
     @AppStorage(HudPrefs.size) private var hudSize = 1.0
     @AppStorage(EmulatorSession.zoomKey) private var pictureZoom = 0
@@ -92,6 +93,7 @@ struct GameView: View {
             }
         }
         .sheet(isPresented: $hudSettings) { HudSettingsView() }
+        .sheet(isPresented: $showEvents) { EventsView(session: session) }
         .alert(social.incoming.map { "\($0.fromName) veut te rejoindre" } ?? "", isPresented: Binding(
             get: { social.incoming != nil },
             set: { _ in })
@@ -536,6 +538,13 @@ struct GameView: View {
                     hudSettings = true
                 } label: {
                     Label("Personnaliser le HUD", systemImage: "slider.horizontal.3")
+                }
+                if !session.game.isDS {
+                    Button {
+                        showEvents = true
+                    } label: {
+                        Label("Événements", systemImage: "ticket")
+                    }
                 }
             }
         }

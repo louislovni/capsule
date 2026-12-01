@@ -766,6 +766,7 @@ static void snapshot(void) { pd_snapshot_read(&snap, &game, pd_lr_read_memory, c
 #include "pd_coop_battle.inc"
 /* Capsule's own companion: the game's data as JSON for the frontends (pd_assist.inc). */
 #include "pd_assist.inc"
+#include "pd_events.inc"
 
 /* pk_flight told the profile's words with FLY ON's vehicle (again only when it changed). */
 static void flight_configure_words(void) {

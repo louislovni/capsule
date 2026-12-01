@@ -34,6 +34,9 @@ type gameCore interface {
 	follower(nds string)
 	// scene: lr_scene's values after a frame into out (how many; 0 = none), lights: lr_lights' 5 floats a light
 	// (how many lights) - the page's weather and night lights follow them.
+	// ÉVÉNEMENTS (lr_events, lr_event_give): the old distribution events as JSON ("" none), one given (its code)
+	events() string
+	eventGive(id int) int
 	scene(out []int32) int
 	lights(out []float32) int
 	destroy()

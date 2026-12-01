@@ -105,6 +105,13 @@ void lr_coop_stop(LRCore* core);
  * (lr_coop_battle_in / _out / _link are that one's). */
 void lr_coop_receive_slot(LRCore* core, int slot, const uint8_t* message, size_t length, uint32_t nowMs);
 int lr_coop_focus(const LRCore* core);
+
+/* ÉVÉNEMENTS: the old distribution events of the running game (retail GBA carts), as JSON
+ * {"events":[{"id","item","monster","where","when","have"}],"ready"} into out (cap bytes; its length, -1 = none), and one
+ * of them given (its ticket in the bag, the ferry's flag set): 0 given, 1 had it, 2 not now, 3 key items full, 4 none.
+ * Emulation thread, between two frames. */
+int lr_events(LRCore* core, char* out, int cap);
+int lr_event_give(LRCore* core, int id);
 /* Co-op joined battles (English / French Emerald): the partner's messages in (types 0x0200-0x02FF), the game's out
  * (lr_coop_battle_out until it returns 0; its size, -1 if capacity is too small), and the link's state. On the
  * emulation thread, around lr_run_frame. */
