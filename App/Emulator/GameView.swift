@@ -539,12 +539,10 @@ struct GameView: View {
                 } label: {
                     Label("Personnaliser le HUD", systemImage: "slider.horizontal.3")
                 }
-                if !session.game.isDS {
-                    Button {
-                        showEvents = true
-                    } label: {
-                        Label("Événements", systemImage: "ticket")
-                    }
+                Button {
+                    showEvents = true
+                } label: {
+                    Label("Événements", systemImage: "ticket")
                 }
             }
         }

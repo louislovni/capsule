@@ -295,7 +295,7 @@ class GameActivity : ComponentActivity() {
         val ready = json?.optBoolean("ready") == true
         when {
             !loaded -> Text("…", Modifier.padding(24.dp))
-            list == null || list.length() == 0 -> Text("Pas d'événement pour ce jeu (les jeux GBA d'origine de la 3e génération en ont).",
+            list == null || list.length() == 0 -> Text("Pas d'événement pour ce jeu (les jeux GBA d'origine de la 3e génération et Platine en ont).",
                 Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray)
             else -> {
                 for (i in 0 until list.length()) {
@@ -310,10 +310,10 @@ class GameActivity : ComponentActivity() {
                                     val r = Native.eventGive(core, id)
                                     ui.post {
                                         message = when (r) {
-                                            0 -> e.optString("item") + " reçu : va au port avec."
+                                            0 -> e.optString("item") + " reçu. " + e.optString("where") + "."
                                             1 -> "Tu l'as déjà."
                                             3 -> "Ta poche d'objets rares est pleine."
-                                            2 -> "Pas maintenant : reviens hors d'un combat."
+                                            2 -> "Pas maintenant : reviens en te promenant, hors d'un combat ou d'un menu."
                                             else -> "Ce jeu n'a pas cet événement."
                                         }
                                         reload()
@@ -322,7 +322,7 @@ class GameActivity : ComponentActivity() {
                             }, enabled = ready) { Text("Recevoir") }
                         })
                 }
-                Text(if (ready) "Le ticket arrive dans ton sac (objets rares). Sauvegarde ensuite dans le jeu pour le garder."
+                Text(if (ready) "L'objet arrive dans ton sac (objets rares). Sauvegarde ensuite dans le jeu pour le garder."
                      else "Reviens ici hors d'un combat, une fois la partie lancée.",
                     Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray, fontSize = 13.sp)
                 message?.let { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
@@ -411,7 +411,7 @@ class GameActivity : ComponentActivity() {
                                 shape = SegmentedButtonDefaults.itemShape(i, speeds.size)) { Text("x$s") }
                         }
                     }
-                    if (!game.isDS) ListItem(headlineContent = { Text("Événements") },
+                    ListItem(headlineContent = { Text("Événements") },
                         supportingContent = { Text("Les monstres des anciens événements : leurs tickets") },
                         trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { page = "events" })
                     run {

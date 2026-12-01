@@ -487,3 +487,83 @@ DsRepelResult ds_use_repel(const uint8_t* bytes,size_t size,DsGame game,int item
   }
   return R::NoneLeft;
 }
+
+// ÉVÉNEMENTS (DS): Platinum's distribution events, long over (pokeplatinum's CheckDistributionEvent): the gift put its
+// key item in the bag and a magic number in a var; the game's own scripts then open the place (after the National Dex).
+// Black / White's Liberty Pass and HeartGold / SoulSilver's gifts (event monsters, not tickets) are not here.
+namespace {
+struct DsEvent { int id; uint16_t item; uint16_t var, magic; const char* name; const char* monster; const char* where; const char* when; };
+constexpr DsEvent platinumEvents[]={
+  {11,454,0x4043,0x1209,"Carte Membre","Darkrai","Île Nouvellune : dors à l'auberge du port de Joliberges","Avec le Pokédex National"},
+  {12,452,0x4044,0x1112,"Lettre du Prof. Chen","Shaymin","Paradis Fleuri : par la Route 224","Avec le Pokédex National"},
+  {13,455,0x4045,0x1123,"Flûte Azur","Arceus","Salle Originelle : au sommet du Mont Couronné (Colonnes Lances)","Avec le Pokédex National"},
+};
+constexpr uint32_t platinumKeyPocket=pd_ds_data::bagOff+pd_ds_data::pockets[0]*4;
+uint32_t platinum_body(const Ram& ram){
+  const uint8_t* p=ram.at(cart::platinumSave,4);
+  if(!p)return 0;
+  const uint32_t base=u32(p);
+  return base<0x02000000||base>=0x023e0000?0:base+pd_ds_data::bodyOff;
+}
+int key_slot(const Ram& ram,uint32_t pocket,int slots,uint16_t item,int* free){
+  *free=-1;
+  for(int i=0;i<slots;++i){
+    const uint8_t* s=ram.at(pocket+i*4,4);
+    if(!s)return -1;
+    if(u16(s)==item&&u16(s+2))return i;
+    if(!u16(s)&&*free<0)*free=i;
+  }
+  return -1;
+}
+void json_str(std::string& o,const char* s){
+  o+='"';
+  for(;*s;++s){if(*s=='"'||*s=='\\')o+='\\';o+=*s;}
+  o+='"';
+}
+}
+std::string ds_events_json(const uint8_t* bytes,size_t size,DsGame game,bool ready){
+  std::string o="{\"events\":[";
+  const Ram ram{bytes,size};
+  const uint32_t body=game==DsGame::Platinum?platinum_body(ram):0;
+  bool first=true;
+  for(const auto& e:platinumEvents){
+    if(game!=DsGame::Platinum)break;
+    bool have=false;
+    if(body){
+      int free;
+      const uint8_t* v=ram.at(body+pd_ds_data::map_varsOff+(e.var-0x4000)*2,2);
+      have=v&&u16(v)==e.magic&&key_slot(ram,body+platinumKeyPocket,pd_ds_data::pockets[1],e.item,&free)>=0;
+    }
+    o+=first?"":",";first=false;
+    o+="{\"id\":"+std::to_string(e.id)+",\"item\":";json_str(o,e.name);
+    o+=",\"monster\":";json_str(o,e.monster);
+    o+=",\"where\":";json_str(o,e.where);
+    o+=",\"when\":";json_str(o,e.when);
+    o+=std::string(",\"have\":")+(have?"true":"false")+"}";
+  }
+  o+=std::string("],\"ready\":")+(ready&&body?"true":"false")+"}";
+  return o;
+}
+int ds_event_give(const uint8_t* bytes,size_t size,DsGame game,int id,void (*write8)(uint32_t,uint8_t)){
+  if(game!=DsGame::Platinum||!write8)return 4;
+  const DsEvent* e=nullptr;
+  for(const auto& x:platinumEvents)if(x.id==id)e=&x;
+  if(!e)return 4;
+  const Ram ram{bytes,size};
+  const uint32_t body=platinum_body(ram);
+  if(!body)return 2;
+  const uint32_t var=body+pd_ds_data::map_varsOff+(e->var-0x4000)*2;
+  const uint8_t* v=ram.at(var,2);
+  int free;
+  const int at=key_slot(ram,body+platinumKeyPocket,pd_ds_data::pockets[1],e->item,&free);
+  if(!v)return 2;
+  const bool magic=u16(v)==e->magic;
+  if(at>=0&&magic)return 1;
+  if(at<0&&free<0)return 3;
+  if(at<0){
+    const uint32_t s=body+platinumKeyPocket+free*4;
+    write8(s,e->item&255);write8(s+1,e->item>>8);write8(s+2,1);write8(s+3,0);
+  }
+  if(!magic){write8(var,e->magic&255);write8(var+1,e->magic>>8);}
+  return 0;
+}

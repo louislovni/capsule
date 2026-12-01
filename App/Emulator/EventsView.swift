@@ -52,13 +52,13 @@ struct EventsView: View {
                             .padding(.vertical, 2)
                         }
                     } footer: {
-                        Text(data.ready ? "Le ticket arrive dans ton sac (objets rares). Sauvegarde ensuite dans le jeu pour le garder." : "Reviens ici hors d'un combat, une fois la partie lancée.")
+                        Text(data.ready ? "L'objet arrive dans ton sac (objets rares). Sauvegarde ensuite dans le jeu pour le garder." : "Reviens ici en te promenant (hors d'un combat ou d'un menu du jeu), une fois la partie lancée.")
                     }
                     if let message {
                         Section { Text(message) }
                     }
                 } else {
-                    Text("Pas d'événement pour ce jeu (les jeux GBA d'origine de la 3e génération en ont).")
+                    Text("Pas d'événement pour ce jeu (les jeux GBA d'origine de la 3e génération et Platine en ont).")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -81,10 +81,10 @@ struct EventsView: View {
     private func give(_ event: GameEvents.Event) {
         session.giveEvent(event.id) { code in
             switch code {
-            case 0: message = "\(event.item) reçu : va au port (\(event.where.lowercased())) avec."
+            case 0: message = "\(event.item) reçu. \(event.where)."
             case 1: message = "Tu l'as déjà."
             case 3: message = "Ta poche d'objets rares est pleine."
-            case 2: message = "Pas maintenant : reviens hors d'un combat."
+            case 2: message = "Pas maintenant : reviens en te promenant, hors d'un combat ou d'un menu."
             default: message = "Ce jeu n'a pas cet événement."
             }
             reload()

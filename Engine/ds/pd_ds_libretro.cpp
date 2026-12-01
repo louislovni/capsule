@@ -2340,6 +2340,23 @@ RETRO_API int retro_pd_action(int action){
   return 1;
 }
 RETRO_API void retro_pd_companion_off(int off){pd_ds::companionOff=off!=0;if(off)pd_ds::companion=false;}
+// ÉVÉNEMENTS (companion.cpp's ds_events_json / ds_event_give): the GBA core's retro_pd_events / retro_pd_event_give.
+RETRO_API int retro_pd_events(char* out,int cap){
+  using namespace pd_ds;
+  if(!out||cap<=0)return -1;
+  if(!nds){out[0]=0;return 0;}
+  const std::string s=ds_events_json(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame,field_free());
+  if(int(s.size())<cap)std::memcpy(out,s.c_str(),s.size()+1);
+  return int(s.size());
+}
+RETRO_API int retro_pd_event_give(int id){
+  using namespace pd_ds;
+  if(!nds)return 4;
+  if(!field_free())return 2;
+  return ds_event_give(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame,id,[](uint32_t addr,uint8_t value){
+    nds->bus.dma_write8(ds::Cpu::ARM9,addr,value);
+  });
+}
 RETRO_API int retro_pd_assist_request(int* tab,int* slot){
   if(pd_ds::assistReqTab<0)return 0;
   if(tab)*tab=pd_ds::assistReqTab;

@@ -193,11 +193,11 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 						id, _ := strconv.Atoi(f[1])
 						switch core.eventGive(id) {
 						case 0:
-							p.note("n Ticket reçu : va au port avec (sauvegarde ensuite dans le jeu)")
+							p.note("n Reçu : il est dans ton sac (sauvegarde ensuite dans le jeu)")
 						case 1:
 							p.note("n Tu l'as déjà")
 						case 2:
-							p.note("n Pas maintenant : reviens hors d'un combat")
+							p.note("n Pas maintenant : reviens en te promenant, hors d'un combat ou d'un menu")
 						case 3:
 							p.note("n Ta poche d'objets rares est pleine")
 						}

@@ -91,5 +91,9 @@ int ds_move_power(int id,DsGame game=DsGame::Platinum);
 int ds_species_type(int id,int slot,DsGame game=DsGame::Platinum);
 
 enum class DsRepelResult { Used, NotAvailable, StillActive, NoneLeft };
+// ÉVÉNEMENTS: the game's old distribution events (Platinum's) as the GBA core's JSON (pd_events.inc), and one given
+// (0 given, 1 had it, 2 not now, 3 key items full, 4 none) - its key item in the bag, its var's magic number.
+std::string ds_events_json(const uint8_t* ram,size_t size,DsGame game,bool ready);
+int ds_event_give(const uint8_t* ram,size_t size,DsGame game,int id,void (*write8)(uint32_t,uint8_t));
 DsRepelResult ds_use_repel(const uint8_t* ram,size_t size,DsGame game,int item,
                          void (*write8)(uint32_t,uint8_t));
