@@ -79,9 +79,11 @@ Bon à savoir
     et la ROM d'origine d'un hack. A : les détails d'un jeu.
   - Jouer ensemble, jusqu'à 4 (un jeu GBA compatible, le même pour
     tous : voir « Jeux compatibles ») : en jeu, ouvre le menu puis
-    "JOUER ENSEMBLE" et "ASSOCIER UN JOUEUR PROCHE", sur le même Wi-Fi
-    qu'un PC, un iPhone ou un Android ; "AJOUTER UN JOUEUR PROCHE" pour
-    un 3e ou un 4e (chacun voit alors tous les autres). Vous vous voyez
+    "JOUER ENSEMBLE". Un joueur choisit "CREER UNE SALLE", les autres
+    "REJOINDRE UNE SALLE SUR LE WI-FI" (même Wi-Fi qu'un PC, un iPhone
+    ou un Android ; sur téléphone, la salle a aussi un code pour jouer à
+    distance). Chacun voit alors tous les autres, et le groupe est
+    retenu pour les parties suivantes. Vous vous voyez
     sur la carte. Les échanges (avec le joueur le plus proche de toi sur
     la carte) et les combats à deux : les jeux compatibles.
     Avec "MONSTRE QUI SUIT", le monstre qui suit chaque joueur se voit

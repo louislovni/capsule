@@ -81,6 +81,7 @@ struct coop_host {
 	int step, fail;
 	bool pairOpened, joining, iAccepted, theyAccepted, havePeer, haveTheirHello;
 	uint8_t joinPeer[32];
+	bool room, autoAccept; // a room: the invitation stays open (up to a full group) and its joiners need no question
 	uint8_t peer[32];
 	coop_hello theirHello;
 	struct {
@@ -661,6 +662,7 @@ static void send_group_all(coop_host* h);
 
 void coop_pair_open(coop_host* h, int64_t now) {
 	(void) now;
+	h->room = h->autoAccept = false;
 	if (h->havePeer && h->step != COOP_PAIR_PAIRED) {
 		disconnect_peer(h, h->peer, COOP_CLOSED);
 	}
@@ -716,6 +718,8 @@ bool coop_pair_join_ticket(coop_host* h, const char* text, int64_t now) {
 	return pair_dial(h, &t, now);
 }
 
+static void pair_reopen(coop_host* h);
+
 static void pair_finish(coop_host* h) {
 	if (!h->haveTheirHello || !h->havePeer) {
 		return;
@@ -743,7 +747,35 @@ static void pair_finish(coop_host* h) {
 		link_add(h, h->peer, sNow);
 		send_group_all(h);
 	}
+	// A room stays open for the next player while the group has room.
+	if (h->room) {
+		if (pairs_of_save(h) < COOP_GROUP_MAX) {
+			pair_reopen(h);
+		} else {
+			h->room = h->autoAccept = false;
+		}
+	}
 }
+
+/* The room's invitation again, the player just paired kept (its connection becomes its link's). */
+static void pair_reopen(coop_host* h) {
+	h->joining = h->iAccepted = h->theyAccepted = h->havePeer = h->haveTheirHello = false;
+	memset(h->candidates, 0, sizeof h->candidates);
+	h->fail = COOP_FAIL_NONE;
+	h->step = COOP_PAIR_INVITING;
+	update_policy(h);
+}
+
+void coop_room_open(coop_host* h, int64_t now) {
+	coop_pair_open(h, now);
+	if (h->step == COOP_PAIR_INVITING) {
+		h->room = h->autoAccept = true;
+	}
+}
+
+bool coop_room_is_open(const coop_host* h) { return h->room && h->pairOpened; }
+
+void coop_pair_auto(coop_host* h, bool on) { h->autoAccept = on; }
 
 void coop_pair_accept(coop_host* h, int64_t now) {
 	sNow = now;
@@ -769,6 +801,7 @@ void coop_pair_deny(coop_host* h, int64_t now) {
 }
 
 void coop_pair_close(coop_host* h) {
+	h->room = h->autoAccept = false;
 	if (h->havePeer && h->step != COOP_PAIR_PAIRED) {
 		disconnect_peer(h, h->peer, COOP_CLOSED);
 	}
@@ -898,6 +931,10 @@ static void pairing_hello(coop_host* h, const uint8_t from[32], const uint8_t* p
 		send_hello(h, from);
 	}
 	h->step = COOP_PAIR_CONFIRM;
+	// A room (or a room's code typed in): no question, the code was the invitation.
+	if (h->autoAccept) {
+		coop_pair_accept(h, sNow);
+	}
 }
 
 static void pairing_connected(coop_host* h, const uint8_t peer[32], bool pending, int64_t now) {

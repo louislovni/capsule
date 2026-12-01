@@ -399,6 +399,42 @@ int main(void) {
 	CHECK(coop_link_state(hosts[0]) == COOP_LINK_CONNECTED);
 
 	for (int i = 0; i < 3; i++) coop_host_free(hosts[i]);
+
+	/* ---- a room: A opens it, B then C come in with its code (no question on either side), it stays open between ---- */
+	for (int i = 0; i < 3; i++) {
+		char path[64];
+		snprintf(path, sizeof path, "/tmp/coop_room_%d.txt", i);
+		remove(path);
+		coop_io io = {(void*) (intptr_t) i, io_write, io_close, io_dial_for, io_presence, io_message, io_presence_from};
+		uint8_t secret[32];
+		coop_random(secret, 32);
+		hosts[i] = coop_host_new(secret, path, "test-1.0", io);
+		coop_host_set_addresses(hosts[i], &hostAddr[i], 1);
+	}
+	CHECK(coop_host_set_game_id(hosts[0], FR_EMERALD, &sa, false));
+	CHECK(coop_host_set_game_id(hosts[1], FR_EMERALD, &sb, true));
+	CHECK(coop_host_set_game_id(hosts[2], FR_EMERALD, &sc, false));
+	coop_room_open(hosts[0], now);
+	CHECK(coop_room_is_open(hosts[0]) && coop_pair_step(hosts[0]) == COOP_PAIR_INVITING);
+	coop_host_ticket(hosts[0], ticket, sizeof ticket);
+	for (int j = 1; j <= 2; j++) {
+		coop_pair_open(hosts[j], now);
+		coop_pair_auto(hosts[j], true);
+		CHECK(coop_pair_join_ticket(hosts[j], ticket, now));
+		run(30);
+		CHECK(coop_pair_step(hosts[j]) == COOP_PAIR_PAIRED);
+		coop_pair_close(hosts[j]);
+		CHECK(coop_pairs_current_count(hosts[0]) == j);
+		CHECK(coop_room_is_open(hosts[0]) && coop_pair_step(hosts[0]) == COOP_PAIR_INVITING);
+	}
+	coop_pair_close(hosts[0]);
+	CHECK(!coop_room_is_open(hosts[0]));
+	/* Playing: B and C learn of each other through A. */
+	for (int i = 0; i < 3; i++) coop_link_start(hosts[i], now);
+	run(400);
+	for (int i = 0; i < 3; i++) CHECK(coop_link_count(hosts[i]) == 2 && coop_link_state(hosts[i]) == COOP_LINK_CONNECTED);
+
+	for (int i = 0; i < 3; i++) coop_host_free(hosts[i]);
 	if (failures) {
 		printf("%d failure(s)\n", failures);
 		return 1;

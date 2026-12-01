@@ -102,6 +102,14 @@ bool coop_pair_join_ticket(coop_host* h, const char* ticketOrLink, int64_t now);
 void coop_pair_accept(coop_host* h, int64_t now);
 void coop_pair_deny(coop_host* h, int64_t now);
 void coop_pair_close(coop_host* h);
+/* A room: pairing opened (coop_pair_open) that stays open after each player joins, up to a full group, its joiners
+ * accepted without a question (the room's code is the invitation; on the same Wi-Fi it is listed nearby). Closed by
+ * coop_pair_close, or once the group is full. */
+void coop_room_open(coop_host* h, int64_t now);
+bool coop_room_is_open(const coop_host* h);
+/* A joiner who typed a room's code: the pairing's question answered yes by itself (after coop_pair_open, before the
+ * join). */
+void coop_pair_auto(coop_host* h, bool on);
 int coop_pair_step(const coop_host* h);
 /* The other device's key while pairing (64 hex, "" before it's known): an expected friend is accepted by it. */
 void coop_pair_partner_key(const coop_host* h, char out[65]);

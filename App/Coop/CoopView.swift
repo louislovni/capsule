@@ -11,6 +11,7 @@ struct CoopView: View {
     @State private var picked: Game?
     @State private var pairing = false
     @State private var codeInput = ""
+    @State private var joined = false // this player came in with a code or from the list (not the room's host)
 
     var body: some View {
         List {
@@ -77,16 +78,10 @@ struct CoopView: View {
                     }
                 }
                 if group.count < Int(COOP_GROUP_MAX) && coop.gameReady {
-                    pairingSection
-                    if coop.remoteAvailable && coop.pairStep == Int32(COOP_PAIR_INVITING) {
-                        remoteSection
-                    }
+                    roomSections
                 }
             } else if picked != nil && coop.gameReady {
-                pairingSection
-                if coop.remoteAvailable && coop.pairStep == Int32(COOP_PAIR_INVITING) {
-                    remoteSection
-                }
+                roomSections
             }
 
             let others = coop.pairs.filter { !$0.current }
@@ -122,96 +117,107 @@ struct CoopView: View {
         }
     }
 
-    @ViewBuilder private var pairingSection: some View {
-        Section(coop.pairs.contains { $0.current } ? "Ajouter un joueur (4 au plus)" : "Associer avec un joueur proche") {
+    /// A room: one player creates it (a code, and listed on the Wi-Fi), up to 3 others come in with it, no questions
+    /// asked. The group is kept: the next games find each other without a code.
+    @ViewBuilder private var roomSections: some View {
+        let members = coop.pairs.filter { $0.current }.count
+        if coop.roomOpen {
+            Section {
+                if coop.remoteAvailable {
+                    HStack {
+                        Text("Code de la salle")
+                        Spacer()
+                        if let code = coop.remoteCode {
+                            Text(code)
+                                .font(.system(.title2, design: .monospaced).weight(.bold))
+                                .textSelection(.enabled)
+                            ShareLink(item: "Le code de ma salle pour jouer ensemble sur Capsule : \(code)") {
+                                Image(systemName: "square.and.arrow.up")
+                            }
+                            .buttonStyle(.borderless)
+                        } else if coop.remoteError == nil {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    if let error = coop.remoteError {
+                        Text(error).font(.footnote).foregroundStyle(.red)
+                    }
+                }
+                Label("Joueurs : \(members + 1) / 4", systemImage: "person.3")
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("En attente des joueurs…").foregroundStyle(.secondary)
+                }
+                Button("Fermer la salle", role: .destructive) { close() }
+            } header: {
+                Text("Ta salle")
+            } footer: {
+                Text(coop.remoteAvailable ? "Donne le code aux autres joueurs (il marche 15 minutes) : chacun le tape dans « Rejoindre une salle ». Sur le même Wi-Fi, ta salle apparaît aussi chez eux. Garde cet écran ouvert pendant qu'ils arrivent." : "Sur le même Wi-Fi, ta salle apparaît chez les autres joueurs. Garde cet écran ouvert pendant qu'ils arrivent.")
+            }
+        } else {
             switch coop.pairStep {
-            case Int32(COOP_PAIR_INVITING):
-                Text("Sur l'autre appareil, ouvre aussi « Jouer ensemble » avec le même jeu. Il apparaît ici : touche-le pour l'inviter, ou attends qu'il te choisisse.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if coop.nearby.isEmpty {
+            case Int32(COOP_PAIR_CONNECTING), Int32(COOP_PAIR_CONFIRM), Int32(COOP_PAIR_WAITING):
+                Section("Rejoindre une salle") {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Recherche sur le Wi-Fi…").foregroundStyle(.secondary)
+                        Text(coop.partnerName.isEmpty ? "Connexion à la salle…" : "Entrée dans la salle de \(coop.partnerName)…")
                     }
+                    Button("Annuler", role: .cancel) { close() }
                 }
-                ForEach(coop.nearby) { player in
-                    Button {
-                        coop.join(player)
-                    } label: {
-                        Label(player.label.isEmpty ? "Joueur" : player.label, systemImage: "person.wave.2")
-                    }
-                }
-            case Int32(COOP_PAIR_CONNECTING):
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Connexion…")
-                }
-            case Int32(COOP_PAIR_CONFIRM):
-                Text("Réponds à la question.")
-            case Int32(COOP_PAIR_WAITING):
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("En attente de \(coop.partnerName)…")
-                }
-            case Int32(COOP_PAIR_PAIRED):
-                Label("Associé avec \(coop.partnerName)", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                if coop.pairs.filter({ $0.current }).count < Int(COOP_GROUP_MAX) {
-                    Button {
-                        start()
-                    } label: {
-                        Label("Ajouter un autre joueur", systemImage: "person.badge.plus")
-                    }
+            case Int32(COOP_PAIR_PAIRED) where !coop.partnerName.isEmpty && joined:
+                Section("Rejoindre une salle") {
+                    Label("Tu es dans la salle de \(coop.partnerName)", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
                 }
             case Int32(COOP_PAIR_FAILED):
-                Text(failText).foregroundStyle(.secondary)
-                Button("Réessayer") { start() }
+                Section("Salle") {
+                    Text(failText).foregroundStyle(.secondary)
+                    Button("OK") { close() }
+                }
             default:
-                Button {
-                    start()
-                } label: {
-                    Label("Associer", systemImage: "link")
-                }
-            }
-        }
-    }
-
-    /// Pairing far apart: this device's code to give, or the other player's to type.
-    @ViewBuilder private var remoteSection: some View {
-        Section {
-            HStack {
-                Text("Ton code")
-                Spacer()
-                if let code = coop.remoteCode {
-                    Text(code)
-                        .font(.system(.title2, design: .monospaced).weight(.bold))
-                        .textSelection(.enabled)
-                    ShareLink(item: "Mon code pour jouer à deux sur Capsule : \(code)") {
-                        Image(systemName: "square.and.arrow.up")
+                Section {
+                    Button {
+                        openRoom()
+                    } label: {
+                        Label(members == 0 ? "Créer une salle" : "Ouvrir la salle à d'autres joueurs", systemImage: "door.left.hand.open")
                     }
-                    .buttonStyle(.borderless)
-                } else if coop.remoteError == nil {
-                    ProgressView().controlSize(.small)
+                } footer: {
+                    Text("Tu crées la salle, les autres la rejoignent avec son code : jusqu'à 4 joueurs.")
+                }
+                Section("Rejoindre une salle") {
+                    if coop.remoteAvailable {
+                        HStack {
+                            TextField("Code de la salle", text: $codeInput)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .font(.system(.body, design: .monospaced))
+                            Button("Rejoindre") {
+                                joined = true
+                                pairing = true
+                                coop.joinRoom(code: codeInput)
+                            }
+                            .disabled(codeInput.filter { $0.isLetter || $0.isNumber }.count < 6)
+                        }
+                        if let error = coop.remoteError {
+                            Text(error).font(.footnote).foregroundStyle(.red)
+                        }
+                    }
+                    if coop.nearby.isEmpty {
+                        Text("Les salles ouvertes sur ton Wi-Fi apparaissent ici.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(coop.nearby) { player in
+                        Button {
+                            joined = true
+                            pairing = true
+                            coop.joinRoom(player)
+                        } label: {
+                            Label("Salle de \(player.label.isEmpty ? "un joueur" : player.label)", systemImage: "wifi")
+                        }
+                    }
                 }
             }
-            HStack {
-                TextField("Code de l'autre joueur", text: $codeInput)
-                    .textInputAutocapitalization(.characters)
-                    .autocorrectionDisabled()
-                    .font(.system(.body, design: .monospaced))
-                Button("Rejoindre") {
-                    coop.join(code: codeInput)
-                }
-                .disabled(codeInput.filter { $0.isLetter || $0.isNumber }.count < 6)
-            }
-            if let error = coop.remoteError {
-                Text(error).font(.footnote).foregroundStyle(.red)
-            }
-        } header: {
-            Text("À distance")
-        } footer: {
-            Text("Donne ton code à l'autre joueur, ou tape le sien. Il marche 15 minutes. Ensuite, vous vous retrouvez à chaque partie, même loin l'un de l'autre.")
         }
     }
 
@@ -220,7 +226,7 @@ struct CoopView: View {
         case Int32(COOP_FAIL_VERSION): return "L'autre appareil a une version de la coop différente : mets à jour les deux apps."
         case Int32(COOP_FAIL_DIFFERENT_ROM): return "L'autre joueur n'a pas le même jeu (ou pas la même version)."
         case Int32(COOP_FAIL_SAME_SAVE): return "C'est la même sauvegarde des deux côtés : chacun doit avoir sa propre partie."
-        case Int32(COOP_FAIL_SAVE_ALREADY_PAIRED): return "Le groupe est complet (4 joueurs au plus)."
+        case Int32(COOP_FAIL_SAVE_ALREADY_PAIRED): return "La salle est complète (4 joueurs au plus)."
         case Int32(COOP_FAIL_DENIED): return "L'association a été refusée."
         case Int32(COOP_FAIL_TIMEOUT): return "Pas de réponse à temps."
         case Int32(COOP_FAIL_NO_GAME): return "Choisis d'abord ta partie."
@@ -228,13 +234,16 @@ struct CoopView: View {
         }
     }
 
-    private func start() {
+    private func openRoom() {
         pairing = true
-        coop.openPairing()
-        if coop.remoteAvailable {
-            codeInput = ""
-            coop.makeCode()
-        }
+        joined = false
+        coop.openRoom()
+    }
+
+    private func close() {
+        pairing = false
+        joined = false
+        coop.closePairing()
     }
 
     private func pick(_ game: Game) {

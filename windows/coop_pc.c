@@ -127,7 +127,7 @@ static struct {
 	int64_t retryAt;
 	struct capsule_coop_core core;
 	bool wasLinked;
-	int lastLink, lastCount;
+	int lastLink, lastCount, roomCount;
 	char notice[96];
 	/* the page */
 	bool forgetAsked, pairingOpen;
@@ -1116,6 +1116,13 @@ void capsule_coop_poll(void) {
 			announce();
 		}
 	}
+	/* a room: each player coming in is said */
+	if (C.pairingOpen && coop_room_is_open(C.host)) {
+		int count = coop_pairs_current_count(C.host);
+		if (count > C.roomCount)
+			say("%sUn joueur est entre dans la salle", "");
+		C.roomCount = count;
+	}
 	/* paired from the page: the link starts on that connection */
 	if (C.pairingOpen && coop_pair_step(C.host) == COOP_PAIR_PAIRED) {
 		char name[64];
@@ -1188,7 +1195,7 @@ const char* capsule_coop_notice(void) {
 /* ---- the page ---- */
 
 enum { ACT_NONE, ACT_BACK, ACT_PAIR, ACT_JOIN, ACT_CANCEL, ACT_ACCEPT, ACT_DENY, ACT_FORGET, ACT_RETRY, ACT_FRIENDS,
-       ACT_FRIENDS_BACK, ACT_INC_YES, ACT_INC_NO, ACT_FRIEND = 1000 };
+       ACT_FRIENDS_BACK, ACT_INC_YES, ACT_INC_NO, ACT_ROOM, ACT_FRIEND = 1000 };
 
 bool capsule_coop_offered(void) { return C.offered; }
 
@@ -1263,7 +1270,7 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 		n = row(n, ACT_NONE, link == COOP_LINK_CONNECTED ? "Connecté : vous vous voyez sur la carte"
 		                                                 : "Recherche des partenaires sur le Wi-Fi...");
 		if (group < COOP_GROUP_MAX)
-			n = row(n, ACT_PAIR, "Ajouter un joueur proche (4 au plus)");
+			n = row(n, ACT_ROOM, "Ouvrir la salle a d'autres joueurs (4 au plus)");
 		n = row(n, ACT_FORGET, C.forgetAsked ? (group > 1 ? "Vraiment quitter le groupe ?" : "Vraiment oublier ce partenaire ?")
 		                                     : (group > 1 ? "Quitter le groupe" : "Oublier ce partenaire"));
 		if (C.signedIn)
@@ -1275,7 +1282,14 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 		coop_pair_partner(C.host, name, sizeof name, &tid);
 		switch (coop_pair_step(C.host)) {
 		case COOP_PAIR_INVITING: {
-			fold("Joueurs sur le Wi-Fi", C.title, sizeof C.title);
+			if (coop_room_is_open(C.host)) { /* this PC's room: players come in from the Wi-Fi */
+				snprintf(line, sizeof line, "Ta salle : %d / 4 joueurs", coop_pairs_current_count(C.host) + 1);
+				fold(line, C.title, sizeof C.title);
+				n = row(n, ACT_NONE, "En attente des joueurs (sur le meme Wi-Fi)...");
+				n = row(n, ACT_CANCEL, "Fermer la salle");
+				break;
+			}
+			fold("Salles sur le Wi-Fi", C.title, sizeof C.title);
 			int count = coop_pair_nearby_count(C.host);
 			for (int i = 0; i < count && n < max - 2 && n < 9; i++) {
 				char key[65], label[64];
@@ -1283,7 +1297,7 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 				n = row(n, ACT_JOIN + 100 * (i + 1), label[0] ? label : "Joueur");
 			}
 			if (!count)
-				n = row(n, ACT_NONE, "Recherche... ouvre JOUER ENSEMBLE en face");
+				n = row(n, ACT_NONE, "Recherche... une salle doit etre ouverte en face");
 			n = row(n, ACT_CANCEL, "Annuler");
 			break;
 		}
@@ -1309,7 +1323,8 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 			break;
 		default:
 			fold(C.bridge ? "Jouer ensemble (Wi-Fi ou amis)" : "Jouer ensemble (même Wi-Fi)", C.title, sizeof C.title);
-			n = row(n, ACT_PAIR, "Associer un joueur proche");
+			n = row(n, ACT_ROOM, "Creer une salle");
+			n = row(n, ACT_PAIR, "Rejoindre une salle sur le Wi-Fi");
 			if (C.signedIn)
 				n = row(n, ACT_FRIENDS, "Rejoindre un ami");
 			n = row(n, ACT_BACK, "Retour");
@@ -1394,6 +1409,7 @@ bool capsule_coop_page_pick(int r) {
 		char key[65], label[64];
 		if (i < coop_pair_nearby_count(C.host)) {
 			coop_pair_nearby(C.host, i, key, label, sizeof label);
+			coop_pair_auto(C.host, true); /* a room: no question */
 			coop_pair_join_lan(C.host, key, now);
 		}
 		return false;
@@ -1420,6 +1436,11 @@ bool capsule_coop_page_pick(int r) {
 			friend_pair(C.incKey, false, now);
 		return false;
 	}
+	case ACT_ROOM:
+		coop_room_open(C.host, now);
+		C.pairingOpen = true;
+		C.roomCount = coop_pairs_current_count(C.host);
+		return false;
 	case ACT_PAIR:
 	case ACT_RETRY:
 		coop_pair_open(C.host, now);

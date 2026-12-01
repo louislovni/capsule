@@ -444,6 +444,7 @@ final class CoopService: ObservableObject {
             let name = cString(64) { coop_pairs_get(host, i, $0, 64, &current) }
             list.append(Pair(index: Int(i), partner: name, current: current))
         }
+        let room = coop_room_is_open(host)
         let link = coop_link_state(host)
         let linkName = cString(200) { coop_link_partner(host, $0, 200) }
         var connected = 0
@@ -460,6 +461,7 @@ final class CoopService: ObservableObject {
             if self.linkState != link { self.linkState = link }
             if self.linkPartner != linkName { self.linkPartner = linkName }
             if self.linkedCount != connected { self.linkedCount = connected }
+            if self.roomOpen != room { self.roomOpen = room }
         }
     }
 
@@ -745,6 +747,8 @@ final class CoopService: ObservableObject {
     /// Whether players far apart can pair (a relay is set up in this build).
     var remoteAvailable: Bool { Relay.base != nil }
     @Published private(set) var remoteCode: String?
+    /// This device's room is open (players come in with its code, or from the Wi-Fi list).
+    @Published private(set) var roomOpen = false
     @Published private(set) var remoteError: String?
 
     /// While inviting: a code for the other player, standing for this device's key at the relay for 15 minutes.
@@ -759,6 +763,52 @@ final class CoopService: ObservableObject {
                     self.remoteError = code == nil ? "Le serveur ne répond pas. Vérifie ta connexion Internet." : nil
                 }
             }
+        }
+    }
+
+    /// A room: the invitation stays open for up to 3 players, its code made at the relay (far apart).
+    func openRoom() {
+        DispatchQueue.main.async { self.remoteCode = nil; self.remoteError = nil }
+        queue.async {
+            guard let host = self.host else { return }
+            coop_room_open(host, Self.now)
+            self.updateAddresses()
+            self.publish()
+        }
+        if remoteAvailable {
+            makeCode()
+        }
+    }
+
+    /// Into the room whose code this is: no question on either side.
+    func joinRoom(code: String) {
+        Task {
+            do {
+                let key = try await Relay.key(for: code)
+                await MainActor.run { self.remoteError = nil }
+                queue.async {
+                    guard let host = self.host else { return }
+                    coop_pair_open(host, Self.now)
+                    coop_pair_auto(host, true)
+                    _ = coop_pair_join_lan(host, key, Self.now)
+                    self.publish()
+                }
+            } catch Relay.Failure.unknownCode {
+                await MainActor.run { self.remoteError = "Ce code n'existe pas ou a expiré (15 minutes)." }
+            } catch {
+                await MainActor.run { self.remoteError = "Le serveur ne répond pas. Vérifie ta connexion Internet." }
+            }
+        }
+    }
+
+    /// Into a room listed on the Wi-Fi.
+    func joinRoom(_ player: Nearby) {
+        queue.async {
+            guard let host = self.host else { return }
+            coop_pair_open(host, Self.now)
+            coop_pair_auto(host, true)
+            _ = coop_pair_join_lan(host, player.key, Self.now)
+            self.publish()
         }
     }
 

@@ -311,6 +311,22 @@ JNIEXPORT void JNICALL FN(setRelay)(JNIEnv* env, jclass cls, jlong h, jboolean o
 	coop_host_set_relay(HOST(h)->host, on);
 }
 
+/* A room (coop_room_open): open, and joining one with no question (coop_pair_auto). */
+JNIEXPORT void JNICALL FN(roomOpen)(JNIEnv* env, jclass cls, jlong h, jlong now) {
+	(void)env, (void)cls;
+	coop_room_open(HOST(h)->host, now);
+}
+
+JNIEXPORT jboolean JNICALL FN(roomIsOpen)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return coop_room_is_open(HOST(h)->host);
+}
+
+JNIEXPORT void JNICALL FN(pairAuto)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
+	(void)env, (void)cls;
+	coop_pair_auto(HOST(h)->host, on);
+}
+
 JNIEXPORT void JNICALL FN(pairClose)(JNIEnv* env, jclass cls, jlong h) {
 	(void)env, (void)cls;
 	coop_pair_close(HOST(h)->host);

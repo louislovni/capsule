@@ -55,6 +55,9 @@ object CoopNative {
     @JvmStatic external fun lanLost(h: Long, key: String)
     @JvmStatic external fun tick(h: Long, now: Long)
     @JvmStatic external fun pairOpen(h: Long, now: Long)
+    @JvmStatic external fun roomOpen(h: Long, now: Long)
+    @JvmStatic external fun roomIsOpen(h: Long): Boolean
+    @JvmStatic external fun pairAuto(h: Long, on: Boolean)
     @JvmStatic external fun pairJoinLan(h: Long, key: String, now: Long): Boolean
     @JvmStatic external fun pairJoinTicket(h: Long, ticket: String, now: Long): Boolean
     @JvmStatic external fun pairAccept(h: Long, now: Long)
@@ -110,6 +113,7 @@ object CoopService {
         val nearby: List<Nearby> = emptyList(), val pairs: List<Pair> = emptyList(),
         val linkState: Int = CoopNative.LINK_OFF, val linkPartner: String = "", val ticket: String = "",
         val linkedCount: Int = 0, // the partners connected now (a group: up to 3)
+        val roomOpen: Boolean = false, // this device's room is open
     )
 
     /** What the screens show (set from the co-op thread). */
@@ -512,6 +516,34 @@ object CoopService {
         }.start()
     }
 
+    /** A room: the invitation stays open for up to 3 players, its code made at the relay (far apart). */
+    fun openRoom() {
+        post { updateAddresses(); CoopNative.roomOpen(host, now); rediscover(); publish() }
+        if (remoteAvailable) makeCode()
+    }
+
+    /** Into the room whose code this is (or listed on the Wi-Fi, [key]): no question on either side. */
+    fun joinRoom(code: String) {
+        Thread {
+            val key = Relay.key(http, code)
+            when {
+                key == null -> main.post { remoteError.value = "Le serveur ne répond pas. Vérifie ta connexion Internet." }
+                key.isEmpty() -> main.post { remoteError.value = "Ce code n'existe pas ou a expiré (15 minutes)." }
+                else -> {
+                    main.post { remoteError.value = null }
+                    joinRoomKey(key)
+                }
+            }
+        }.start()
+    }
+
+    fun joinRoomKey(key: String) = post {
+        CoopNative.pairOpen(host, now)
+        CoopNative.pairAuto(host, true)
+        CoopNative.pairJoinLan(host, key, now)
+        publish()
+    }
+
     fun joinCode(code: String) {
         Thread {
             val key = Relay.key(http, code)
@@ -602,7 +634,7 @@ object CoopService {
         }
         val s = State(CoopNative.pairStep(host), CoopNative.pairFail(host), partner[0], partner.getOrElse(1) { "0" }.toIntOrNull() ?: 0,
             near, pairs, CoopNative.linkState(host), CoopNative.linkPartner(host), CoopNative.ticket(host),
-            CoopNative.linkConnected(host))
+            CoopNative.linkConnected(host), CoopNative.roomIsOpen(host))
         main.post { if (state.value != s) state.value = s }
     }
 
