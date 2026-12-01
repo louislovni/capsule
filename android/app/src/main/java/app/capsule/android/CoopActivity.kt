@@ -108,6 +108,7 @@ class CoopActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf(
                             "Jusqu'à 4 joueurs : vous vous voyez sur la carte, chacun dans sa propre partie",
+                            "Avec « Monstre qui suit », chacun voit aussi celui qui suit les autres (ta cartouche DS de 4e génération sert à les dessiner)",
                             "Un combat qui commence près de l'autre (8 pas au plus) peut se faire à deux : il est invité à le rejoindre",
                             "Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle",
                             "Échanges : depuis le menu du jeu, avec le joueur le plus proche de toi sur la carte, aussi avec un iPhone ou un PC",

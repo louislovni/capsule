@@ -17,6 +17,7 @@ struct CoopView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Jusqu'à 4 joueurs : vous vous voyez sur la carte, chacun dans sa propre partie", systemImage: "person.3")
+                    Label("Avec « Monstre qui suit », chacun voit aussi celui qui suit les autres (ta cartouche DS de 4e génération sert à les dessiner)", systemImage: "pawprint")
                     Label("Un combat qui commence près de l'autre (8 pas au plus) peut se faire à deux : il est invité à le rejoindre", systemImage: "bolt.horizontal")
                     Label("Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle", systemImage: "trophy")
                     Label("Échanges : menu rapide > ÉCHANGE, avec le joueur le plus proche de toi sur la carte, aussi avec Android", systemImage: "arrow.left.arrow.right")

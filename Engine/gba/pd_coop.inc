@@ -11,6 +11,9 @@
  * slot 0), each drawn on the map. The joined battles and the trades go with one of them at a time, the focus
  * (retro_pd_coop_focus): the nearest one on this map, changed only while no battle or trade is under way; the frontend
  * carries the battle messages to and from that partner only.
+ * Followers: every few seconds (and when it changes) one of the presence's sends is the player's follower instead (20
+ * bytes too, version 2: u8 2, u8 0, u16 its key - national number, female << 12, shiny << 13 - 0 = none shown; an older
+ * app drops it whole as an unknown version). A partner's is drawn trailing them, from this player's own FOLLOWER cart.
  * `now` is the device's monotonic clock in ms (only differences count; 32 bits wrap).
  *
  * The wire format is the app's (companion/data/coop/Presence.kt's PresenceCodec, 20 bytes, little endian): u8 version 1,
@@ -105,6 +108,19 @@ struct coop_sm {
   bool hasLastT;
 };
 static struct coop_sm sms[PD_COOP_SLOTS];
+
+/* The partners' followers: each one's key (its last message), the frames built for it, and its trail (the tile the
+ * partner stands on, and the one it came from: the follower walks into the tile the partner leaves). */
+#define PD_COOP_FOLLOW_SEND_MS 3000u
+#define PD_COOP_FOLLOW_STALE_MS 10000
+static int coop_follower_key(void);
+static bool coop_follower_frames(int key, uint8_t frames[3072], uint8_t pal[32]);
+static struct coop_comp {
+  int key, builtKey;
+  uint32_t heard;
+  bool built, have, fhave, tracking;
+  int map, tx, ty, ftx, fty, facing;
+} comps[PD_COOP_SLOTS];
 static int coopFocus; // the partner the battles and trades go with
 
 static inline int32_t coop_diff(uint32_t a, uint32_t b) { return (int32_t)(a - b); }
@@ -419,6 +435,8 @@ static bool coop_build_art(int female) {
 
 static struct {
   bool sentOnce, shown[PD_COOP_SLOTS], haveField;
+  int sentFollow;
+  uint32_t lastFollow;
   uint32_t lastSend;
   int sentGroup, sentNum;
   int32_t lastField[PK_PARTNER_SELF_N];
@@ -436,6 +454,7 @@ static void coop_game_changed(void) {
   for (int i = 0; i < PD_COOP_SLOTS; i++)
     cp.shown[i] = true; // a previous game's partner may still be asked for: place none on the first frame
   coopFocus = 0;
+  memset(comps, 0, sizeof comps);
 }
 
 RETRO_API int retro_pd_coop_available(void) {
@@ -465,7 +484,14 @@ static bool coop_female(void) {
 
 RETRO_API void retro_pd_coop_receive_slot(int slot, const uint8_t *msg, size_t n, uint32_t now) {
   struct coop_update u;
-  if (slot < 0 || slot >= PD_COOP_SLOTS || !msg || !coop_decode(msg, n, &u))
+  if (slot < 0 || slot >= PD_COOP_SLOTS || !msg)
+    return;
+  if (n == PD_COOP_PRESENCE_SIZE && msg[0] == 2 && msg[1] == 0) { // the partner's follower
+    comps[slot].key = (msg[2] | msg[3] << 8) & 0x3FFF;
+    comps[slot].heard = now;
+    return;
+  }
+  if (!coop_decode(msg, n, &u))
     return;
   sm_push(&sms[slot], &u, now);
 }
@@ -518,11 +544,61 @@ RETRO_API void retro_pd_coop_stop(void) {
     for (int i = 0; i < PD_COOP_SLOTS; i++) {
       pk_partner_place_n(core, i, 0, 0, 0, 0, 0, -1, 0);
       pk_partner_set_n(i, NULL);
+      pk_partner_companion_place_n(i, 0, 0, 0, 0, 0);
+      pk_partner_companion_set_n(i, NULL, NULL);
     }
+    memset(comps, 0, sizeof comps);
   }
   for (int i = 0; i < PD_COOP_SLOTS; i++)
     coopShownArt[i] = -1;
   memset(&cp, 0, sizeof cp); // nothing placed now (cp.shown false)
+}
+
+/** Partner [i]'s follower this frame, from where the partner is shown ([p]): it walks into the tile the partner leaves. */
+static void coop_place_follower(int i, const struct coop_place *p, int map, uint32_t now) {
+  struct coop_comp *c = &comps[i];
+  int key = coop_diff(now, c->heard) > PD_COOP_FOLLOW_STALE_MS ? 0 : c->key;
+  if (key != c->builtKey || !c->built) {
+    static uint8_t frames[3072], pal[32];
+    c->have = key > 0 && coop_follower_frames(key, frames, pal);
+    pk_partner_companion_set_n(i, c->have ? frames : NULL, c->have ? pal : NULL);
+    c->builtKey = key;
+    c->built = true;
+  }
+  int x = p->fx, y = p->fy;
+  if (!c->tracking || c->map != map) { // a new map (a warp, a door): the follower comes back at the partner's first step
+    c->tracking = true;
+    c->map = map;
+    c->tx = (x + 8) / 16, c->ty = (y + 8) / 16;
+    c->fhave = false;
+  }
+  // The partner past a whole tile from the one it stood on: it stands on the next one (a step), or somewhere else (a jump).
+  int dx = x - c->tx * 16, dy = y - c->ty * 16;
+  if (abs(dx) >= 16 || abs(dy) >= 16) {
+    int nx = c->tx + (dx >= 16 ? 1 : dx <= -16 ? -1 : 0), ny = c->ty + (dy >= 16 ? 1 : dy <= -16 ? -1 : 0);
+    bool step = abs(dx) < 32 && abs(dy) < 32 && abs(nx - c->tx) + abs(ny - c->ty) == 1;
+    if (step) {
+      c->ftx = c->tx, c->fty = c->ty;
+      c->fhave = true;
+    } else {
+      c->fhave = false;
+      nx = (x + 8) / 16, ny = (y + 8) / 16;
+    }
+    c->tx = nx, c->ty = ny;
+    dx = x - c->tx * 16, dy = y - c->ty * 16;
+  }
+  if (!c->have || !c->fhave || p->blob >= 0) {
+    pk_partner_companion_place_n(i, 0, 0, 0, 0, 0);
+    return;
+  }
+  int d = abs(dx) > abs(dy) ? abs(dx) : abs(dy); // the partner's way into its next tile: the follower's into this one
+  int mx = c->tx - c->ftx, my = c->ty - c->fty;
+  int fx = c->ftx * 16 + mx * d, fy = c->fty * 16 + my * d;
+  // FOLLOWER's frames: south, south step, north, north step, west, west step (east: west mirrored).
+  int facing = my > 0 ? 0 : my < 0 ? 1 : mx < 0 ? 2 : 3;
+  bool stepping = d >= 4 && d < 12;
+  int frame = (facing == 0 ? 0 : facing == 1 ? 2 : 4) + (stepping ? 1 : 0);
+  pk_partner_companion_place_n(i, 1, fx, fy, frame, facing == 3);
 }
 
 RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
@@ -540,6 +616,18 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
     cp.lastSend = now;
     cp.sentGroup = group;
     cp.sentNum = num;
+    int fkey = coop_follower_key();
+    if (fkey != cp.sentFollow || (uint32_t)(now - cp.lastFollow) >= PD_COOP_FOLLOW_SEND_MS) {
+      cp.sentFollow = fkey;
+      cp.lastFollow = now;
+      memset(out, 0, PD_COOP_PRESENCE_SIZE);
+      out[0] = 2;
+      out[2] = (uint8_t)fkey;
+      out[3] = (uint8_t)(fkey >> 8);
+      cp.lastSend = now - PD_COOP_SEND_MS; // the presence goes on the next frame
+      sent = 1;
+      goto placed;
+    }
     struct coop_update u = {.t = now, .female = coop_female(), .facing = 1};
     bool ok = haveSelf && self[PK_PARTNER_SELF_VALID] && self[PK_PARTNER_SELF_GROUP] >= 0 && self[PK_PARTNER_SELF_GROUP] <= 255 &&
               self[PK_PARTNER_SELF_NUM] >= 0 && self[PK_PARTNER_SELF_NUM] <= 255 && self[PK_PARTNER_SELF_FX] >= 0 &&
@@ -567,6 +655,7 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
     coop_encode(&u, out);
     sent = 1;
   }
+placed:
   for (int i = 0; i < PD_COOP_SLOTS; i++) {
     struct coop_place p;
     if (field && sm_at(&sms[i], now, group, num, &p)) {
@@ -576,9 +665,12 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
         coopShownArt[i] = g;
       }
       pk_partner_place_n(core, i, 1, p.fx, p.fy, p.frame, p.hflip, p.blob, p.bob);
+      coop_place_follower(i, &p, group << 8 | num, now);
       cp.shown[i] = true;
     } else if (cp.shown[i]) {
       pk_partner_place_n(core, i, 0, 0, 0, 0, 0, -1, 0);
+      pk_partner_companion_place_n(i, 0, 0, 0, 0, 0);
+      comps[i].fhave = comps[i].tracking = false;
       cp.shown[i] = false;
     }
   }

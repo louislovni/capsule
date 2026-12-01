@@ -3238,6 +3238,13 @@ static void follow_after_run(void) {
     followShown = show;
   }
 }
+/* Co-op: this player's follower as the partners are told of it (its key, 0 = none shown), and a partner's built from
+ * this player's own cart (FOLLOWER's: the partners' carts never travel). */
+static int coop_follower_key(void) { return followShown ? followKey : 0; }
+static bool coop_follower_frames(int key, uint8_t frames[3072], uint8_t pal[32]) {
+  return followCart[0] && key > 0 &&
+         dsw_follower(followCart, key & 0xFFF, ((key >> 12) & 1) != 0, ((key >> 13) & 1) != 0, frames, pal);
+}
 static bool amb_outdoors(void) {
   const int type = snap.posOk ? snap.mapType : -1;
   return type < 0 || type == 1 || type == 2 || type == 3 || type == 6;

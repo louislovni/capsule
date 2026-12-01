@@ -83,7 +83,10 @@ Bon à savoir
     qu'un PC, un iPhone ou un Android ; "AJOUTER UN JOUEUR PROCHE" pour
     un 3e ou un 4e (chacun voit alors tous les autres). Vous vous voyez
     sur la carte. Les échanges (avec le joueur le plus proche de toi sur
-    la carte) et les combats à deux : les jeux compatibles. Windows peut
+    la carte) et les combats à deux : les jeux compatibles.
+    Avec "MONSTRE QUI SUIT", le monstre qui suit chaque joueur se voit
+    aussi derrière lui (il faut ta propre cartouche DS de 4e génération
+    dans "roms" pour les dessiner). Windows peut
     demander d'autoriser le réseau : accepte pour les réseaux privés.
     À distance, avec un ami : connecte-toi à ton compte au lancement de
     Capsule (les amis s'ajoutent sur le téléphone, avec le code ami). En

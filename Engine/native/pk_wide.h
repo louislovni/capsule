@@ -341,6 +341,11 @@ enum { PK_PARTNER_DRAWN, PK_PARTNER_OFF, PK_PARTNER_NO_ART, PK_PARTNER_NO_PLAYER
  * Emu thread. */
 void pk_partner_place(struct mCore* core, int visible, int fineX, int fineY, int frame, int hflip, int blobFrame, int bob);
 void pk_partner_place_n(struct mCore* core, int i, int visible, int fineX, int fineY, int frame, int hflip, int blobFrame, int bob);
+/** Partner [i]'s follower (FOLLOWER's six 32x32 frames, 3072 bytes, and its palette; NULL = none), and where it stands
+ * this frame (fine position as above, frame 0..5, mirrored): drawn behind the partner in the surf blob's tiles, so never
+ * while the partner surfs. */
+void pk_partner_companion_set_n(int i, const uint8_t* frames, const uint8_t* pal);
+void pk_partner_companion_place_n(int i, int visible, int fineX, int fineY, int frame, int hflip);
 
 /** The last frame's why, OAM entries (-1 = none), palette slot, where the sprite's top-left was put (unclipped, even when
  * OFFSCREEN) and the frame, as text (mgba_dump's partnerinfo): "why W oam O blobOam B slot S at X,Y frame F". */

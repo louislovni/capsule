@@ -3832,6 +3832,11 @@ static bool partnerFadePrimed;
 static uint8_t partnerSavedVram[PK_PARTNERS][1024];
 static int partnerVramBytes[PK_PARTNERS];         // 512 (rider) or 1024 (with the blob) of it written this frame
 static uint8_t partnerDirty[PK_PARTNERS][512];    // halfwords the game wrote over this frame
+// Each partner's follower (pk_partner_companion_*): FOLLOWER's frames, drawn in the blob's tiles with a palette slot of its own.
+static bool companionHave[PK_PARTNERS];
+static uint8_t companionFrames[PK_PARTNERS][3072], companionPal[PK_PARTNERS][32];
+static struct { int visible, fx, fy, frame, hflip; } companionReq[PK_PARTNERS];
+static int companionSlot[PK_PARTNERS] = { -1, -1, -1 };
 
 static void partnerWrote(uint32_t address) {
     for (int i = 0; i < PK_PARTNERS; i++) {
@@ -3843,7 +3848,7 @@ static void partnerWrote(uint32_t address) {
 
 /** A new game: the last one's request, fine position and fade memory go (the engine may have stopped before the old presence could ask for none). */
 static void partnerReset(void) {
-    for (int i = 0; i < PK_PARTNERS; i++) partnerReq[i].visible = 0;
+    for (int i = 0; i < PK_PARTNERS; i++) partnerReq[i].visible = companionReq[i].visible = 0;
     selfFine.valid = false;
     partnerFadeSel = 0;
     partnerFadePrimed = false;
@@ -3857,6 +3862,23 @@ void pk_partner_set_n(int i, const uint8_t* art) {
     } else {
         partnerHave[i] = false;
     }
+}
+
+void pk_partner_companion_set_n(int i, const uint8_t* frames, const uint8_t* pal) {
+    if (i < 0 || i >= PK_PARTNERS) return;
+    if (frames && pal) {
+        memcpy(companionFrames[i], frames, sizeof(companionFrames[i]));
+        memcpy(companionPal[i], pal, sizeof(companionPal[i]));
+        companionHave[i] = true;
+    } else {
+        companionHave[i] = false;
+    }
+}
+
+void pk_partner_companion_place_n(int i, int visible, int fineX, int fineY, int frame, int hflip) {
+    if (i < 0 || i >= PK_PARTNERS) return;
+    companionReq[i].visible = visible; companionReq[i].fx = fineX; companionReq[i].fy = fineY;
+    companionReq[i].frame = frame; companionReq[i].hflip = hflip;
 }
 
 void pk_partner_set(const uint8_t* art) {
@@ -3938,15 +3960,22 @@ int pk_partner_at(int* x, int* y) {
 /** What partnerBegin worked out for this frame, for the margins (and the middle's rebuild): each partner's place on the
  * screen (unclipped), palette (faded, not tinted: color() tints), priority, frames. `hardware` = the OAM took him this
  * frame, so the real frame holds him and the rebuild of the middle must show him too; else only the margins draw him. */
-static struct { bool have, hardware, blob, hflip; int prio, frame, blobFrame, x, y, by; uint16_t pal[16]; } partnerDraw[PK_PARTNERS];
+static struct {
+    bool have, hardware, blob, hflip;
+    int prio, frame, blobFrame, x, y, by;
+    uint16_t pal[16];
+    bool comp, compHflip, compHw;         // the partner's follower, drawn where the blob would be (compHw: in the OAM too)
+    int compFrame, cx, cy;
+    uint16_t cpal[16];
+} partnerDraw[PK_PARTNERS];
 
 /** One 32x32 frame's pixels over the rectangle, as drawGhosts does for an NPC: not over a sprite already drawn (takenBuf),
  * OBJ enable and window per line, behind the BG layers in front of his priority. */
-static void drawPartnerFrame(int p, int frame, int gx, int gy, int x0, int y0, int x1, int y1, uint32_t* dst, int stride, uint32_t alpha) {
+static void drawPartnerFrame(bool hw, int prio, const uint8_t* px4, const uint16_t* pal16, bool hflip, int gx, int gy, int x0, int y0, int x1, int y1,
+                             uint32_t* dst, int stride, uint32_t alpha) {
     int w = x1 - x0;
-    const uint8_t* px4 = partnerArt[p] + frame * 512;
     uint32_t pal[16];
-    for (int i = 0; i < 16; i++) pal[i] = color(partnerDraw[p].pal[i], alpha);
+    for (int i = 0; i < 16; i++) pal[i] = color(pal16[i], alpha);
     for (int yy = 0; yy < 32; yy++) {
         int Y = gy + yy, J = Y - y0;
         if (Y < y0 || Y >= y1) continue;
@@ -3956,15 +3985,15 @@ static void drawPartnerFrame(int p, int frame, int gx, int gy, int x0, int y0, i
             int X = gx + xx - x0;
             if (X < 0 || X >= w || takenBuf[J][X]) continue;
             // The real frame has him already where the hardware drew him; where it couldn't, the game's view is without him.
-            if (onFrame(gx + xx, Y) && !partnerDraw[p].hardware) continue;
+            if (onFrame(gx + xx, Y) && !hw) continue;
             int wl = windowLayers(gx + xx, Y);
             if (!(wl & 0x10)) continue;
-            int px = partnerDraw[p].hflip ? 31 - xx : xx;
+            int px = hflip ? 31 - xx : xx;
             uint8_t v = px4[((yy / 8) * 4 + px / 8) * 32 + (yy & 7) * 4 + (px & 7) / 2];
             int ci = px & 1 ? v >> 4 : v & 15;
             if (!ci) continue;
             takenBuf[J][X] = 1;
-            if (partnerDraw[p].prio > prioBuf[J][X]) continue;
+            if (prio > prioBuf[J][X]) continue;
             dst[J * stride + X] = wl & 0x20 ? brightness(pal[ci], 4) : pal[ci];
             holeBuf[J][X] = 0;
         }
@@ -3976,9 +4005,15 @@ static void drawPartnerFrame(int p, int frame, int gx, int gy, int x0, int y0, i
 static void drawPartner(int x0, int y0, int x1, int y1, uint32_t* dst, int stride, uint32_t alpha) {
     for (int p = 0; p < PK_PARTNERS; p++) {
         if (!partnerDraw[p].have || !partnerHave[p] || partnerDraw[p].frame < 0 || partnerDraw[p].frame >= PK_PARTNER_FRAMES) continue;
-        drawPartnerFrame(p, partnerDraw[p].frame, partnerDraw[p].x, partnerDraw[p].y, x0, y0, x1, y1, dst, stride, alpha);
+        const uint8_t* art = partnerArt[p];
+        drawPartnerFrame(partnerDraw[p].hardware, partnerDraw[p].prio, art + partnerDraw[p].frame * 512, partnerDraw[p].pal, partnerDraw[p].hflip, partnerDraw[p].x, partnerDraw[p].y,
+                         x0, y0, x1, y1, dst, stride, alpha);
         if (partnerDraw[p].blob && partnerDraw[p].blobFrame >= 0 && partnerDraw[p].blobFrame < PK_PARTNER_FRAMES)
-            drawPartnerFrame(p, partnerDraw[p].blobFrame, partnerDraw[p].x, partnerDraw[p].by, x0, y0, x1, y1, dst, stride, alpha);
+            drawPartnerFrame(partnerDraw[p].hardware, partnerDraw[p].prio, art + partnerDraw[p].blobFrame * 512, partnerDraw[p].pal, partnerDraw[p].hflip, partnerDraw[p].x, partnerDraw[p].by,
+                             x0, y0, x1, y1, dst, stride, alpha);
+        if (partnerDraw[p].comp)
+            drawPartnerFrame(partnerDraw[p].compHw, partnerDraw[p].prio, companionFrames[p] + partnerDraw[p].compFrame * 512, partnerDraw[p].cpal, partnerDraw[p].compHflip,
+                             partnerDraw[p].cx, partnerDraw[p].cy, x0, y0, x1, y1, dst, stride, alpha);
     }
 }
 
@@ -3998,8 +4033,8 @@ static bool partnerTilesTouched(uint16_t a0, uint16_t a1, uint16_t a2, bool oneD
 /** Line 0 (after followBegin): each partner's sprite (and blob) into the hardware, the game's bytes saved first. */
 static void partnerBegin(struct GBAVideoRenderer* r) {
     for (int p = 0; p < PK_PARTNERS; p++) {
-        partnerOam[p] = partnerBlobOam[p] = partnerSlot[p] = -1;
-        partnerDraw[p].have = false;
+        partnerOam[p] = partnerBlobOam[p] = partnerSlot[p] = companionSlot[p] = -1;
+        partnerDraw[p].have = partnerDraw[p].comp = partnerDraw[p].compHw = false;
     }
     partnerShown[0] = partnerShown[1] = partnerShown[2] = -1;
     partnerAtKnown = false;
@@ -4065,9 +4100,27 @@ static void partnerBegin(struct GBAVideoRenderer* r) {
         partnerDraw[p].x = ox; partnerDraw[p].y = oy;
         int by = oy + (blob ? partnerReq[p].bob : 0);
         partnerDraw[p].by = by;
+        // The follower: in the blob's tiles and entry, so only while the partner doesn't surf.
+        bool comp = !blob && companionHave[p] && companionReq[p].visible && companionReq[p].frame >= 0 && companionReq[p].frame < 6;
+        int cxo = 0, cyo = 0;
+        if (comp) {
+            cxo = (pb.x0 + pb.x1) / 2 + (companionReq[p].fx - selfFine.fx) - 16;
+            cyo = pb.y1 + (companionReq[p].fy - selfFine.fy) - 32;
+            partnerDraw[p].comp = true;
+            partnerDraw[p].compFrame = companionReq[p].frame;
+            partnerDraw[p].compHflip = companionReq[p].hflip != 0;
+            partnerDraw[p].cx = cxo;
+            partnerDraw[p].cy = cyo;
+            for (int i = 0; i < 16; i++) {
+                uint16_t c = (uint16_t) (companionPal[p][i * 2] | companionPal[p][i * 2 + 1] << 8);
+                partnerDraw[p].cpal[i] = fadeY ? fadeBlend555(c, fadeY, fadeColor) : c;
+            }
+        }
         if (ox < -31 || ox > 239 || oy < -31 || oy > 159 || by < -31 || by > 159) why = PK_PARTNER_OFFSCREEN;
         else if (touched[p]) why = PK_PARTNER_TILES_USED;
         else if (nfree - nextFree < (blob ? 2 : 1)) why = PK_PARTNER_NO_ENTRY;
+        // The follower in hardware only on screen, with an entry and a palette slot to spare (else the margins alone).
+        bool compHw = comp && why == PK_PARTNER_DRAWN && cxo >= -31 && cxo <= 239 && cyo >= -31 && cyo <= 159 && nfree - nextFree >= 2;
         // A look's palette slot: the one another partner of the same look took, else a free one.
         int look = -1;
         for (int q = 0; q < p && look < 0; q++)
@@ -4079,25 +4132,44 @@ static void partnerBegin(struct GBAVideoRenderer* r) {
         }
         if (why != PK_PARTNER_DRAWN) { if (p == 0) partnerWhy = why; continue; }
         used[slot] = true;
-        // Two entries: the lower index (drawn above) for the rider, the higher for the blob.
-        int e0 = freeE[nextFree++], e1 = blob ? freeE[nextFree++] : -1;   // e0 > e1
-        int rider = blob ? e1 : e0, blobEntry = blob ? e0 : -1;
+        int cslot = -1;
+        if (compHw) {
+            for (int q = 0; q < p && cslot < 0; q++)
+                if (companionSlot[q] >= 0 && !memcmp(companionPal[q], companionPal[p], 32)) cslot = companionSlot[q];
+            bool shared = cslot >= 0;
+            if (!shared) for (int k = 15; k >= 0; k--) if (!used[k]) { cslot = k; break; }
+            if (cslot < 0) compHw = false;
+            else if (!shared) {
+                used[cslot] = true;
+                for (int i = 0; i < 16; i++) {
+                    uint16_t c = partnerDraw[p].cpal[i];
+                    r->writePalette(r, (uint32_t) (0x200 + cslot * 32 + i * 2), tintShown ? tint555(c) : c);
+                }
+            }
+        }
+        bool two = blob || compHw;
+        // Two entries: the lower index (drawn above) for the rider, the higher for the blob or the follower.
+        int e0 = freeE[nextFree++], e1 = two ? freeE[nextFree++] : -1;   // e0 > e1
+        int rider = two ? e1 : e0, blobEntry = two ? e0 : -1;
         uint32_t vbase = PARTNER_VRAM_OF(p);
         int tile = PARTNER_TILE_OF(p);
-        partnerVramBytes[p] = blob ? 1024 : 512;
+        partnerVramBytes[p] = two ? 1024 : 512;
         memcpy(partnerSavedVram[p], vram + vbase, (size_t) partnerVramBytes[p]);
         memset(partnerDirty[p], 0, sizeof(partnerDirty[p]));
         memcpy(vram + vbase, partnerArt[p] + partnerReq[p].frame * 512, 512);
         if (blob) memcpy(vram + vbase + 512, partnerArt[p] + partnerReq[p].blob * 512, 512);
+        else if (compHw) memcpy(vram + vbase + 512, companionFrames[p] + companionReq[p].frame * 512, 512);
         for (int i = 0; i < partnerVramBytes[p]; i += 2) origWriteVRAM(r, vbase + (uint32_t) i);
-        uint16_t flip = partnerReq[p].hflip ? 0x1000 : 0;
-        for (int which = 0; which < (blob ? 2 : 1); which++) {
-            int entry = which ? blobEntry : rider, y = which ? by : oy, t0 = which ? tile + 16 : tile;
+        for (int which = 0; which < (two ? 2 : 1); which++) {
+            bool isComp = which && compHw;
+            int entry = which ? blobEntry : rider, y = isComp ? cyo : which ? by : oy, t0 = which ? tile + 16 : tile;
+            int x = isComp ? cxo : ox, s = isComp ? cslot : slot;
+            uint16_t flip = (isComp ? companionReq[p].hflip : partnerReq[p].hflip) ? 0x1000 : 0;
             memcpy(partnerSavedOam[p][which], &oam[entry * 4], 8);
             uint16_t* w = &hookGba->video.oam.raw[entry * 4];
             w[0] = (uint16_t) (y & 0xFF);                                  // square, 4bpp, shown
-            w[1] = (uint16_t) ((ox & 0x1FF) | (2 << 14) | flip);           // 32x32
-            w[2] = (uint16_t) (t0 | pb.prio << 10 | slot << 12);
+            w[1] = (uint16_t) ((x & 0x1FF) | (2 << 14) | flip);            // 32x32
+            w[2] = (uint16_t) (t0 | pb.prio << 10 | s << 12);
             for (int k = 0; k < 3; k++) r->writeOAM(r, (uint32_t) entry * 4 + (uint32_t) k);
         }
         if (look < 0) {
@@ -4109,6 +4181,8 @@ static void partnerBegin(struct GBAVideoRenderer* r) {
             }
         }
         partnerDraw[p].hardware = true;
+        partnerDraw[p].compHw = compHw;
+        companionSlot[p] = compHw ? cslot : -1;
         partnerOam[p] = rider;
         partnerBlobOam[p] = blobEntry;
         partnerSlot[p] = slot;
@@ -4134,6 +4208,15 @@ static void partnerEnd(struct GBAVideoRenderer* r) {
             memcpy(&hookGba->video.oam.raw[entry * 4], partnerSavedOam[p][which], 8);
             for (int k = 0; k < 3; k++) r->writeOAM(r, (uint32_t) entry * 4 + (uint32_t) k);
         }
+        if (companionSlot[p] >= 0) {
+            bool cshared = false;
+            for (int q = 0; q < p; q++) cshared |= companionSlot[q] == companionSlot[p];
+            if (!cshared)
+                for (int i = 0; i < 16; i++) {
+                    uint16_t c = hookGba->video.palette[256 + companionSlot[p] * 16 + i];
+                    r->writePalette(r, (uint32_t) (0x200 + companionSlot[p] * 32 + i * 2), tintShown ? tint555(c) : c);
+                }
+        }
         bool shared = false;
         for (int q = 0; q < p; q++) shared |= partnerOam[q] >= 0 && partnerSlot[q] == partnerSlot[p];
         if (!shared)
@@ -4141,7 +4224,7 @@ static void partnerEnd(struct GBAVideoRenderer* r) {
                 uint16_t c = hookGba->video.palette[256 + partnerSlot[p] * 16 + i];
                 r->writePalette(r, (uint32_t) (0x200 + partnerSlot[p] * 32 + i * 2), tintShown ? tint555(c) : c);
             }
-        partnerOam[p] = partnerBlobOam[p] = partnerSlot[p] = -1;
+        partnerOam[p] = partnerBlobOam[p] = partnerSlot[p] = companionSlot[p] = -1;
     }
 }
 
