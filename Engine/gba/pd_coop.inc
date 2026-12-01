@@ -400,10 +400,80 @@ static bool coop_build_art_kanto(int female) {
   return true;
 }
 
+/* Pokémon Unbound (v2.1.1.1, the French patch Capsule knows: its SHA-1 below, coop_wire.c's list): its own heroes, 32x32
+ * frames, in FireRed's object event table (gObjectEventGraphicsInfoPointers, 0x0839FDB0): the walking sheet (the
+ * walking nine, then the running nine) and the bike's (its first nine), the boy's entries 0 and 1, the girl's 7 and 8;
+ * their palettes by tag (0x1100, 0x1110) in its own palette table (0x08EB9E9C, {data, tag}). No surf sheet of its own
+ * found: surfing draws the standing frames, and no blob. */
+static const char *COOP_UNBOUND_SHA1 = "b37ae6afc77fedb9a8df747f10e0f261ae9e0172";
+
+static const uint8_t *coop_rom_at(uint32_t addr, uint32_t n) {
+  if (addr < 0x08000000u || addr - 0x08000000u + n > romLen)
+    return NULL;
+  return romData + (addr - 0x08000000u);
+}
+
+static uint32_t coop_rom32(uint32_t addr) {
+  const uint8_t *p = coop_rom_at(addr, 4);
+  return p ? (uint32_t)(p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24) : 0;
+}
+
+/* Object event graphics [id]'s frame [i] (512 bytes: a 32x32 frame), or NULL. */
+static const uint8_t *coop_unbound_frame(int id, int i) {
+  uint32_t info = coop_rom32(0x0839FDB0u + (uint32_t)id * 4);
+  const uint8_t *g = coop_rom_at(info, 0x24);
+  if (!g || (g[6] | g[7] << 8) != 512 || (g[8] | g[9] << 8) != 32 || (g[10] | g[11] << 8) != 32)
+    return NULL;
+  uint32_t images = coop_rom32(info + 0x1C);
+  const uint8_t *im = coop_rom_at(images + (uint32_t)i * 8, 8);
+  if (!im || (im[4] | im[5] << 8) != 512)
+    return NULL;
+  return coop_rom_at(coop_rom32(images + (uint32_t)i * 8), 512);
+}
+
+static bool coop_build_art_unbound(int female) {
+  const uint8_t *pal = NULL;
+  uint16_t tag = female ? 0x1110 : 0x1100;
+  for (int i = 0; i < 512 && !pal; i++) {
+    const uint8_t *e = coop_rom_at(0x08EB9E9Cu + (uint32_t)i * 8, 8);
+    if (!e || (e[4] | e[5] << 8) == 0xFFFF)
+      break;
+    if ((e[4] | e[5] << 8) == tag)
+      pal = coop_rom_at(coop_rom32(0x08EB9E9Cu + (uint32_t)i * 8), 32);
+  }
+  if (!pal)
+    return false;
+  int walk = female ? 7 : 0, bike = female ? 8 : 1;
+  uint8_t *out = coopArt[female];
+  int at = 0;
+  for (int i = 0; i < 18; i++, at += 512) { // walking nine, running nine
+    const uint8_t *f = coop_unbound_frame(walk, i);
+    if (!f)
+      return false;
+    memcpy(out + at, f, 512);
+  }
+  for (int s = 0; s < 2; s++) // the Mach and the Acro Bike: its one bike
+    for (int i = 0; i < 9; i++, at += 512) {
+      const uint8_t *f = coop_unbound_frame(bike, i);
+      if (!f)
+        return false;
+      memcpy(out + at, f, 512);
+    }
+  for (int i = 0; i < 3; i++, at += 512) // surfing: standing south / north / west
+    memcpy(out + at, coop_unbound_frame(walk, i), 512);
+  memset(out + at, 0, 1536); // no blob
+  at += 1536;
+  memcpy(out + at, pal, 32);
+  coopArtState[female] = 1;
+  return true;
+}
+
 static bool coop_build_art(int female) {
   if (coopArtState[female])
     return coopArtState[female] > 0;
   coopArtState[female] = -1;
+  if (!strcmp(game.sha1, COOP_UNBOUND_SHA1))
+    return coop_build_art_unbound(female);
   if (coop_kanto())
     return coop_build_art_kanto(female);
   const uint8_t *blob = coop_find(&COOP_SURF_BLOB);

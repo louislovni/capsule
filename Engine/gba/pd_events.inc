@@ -18,15 +18,18 @@ static const struct pd_event {
   uint16_t flagEmerald, flagFrlg, flagRs; /* the ferry's flag in each family (0 = not there) */
   const char *name, *monster, *where; /* where: Emerald's and Ruby / Sapphire's port (FireRed / LeafGreen's below) */
 } EVENTS[] = {
-    {1, EV_EMERALD | EV_RS, 275, 0x8B3, 0, 0x853, "Ticket Éon", "Latios ou Latias", "Île du Sud, par le bateau du port de Nénucrique"},
-    {2, EV_EMERALD | EV_FRLG, 371, 0x8D5, 0x84B, 0, "Ticket Aurore", "Deoxys", "Île Aurore, par le bateau du port de Nénucrique"},
-    {3, EV_EMERALD | EV_FRLG, 370, 0x8E0, 0x84A, 0, "Ticket Mystique", "Lugia et Ho-Oh", "Rocher Nombril, par le bateau du port de Nénucrique"},
-    {4, EV_EMERALD, 376, 0x8D6, 0, 0, "Vieille carte marine", "Mew", "Île Lointaine, par le bateau du port de Nénucrique"},
+    {1, EV_EMERALD | EV_RS, 275, 0x8B3, 0, 0x853, "Passe Éon", "Latios ou Latias", "Île du Sud, par le bateau du port de Nénucrique"},
+    {2, EV_EMERALD | EV_FRLG, 371, 0x8D5, 0x84B, 0, "Ticket Aurora", "Deoxys", "Île Aurore, par le bateau du port de Nénucrique"},
+    {3, EV_EMERALD | EV_FRLG, 370, 0x8E0, 0x84A, 0, "Ticket Mystik", "Lugia et Ho-Oh", "Rocher Nombril, par le bateau du port de Nénucrique"},
+    {4, EV_EMERALD, 376, 0x8D6, 0, 0, "Vieille Carte", "Mew", "Île Lointaine, par le bateau du port de Nénucrique"},
 };
 
-/* The cart's family from its header's code (retail names only: a hack's own text keeps it out). */
+/* The cart's family from its header's code. */
 static int ev_family(void) {
-  if (!core || !PD_BE_IS_GBA() || !romData || romLen < 0xB0 || !game.cfg || game.cfg->text || game.cfg->gb)
+  // A retail cart: 16 MB, its own title (a hack of the same size and header keeps the game's flags and items: harmless).
+  if (!core || !PD_BE_IS_GBA() || !romData || romLen != 16u * 1024 * 1024 || !game.cfg || game.cfg->gb)
+    return 0;
+  if (memcmp(romData + 0xA0, "POKEMON ", 8))
     return 0;
   const char *code = (const char *)romData + 0xAC;
   if (!memcmp(code, "BPE", 3))
