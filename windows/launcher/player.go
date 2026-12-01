@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -161,6 +162,8 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		}
 	}
 	samples := make([]int16, 8192)
+	var scene [10]int32
+	var lights [32 * 5]float32
 	assist := make([]byte, 256<<10)
 	period := time.Duration(float64(time.Second) / fps)
 	due := time.Now()
@@ -244,7 +247,13 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			}
 		}
 		if w, h, px := core.video(); px != nil {
-			p.publish(w, h, px)
+			// the scene after it (the page's weather and night lights: play.js), and the lights while on the field
+			sn := core.scene(scene[:])
+			nl := 0
+			if sn >= 4 && scene[3] != 0 {
+				nl = core.lights(lights[:])
+			}
+			p.publish(w, h, px, scene[:max(sn, 0)], lights[:max(nl, 0)*5])
 		}
 		for {
 			k := core.audioRead(samples)
@@ -298,10 +307,11 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	return nil
 }
 
-// publish: the frame for the page (its pixels made opaque).
-func (p *player) publish(w, h int, px []byte) {
+// publish: the frame for the page (its pixels made opaque), then the scene after it: a count and lr_scene's int32s, a
+// count and lr_lights' rects (5 float32s a light), all little-endian.
+func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32) {
 	p.mu.Lock()
-	need := 8 + w*h*4
+	need := 8 + w*h*4 + 4 + 4*len(scene) + 4 + 4*len(lights)
 	if cap(p.frame) < need {
 		p.frame = make([]byte, need)
 	}
@@ -309,8 +319,21 @@ func (p *player) publish(w, h int, px []byte) {
 	binary.LittleEndian.PutUint32(f[0:], uint32(w))
 	binary.LittleEndian.PutUint32(f[4:], uint32(h))
 	copy(f[8:], px)
-	for i := 8 + 3; i < need; i += 4 {
+	for i := 8 + 3; i < 8+w*h*4; i += 4 {
 		f[i] = 255
+	}
+	at := 8 + w*h*4
+	binary.LittleEndian.PutUint32(f[at:], uint32(len(scene)))
+	at += 4
+	for _, v := range scene {
+		binary.LittleEndian.PutUint32(f[at:], uint32(v))
+		at += 4
+	}
+	binary.LittleEndian.PutUint32(f[at:], uint32(len(lights)/5))
+	at += 4
+	for _, v := range lights {
+		binary.LittleEndian.PutUint32(f[at:], math.Float32bits(v))
+		at += 4
 	}
 	p.frame = f
 	p.frameNo++

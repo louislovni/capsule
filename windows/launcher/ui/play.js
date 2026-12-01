@@ -321,16 +321,21 @@ const game = (() => {
   };
   // a standard pad: bottom A, right B, left Y, top X, the shoulders and triggers, Back / Start, the cross
   const PAD = [KEY.A, KEY.B, KEY.Y, KEY.X, KEY.L, KEY.R, KEY.L2, KEY.R2, KEY.SELECT, KEY.START, 0, 0, KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT];
-  const canvas = document.createElement("canvas");
+  // WebGL 2 when it can (screenfx.js: the look, the weather and the night's lights), else the frames as they are
+  let canvas = document.createElement("canvas");
+  const fx = window.makeScreenFx ? makeScreenFx(canvas) : null;
+  if (!fx) canvas = document.createElement("canvas");
   canvas.className = "gamecanvas";
   canvas.width = 240;
   canvas.height = 160;
-  const g = canvas.getContext("2d", { alpha: false });
+  const g = fx ? null : canvas.getContext("2d", { alpha: false });
+  let frameW = 240, frameH = 160;
   let ws = null, image = null, held = 0, padHeld = 0, sent = -1, ff = false, sentFF = false, mouseDown = false, pending = null, waiting = 0;
   // JOUER ENSEMBLE (GBA games): the game's co-op page, as the player sends it ("c <json>": offered, row, open, title, rows)
   let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
   let opts = null, optSel = 0;
+  const LOOKS = ["Original", "Lissé HD", "Télé CRT", "Remaster"];
   const SEASONS = ["Non", "5e génération (chaque mois)", "Calendrier", "Toujours le printemps", "Toujours l'été",
     "Toujours l'automne", "Toujours l'hiver", "Toutes les 20 minutes", "Selon le lieu"];
   function optItems() {
@@ -338,6 +343,8 @@ const game = (() => {
     const bw = opts.haveBW ? "" : "Mets une cartouche DS de 5e génération dans « roms »";
     const hg = opts.haveHGSS ? "" : "Mets une cartouche DS de 4e génération dans « roms »";
     return [
+      { key: "look", name: "Rendu de l'image", value: LOOKS[opts.look] || LOOKS[0], hint: fx ? "" : "Demande WebGL 2" },
+      { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
       { key: "follower", name: "Monstre qui suit", on: opts.follower, hint: hg },
       { key: "dsWeather", name: "Météo DS", on: opts.dsWeather, hint: hg },
@@ -360,6 +367,7 @@ const game = (() => {
   }
   function optToggle(it) {
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
+    else if (it.key === "look") send("o look " + ((opts.look + 1) % LOOKS.length));
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
   function optsShown() { return !$("optSheet").hidden; }
@@ -373,15 +381,30 @@ const game = (() => {
     if (k !== sent) { sent = k; send("k " + k); }
     if (ff !== sentFF) { sentFF = ff; send("f " + (ff ? 1 : 0)); }
   }
+  // a frame: w, h, its RGBA, then the scene after it (a count and lr_scene's int32s, a count and lr_lights' 5 floats each)
   function draw(buf) {
     const v = new DataView(buf);
     const w = v.getUint32(0, true), h = v.getUint32(4, true);
     if (!w || !h || buf.byteLength < 8 + w * h * 4) return;
+    if (w !== frameW || h !== frameH) { frameW = w; frameH = h; fit(); }
+    if (fx) {
+      let at = 8 + w * h * 4;
+      const scene = [], lights = [];
+      if (buf.byteLength >= at + 4) {
+        const n = v.getUint32(at, true); at += 4;
+        for (let i = 0; i < n && at + 4 <= buf.byteLength; i++, at += 4) scene.push(v.getInt32(at, true));
+        if (at + 4 <= buf.byteLength) {
+          const k = v.getUint32(at, true); at += 4;
+          for (let i = 0; i < k * 5 && at + 4 <= buf.byteLength; i++, at += 4) lights.push(v.getFloat32(at, true));
+        }
+      }
+      fx.draw(w, h, new Uint8Array(buf, 8, w * h * 4), scene, lights, opts ? opts.look : 0, opts ? opts.weatherFx : true);
+      return;
+    }
     if (canvas.width !== w || canvas.height !== h || !image) {
       canvas.width = w;
       canvas.height = h;
       image = g.createImageData(w, h);
-      fit();
     }
     image.data.set(new Uint8Array(buf, 8, w * h * 4));
     g.putImageData(image, 0, 0);
@@ -389,10 +412,16 @@ const game = (() => {
   // the picture as big as the slot holds, its own shape kept, crisp
   function fit() {
     const box = $("playCenter").getBoundingClientRect();
-    if (!box.width || !canvas.width) return;
-    const s = Math.min(box.width / canvas.width, box.height / canvas.height);
-    canvas.style.width = Math.floor(canvas.width * s) + "px";
-    canvas.style.height = Math.floor(canvas.height * s) + "px";
+    if (!box.width || !frameW) return;
+    const s = Math.min(box.width / frameW, box.height / frameH);
+    const cw = Math.floor(frameW * s), ch = Math.floor(frameH * s);
+    canvas.style.width = cw + "px";
+    canvas.style.height = ch + "px";
+    if (fx) { // the shader draws at the screen's own pixels
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(cw * dpr));
+      canvas.height = Math.max(1, Math.round(ch * dpr));
+    }
   }
   new ResizeObserver(fit).observe($("playCenter"));
 

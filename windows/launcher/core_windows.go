@@ -75,7 +75,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		"lr_set_pointer", "lr_video_buffer", "lr_video_width", "lr_video_height", "lr_audio_rate", "lr_frame_rate_milli",
 		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
 		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
-		"lr_dynamic_weather", "lr_nature", "lr_follower"} {
+		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -214,6 +214,24 @@ func (k *dllCore) ambience(ds bool, seasons int) {
 }
 func (k *dllCore) dynamicWeather(on bool) { k.call("lr_dynamic_weather", boolArg(on)) }
 func (k *dllCore) nature(on bool)         { k.call("lr_nature", boolArg(on)) }
+
+func (k *dllCore) scene(out []int32) int {
+	if len(out) == 0 {
+		return 0
+	}
+	n := int(int32(k.call("lr_scene", uintptr(unsafe.Pointer(&out[0])), uintptr(len(out)))))
+	runtime.KeepAlive(out)
+	return n
+}
+
+func (k *dllCore) lights(out []float32) int {
+	if len(out) < 5 {
+		return 0
+	}
+	n := int(int32(k.call("lr_lights", uintptr(unsafe.Pointer(&out[0])), uintptr(len(out)/5))))
+	runtime.KeepAlive(out)
+	return n
+}
 
 func (k *dllCore) destroy() {
 	if k.c != 0 {

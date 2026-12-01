@@ -119,6 +119,20 @@ func (k *cgoCore) ambience(ds bool, seasons int) {
 func (k *cgoCore) dynamicWeather(on bool) { C.lr_dynamic_weather(k.c, C.bool(on)) }
 func (k *cgoCore) nature(on bool)         { C.lr_nature(k.c, C.bool(on)) }
 
+func (k *cgoCore) scene(out []int32) int {
+	if len(out) == 0 {
+		return 0
+	}
+	return int(C.lr_scene(k.c, (*C.int32_t)(unsafe.Pointer(&out[0])), C.int(len(out))))
+}
+
+func (k *cgoCore) lights(out []float32) int {
+	if len(out) < 5 {
+		return 0
+	}
+	return int(C.lr_lights(k.c, (*C.float)(unsafe.Pointer(&out[0])), C.int(len(out)/5)))
+}
+
 func (k *cgoCore) destroy() {
 	if k.c != nil {
 		C.lr_destroy(k.c)

@@ -17,16 +17,20 @@ type gameOptions struct {
 	Nature        bool `json:"nature"`        // fireflies, shooting stars, mist, the rain heard
 	Follower      bool `json:"follower"`      // the team's lead walks behind (a 4th-generation DS cart)
 	Seasons       int  `json:"seasons"`       // 0 off, 1 the 5th generation's (each month), 2 the calendar's, 3-6 one, 7 every 20 minutes, 8 by area
+	// drawn by the page (play.js's shader), as pokedaisy.exe draws them: LOOK 0 original, 1 smooth HD, 2 CRT, 3 remaster;
+	// WEATHER AND LIGHTS
+	Look      int  `json:"look"`
+	WeatherFx bool `json:"weatherFx"`
 	// the carts found in roms/ (read only)
 	HaveBW   bool `json:"haveBW"`
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
-	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1}
+	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true}
 	d, _ := os.ReadFile(filepath.Join(dir, "host.ini"))
 	for _, line := range strings.Split(string(d), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -52,6 +56,12 @@ func loadOptions(dir string) gameOptions {
 			if n >= 0 && n <= 8 {
 				o.Seasons = n
 			}
+		case "look":
+			if n >= 0 && n < 4 {
+				o.Look = n
+			}
+		case "weather_fx":
+			o.WeatherFx = n != 0
 		}
 	}
 	return o
@@ -64,7 +74,8 @@ func (o gameOptions) save(dir string) {
 	path := filepath.Join(dir, "host.ini")
 	d, _ := os.ReadFile(path)
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
-		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons)}
+		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
+		"weather_fx": b2s(o.WeatherFx)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -104,6 +115,13 @@ func (o *gameOptions) set(key string, v int) bool {
 			return false
 		}
 		o.Seasons = v
+	case "look":
+		if v < 0 || v > 3 {
+			return false
+		}
+		o.Look = v
+	case "weatherFx":
+		o.WeatherFx = v != 0
 	default:
 		return false
 	}
