@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** "Jouer à deux", as on iPhone (App/Coop/CoopView.swift): pick your Emerald, FireRed or LeafGreen game, pair it with a
+/** "Jouer ensemble", as on iPhone (App/Coop/CoopView.swift): pick your Emerald, FireRed or LeafGreen game, pair it with a
  * player nearby (both on the same Wi-Fi, iPhone, PC or Android), then play: each sees the other's hero on the map,
  * joins the other's battles (Emerald) and trades from the game's menu. */
 class CoopActivity : ComponentActivity() {
@@ -98,7 +98,7 @@ class CoopActivity : ComponentActivity() {
         }
 
         Scaffold(containerColor = Capsule.black, topBar = {
-            TopAppBar(title = { Text("Jouer à deux", fontWeight = FontWeight.Black, fontSize = 24.sp, color = Capsule.cream) }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Capsule.black),
+            TopAppBar(title = { Text("Jouer ensemble", fontWeight = FontWeight.Black, fontSize = 24.sp, color = Capsule.cream) }, colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Capsule.black),
                 navigationIcon = { IconButton({ finish() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour") } })
         }) { inner ->
             LazyColumn(Modifier.fillMaxSize().padding(inner), contentPadding = PaddingValues(16.dp, 4.dp, 16.dp, 40.dp),
@@ -107,10 +107,10 @@ class CoopActivity : ComponentActivity() {
                     Column(Modifier.fillMaxWidth().background(Capsule.panel, RoundedCornerShape(24.dp)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf(
-                            "Vous vous voyez sur la carte, chacun dans sa propre partie",
+                            "Jusqu'à 4 joueurs : vous vous voyez sur la carte, chacun dans sa propre partie",
                             "Un combat qui commence près de l'autre (8 pas au plus) peut se faire à deux : il est invité à le rejoindre",
                             "Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle",
-                            "Échanges : depuis le menu du jeu, aussi avec un iPhone ou un PC",
+                            "Échanges : depuis le menu du jeu, avec le joueur le plus proche de toi sur la carte, aussi avec un iPhone ou un PC",
                             "Un jeu GBA compatible avec le jeu à deux, le même des deux côtés (français ou anglais)",
                             if (CoopService.remoteAvailable) "Sur le même Wi-Fi, ou à distance (4G, autre Wi-Fi) avec un code" else "Sur le même Wi-Fi pour l'instant",
                         ).forEach { Text("• $it", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp) }
@@ -123,7 +123,7 @@ class CoopActivity : ComponentActivity() {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text("Recherche d'Émeraude, Rouge Feu ou Vert Feuille dans tes jeux…", color = Color.White.copy(alpha = 0.6f))
+                            Text("Recherche des jeux compatibles dans tes jeux…", color = Color.White.copy(alpha = 0.6f))
                         }
                     }
                     list.isEmpty() -> item {
@@ -145,17 +145,20 @@ class CoopActivity : ComponentActivity() {
                     }
                 }
 
-                val current = st.pairs.firstOrNull { it.current }
-                if (current != null && picked != null) {
-                    item { Caption("TON PARTENAIRE") }
+                val group = st.pairs.filter { it.current }
+                if (group.isNotEmpty() && picked != null) {
+                    item { Caption(if (group.size > 1) "TON GROUPE" else "TON PARTENAIRE") }
                     item {
-                        Text("✓ ${current.partner}", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text((if (CoopService.remoteAvailable) "Lancez le jeu chacun de votre côté, où que vous soyez : vous vous verrez sur la carte." else "Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte.") + " Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.",
+                        group.forEach { Text("✓ ${it.partner}", color = Color.White, fontWeight = FontWeight.SemiBold) }
+                        Text((if (CoopService.remoteAvailable) "Lancez le jeu chacun de votre côté, où que vous soyez : vous vous verrez sur la carte." else "Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte.") + " Les échanges marchent sur les jeux compatibles, avec le joueur le plus proche ; les combats à deux, sur certains jeux seulement.",
                             color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp)
-                        TextButton({ CoopService.forget(current) }) { Text("Oublier ce partenaire", color = Color(0xFFFF8A80)) }
+                        TextButton({ CoopService.forget(group.first()) }) {
+                            Text(if (group.size > 1) "Quitter le groupe" else "Oublier ce partenaire", color = Color(0xFFFF8A80))
+                        }
                     }
-                } else if (picked != null && ready) {
-                    item { Caption("ASSOCIER AVEC UN JOUEUR PROCHE") }
+                }
+                if (picked != null && ready && group.size < CoopService.GROUP_MAX) {
+                    item { Caption(if (group.isEmpty()) "ASSOCIER AVEC UN JOUEUR PROCHE" else "AJOUTER UN JOUEUR (4 AU PLUS)") }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             when (st.pairStep) {
@@ -188,7 +191,7 @@ class CoopActivity : ComponentActivity() {
                                         }
                                         Spacer(Modifier.height(6.dp))
                                     }
-                                    Text("Sur l'autre appareil, ouvre aussi « Jouer à deux » avec le même jeu. Il apparaît ici : touche-le pour l'inviter, ou attends qu'il te choisisse.",
+                                    Text("Sur l'autre appareil, ouvre aussi « Jouer ensemble » avec le même jeu. Il apparaît ici : touche-le pour l'inviter, ou attends qu'il te choisisse.",
                                         color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
                                     if (st.nearby.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -224,7 +227,10 @@ class CoopActivity : ComponentActivity() {
                                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(10.dp)); Text("En attente de ${st.partnerName}…", color = Color.White)
                                 }
-                                CoopNative.PAIR_PAIRED -> Text("✓ Associé avec ${st.partnerName}", color = Color(0xFF81C784), fontWeight = FontWeight.SemiBold)
+                                CoopNative.PAIR_PAIRED -> {
+                                    Text("✓ Associé avec ${st.partnerName}", color = Color(0xFF81C784), fontWeight = FontWeight.SemiBold)
+                                    Button(::start) { Text("Ajouter un autre joueur") }
+                                }
                                 CoopNative.PAIR_FAILED -> {
                                     Text(failText(st.pairFail), color = Color.White.copy(alpha = 0.7f))
                                     Button(::start) { Text("Réessayer") }
@@ -261,12 +267,12 @@ class CoopActivity : ComponentActivity() {
         1 -> "L'autre appareil a une version de la coop différente : mets à jour les deux apps."
         2 -> "L'autre joueur n'a pas le même jeu (ou pas la même version)."
         3 -> "C'est la même sauvegarde des deux côtés : chacun doit avoir sa propre partie."
-        4 -> "Cette partie a déjà un partenaire."
+        4 -> "Le groupe est complet (4 joueurs au plus)."
         5 -> "L'association a été refusée."
         7 -> "Pas de réponse à temps."
         8 -> "Ce code d'invitation n'est pas valable."
         9 -> "Choisis d'abord ta partie."
-        else -> if (CoopService.remoteAvailable) "La connexion n'a pas abouti. À distance : l'autre joueur doit avoir « Jouer à deux » ouvert sur l'invitation." else "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
+        else -> if (CoopService.remoteAvailable) "La connexion n'a pas abouti. À distance : l'autre joueur doit avoir « Jouer ensemble » ouvert sur l'invitation." else "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
     }
 
     @Composable

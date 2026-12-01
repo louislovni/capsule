@@ -173,7 +173,7 @@ class MainActivity : ComponentActivity() {
                             null, Modifier.weight(1f)) { BankActivity.open(this@MainActivity, BankActivity.SCREEN_BANK) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HomeTile(Icons.Filled.People, "Jouer à deux", if (CoopService.remoteAvailable) "Près ou à distance" else "Sur le même Wi-Fi", null, Modifier.weight(1f)) {
+                        HomeTile(Icons.Filled.People, "Jouer ensemble", if (CoopService.remoteAvailable) "Près ou à distance" else "Sur le même Wi-Fi", null, Modifier.weight(1f)) {
                             startActivity(Intent(this@MainActivity, CoopActivity::class.java))
                         }
                         HomeTile(Icons.Filled.AccountCircle, "Compte", Cloud.email(this@MainActivity)?.let { "Sauvegardes et banque synchronisées" }

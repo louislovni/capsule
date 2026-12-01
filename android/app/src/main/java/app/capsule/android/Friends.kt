@@ -213,12 +213,12 @@ object Friends {
     /** Asks [f] to join their game with [game] (the same ROM here). */
     fun askToJoin(f: Friend, status: Status, game: Game) {
         outgoing.value = Outgoing.Waiting(f.name)
-        CoopService.partnerKey(app, game) { partner ->
-            when {
-                partner == null -> outgoing.value = Outgoing.Failed("Cette partie ne peut pas jouer à deux (lance-la et sauvegarde une fois).")
-                partner.isNotEmpty() && partner != status.coopKey -> outgoing.value =
-                    Outgoing.Failed("Ta partie a déjà un partenaire de jeu à deux. Oublie-le dans « Jouer à deux », ou prends une autre partie.")
-                else -> sendJoin(f, status, game, already = partner == status.coopKey)
+        CoopService.groupRoom(app, game, status.coopKey) { room ->
+            when (room) {
+                null -> outgoing.value = Outgoing.Failed("Cette partie ne peut pas jouer à deux (lance-la et sauvegarde une fois).")
+                CoopService.GroupRoom.FULL -> outgoing.value =
+                    Outgoing.Failed("Ta partie a déjà 3 partenaires (4 joueurs au plus). Quitte le groupe dans « Jouer ensemble », ou prends une autre partie.")
+                else -> sendJoin(f, status, game, already = room == CoopService.GroupRoom.ALREADY)
             }
         }
     }

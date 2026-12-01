@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// Co-op ("Jouer à deux"): PokeDaisy's co-op link, so two players of Emerald see each other on the map. The
+/// Co-op ("Jouer ensemble"): PokeDaisy's co-op link, so two players of Emerald see each other on the map. The
 /// protocol is in C (Core/coop, the same bytes as PokeDaisy's Android app); this class owns what C can't: the TCP
 /// listener advertised on the Wi-Fi (Bonjour `_pdcoop._tcp`), the browser that finds the other devices, the
 /// connections, and the hand-off of presence updates to and from the game's core.
@@ -32,6 +32,8 @@ final class CoopService: ObservableObject {
     @Published private(set) var pairs: [Pair] = []
     @Published private(set) var linkState = Int32(COOP_LINK_OFF)
     @Published private(set) var linkPartner = ""
+    /// The partners connected now (a group: up to 3).
+    @Published private(set) var linkedCount = 0
     /// The game picked for pairing (or being played) can do co-op.
     @Published private(set) var gameReady = false
 
@@ -73,8 +75,9 @@ final class CoopService: ObservableObject {
 
     // Presence for the game being played (the emulation thread takes it).
     private let inboxLock = NSLock()
-    private var inbox: [[UInt8]] = []
+    private var inbox: [(Int32, [UInt8])] = [] // (the partner's slot, its update)
     private var linkingFlag = false
+    private var focusLinkedFlag = false // the partner the battles and trades go with is connected
 
     /// A monotonic clock in ms, the same for the link and the core's presence.
     static var now: Int64 { Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000) }
@@ -122,14 +125,15 @@ final class CoopService: ObservableObject {
                 guard let ctx = ctx, let address = address else { return -1 }
                 return Unmanaged<CoopService>.fromOpaque(ctx).takeUnretainedValue().dial(address.pointee)
             },
-            presence: { ctx, bytes, n in
-                guard let ctx = ctx, let bytes = bytes else { return }
-                Unmanaged<CoopService>.fromOpaque(ctx).takeUnretainedValue().received(Array(UnsafeBufferPointer(start: bytes, count: n)))
-            },
+            presence: nil,
             message: { ctx, type, bytes, n in
                 guard let ctx = ctx else { return }
                 let payload = bytes.map { Array(UnsafeBufferPointer(start: $0, count: n)) } ?? []
                 Unmanaged<CoopService>.fromOpaque(ctx).takeUnretainedValue().receivedBattle(Int32(type), payload)
+            },
+            presence_from: { ctx, slot, bytes, n in
+                guard let ctx = ctx, let bytes = bytes else { return }
+                Unmanaged<CoopService>.fromOpaque(ctx).takeUnretainedValue().received(slot, Array(UnsafeBufferPointer(start: bytes, count: n)))
             })
         host = secret.withUnsafeBufferPointer { coop_host_new($0.baseAddress, pairsPath, version, io) }
         startListener()
@@ -411,8 +415,10 @@ final class CoopService: ObservableObject {
             listener.service = NWListener.Service(name: lanName, type: "_pdcoop._tcp", domain: nil, txtRecord: txtRecord())
         }
         let linking = coop_link_state(host) == Int32(COOP_LINK_CONNECTED)
+        let focusLinked = coop_link_slot_state(host, coop_link_focus(host)) == Int32(COOP_LINK_CONNECTED)
         inboxLock.lock()
         linkingFlag = linking
+        focusLinkedFlag = focusLinked
         inboxLock.unlock()
         publish()
     }
@@ -439,7 +445,11 @@ final class CoopService: ObservableObject {
             list.append(Pair(index: Int(i), partner: name, current: current))
         }
         let link = coop_link_state(host)
-        let linkName = cString(64) { coop_link_partner(host, $0, 64) }
+        let linkName = cString(200) { coop_link_partner(host, $0, 200) }
+        var connected = 0
+        for slot in 0..<coop_link_count(host) where coop_link_slot_state(host, slot) == Int32(COOP_LINK_CONNECTED) {
+            connected += 1
+        }
         DispatchQueue.main.async {
             if self.pairStep != step { self.pairStep = step }
             if self.pairFail != fail { self.pairFail = fail }
@@ -449,6 +459,7 @@ final class CoopService: ObservableObject {
             if self.pairs != list { self.pairs = list }
             if self.linkState != link { self.linkState = link }
             if self.linkPartner != linkName { self.linkPartner = linkName }
+            if self.linkedCount != connected { self.linkedCount = connected }
         }
     }
 
@@ -519,6 +530,7 @@ final class CoopService: ObservableObject {
             self.inbox.removeAll()
             self.battleInbox.removeAll()
             self.linkingFlag = false
+            self.focusLinkedFlag = false
             self.inboxLock.unlock()
             self.publish()
         }
@@ -533,15 +545,38 @@ final class CoopService: ObservableObject {
         return linkingFlag
     }
 
-    private func received(_ bytes: [UInt8]) {
+    /// The partner the joined battles and trades go with is connected (a group: one of them at a time).
+    var isFocusLinked: Bool {
         inboxLock.lock()
-        if inbox.count < 64 {
-            inbox.append(bytes)
+        defer { inboxLock.unlock() }
+        return focusLinkedFlag
+    }
+
+    private func received(_ slot: Int32, _ bytes: [UInt8]) {
+        inboxLock.lock()
+        if inbox.count < 192 {
+            inbox.append((slot, bytes))
         }
         inboxLock.unlock()
     }
 
-    func takePresence() -> [[UInt8]] {
+    /// The game's core picked another partner for the battles and trades (the nearest one): its messages go there from now
+    /// on, in order with them (one serial queue), and what the last one sent and wasn't taken yet goes.
+    func setFocus(_ slot: Int32) {
+        inboxLock.lock()
+        battleInbox.removeAll()
+        inboxLock.unlock()
+        queue.async {
+            guard let host = self.host else { return }
+            coop_link_set_focus(host, slot)
+            let focusLinked = coop_link_slot_state(host, slot) == Int32(COOP_LINK_CONNECTED)
+            self.inboxLock.lock()
+            self.focusLinkedFlag = focusLinked
+            self.inboxLock.unlock()
+        }
+    }
+
+    func takePresence() -> [(Int32, [UInt8])] {
         inboxLock.lock()
         defer { inboxLock.unlock() }
         let taken = inbox
@@ -764,15 +799,22 @@ final class CoopService: ObservableObject {
         }
     }
 
-    /// The partner key of [game]'s save ("" when it has none, nil when co-op can't use the game), on the main thread.
-    func partnerKey(of game: Game, _ then: @escaping (String?) -> Void) {
+    /// Whether [game]'s save can play with the device [key] (on the main thread): nil when co-op can't use the game,
+    /// .already when it is in the save's group already, .full when the group has 4 players, else .room.
+    enum GroupRoom { case already, room, full }
+    func groupRoom(of game: Game, for key: String, _ then: @escaping (GroupRoom?) -> Void) {
         use(game) { ok in
             guard ok else { then(nil); return }
             self.queue.async {
-                var out = [CChar](repeating: 0, count: 65)
-                let has = self.host.map { coop_pairs_current_partner($0, &out) } ?? false
-                let key = has ? String(cString: out) : ""
-                DispatchQueue.main.async { then(key) }
+                var room: GroupRoom? = nil
+                if let host = self.host {
+                    if coop_pairs_current_has(host, key) {
+                        room = .already
+                    } else {
+                        room = coop_pairs_current_count(host) >= Int32(COOP_GROUP_MAX) ? .full : .room
+                    }
+                }
+                DispatchQueue.main.async { then(room) }
             }
         }
     }

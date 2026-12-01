@@ -2154,7 +2154,9 @@ static void run_game(const char *path, int maxFrames, const char *shot, bool fro
                                      (void (*)(void))dlsym(core.dl, "retro_pd_coop_stop"),
                                      (void (*)(int, const uint8_t *, size_t))dlsym(core.dl, "retro_pd_coop_battle_in"),
                                      (int (*)(int *, uint8_t *, int))dlsym(core.dl, "retro_pd_coop_battle_out"),
-                                     (void (*)(int))dlsym(core.dl, "retro_pd_coop_battle_link")};
+                                     (void (*)(int))dlsym(core.dl, "retro_pd_coop_battle_link"),
+                                     (void (*)(int, const uint8_t *, size_t, uint32_t))dlsym(core.dl, "retro_pd_coop_receive_slot"),
+                                     (int (*)(void))dlsym(core.dl, "retro_pd_coop_focus")};
     capsule_coop_game(rom, romSize, sav, &coop);
   }
 #endif

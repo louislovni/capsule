@@ -48,6 +48,13 @@ typedef struct {
 	long long pairedAt;
 } pair_t;
 
+typedef struct {
+	uint8_t peer[32];
+	int state;
+	bool live, helloOk;
+	int64_t helloDeadline, retryAt, backoff;
+} link_t;
+
 struct coop_host {
 	uint8_t secret[32], pub[32];
 	coop_io io;
@@ -70,12 +77,10 @@ struct coop_host {
 	bool pairingOpen;
 	uint8_t accepted[MAX_ALLOWED][32];
 	int naccepted;
-	// a dial under way
-	bool dialing;
-	uint8_t dialPeer[32];
 	// pairing
 	int step, fail;
 	bool pairOpened, joining, iAccepted, theyAccepted, havePeer, haveTheirHello;
+	uint8_t joinPeer[32];
 	uint8_t peer[32];
 	coop_hello theirHello;
 	struct {
@@ -84,12 +89,11 @@ struct coop_host {
 		int64_t deadline;
 	} candidates[4];
 	int64_t confirmDeadline;
-	// the link
-	int linkState;
-	int linkPair; // -1 none
-	bool live, helloOk;
-	int64_t helloDeadline, retryAt;
-	int64_t backoff;
+	// the link: one to each partner of the game's save (a group of up to 4 players), slot = its place here
+	bool linkOn;
+	link_t links[COOP_GROUP_MAX];
+	int nlinks;
+	int focus; // the link the joined battles and trades go with
 };
 
 /* ---- helpers ---- */
@@ -241,7 +245,7 @@ static int pair_for_save(const coop_host* h, const coop_save_id* s) {
 static void on_connected(coop_host* h, const uint8_t peer[32], bool pending, int64_t now);
 static void on_frame(coop_host* h, const uint8_t peer[32], const uint8_t* b, size_t n, int64_t now);
 static void on_disconnected(coop_host* h, const uint8_t peer[32], int code, int64_t now);
-static void on_dial_failed(coop_host* h, int code, int64_t now);
+static void on_dial_failed(coop_host* h, const uint8_t peer[32], int code, int64_t now);
 
 static int64_t sNow; // the time of the call being handled (the channel's callbacks have none)
 
@@ -316,8 +320,7 @@ static void ch_opened(void* ctx, coop_channel* ch, const uint8_t remote[32]) {
 	if (c->pending) {
 		c->pendingSince = sNow;
 	}
-	if (c->outgoing && h->dialing && key_eq(h->dialPeer, remote)) {
-		h->dialing = false;
+	if (c->outgoing) {
 		// The other attempts of this dial go.
 		for (int i = 0; i < MAX_CONNS; i++) {
 			conn_t* o = &h->conns[i];
@@ -351,10 +354,11 @@ static void ch_frame(void* ctx, coop_channel* ch, const uint8_t* b, size_t n) {
 	on_frame(h, peer, b, n, sNow);
 }
 
-static bool dial_still_going(coop_host* h) {
+/* A dial to [peer] still under way (an attempt not connected yet). */
+static bool dial_busy(coop_host* h, const uint8_t peer[32]) {
 	for (int i = 0; i < MAX_CONNS; i++) {
 		conn_t* o = &h->conns[i];
-		if (o->used && o->outgoing && !o->registered && !o->ch.done && key_eq(o->expect, h->dialPeer)) {
+		if (o->used && o->outgoing && !o->registered && !o->ch.done && key_eq(o->expect, peer)) {
 			return true;
 		}
 	}
@@ -370,9 +374,8 @@ static void conn_ended(coop_host* h, conn_t* c, int code, bool closeSocket) {
 	free_conn(h, c, closeSocket);
 	if (wasRegistered) {
 		on_disconnected(h, peer, code, sNow);
-	} else if (outgoing && h->dialing && key_eq(h->dialPeer, peer) && !dial_still_going(h)) {
-		h->dialing = false;
-		on_dial_failed(h, code, sNow);
+	} else if (outgoing && !dial_busy(h, peer) && !registered(h, peer)) {
+		on_dial_failed(h, peer, code, sNow);
 	}
 }
 
@@ -508,9 +511,6 @@ static void disconnect_peer(coop_host* h, const uint8_t peer[32], int code) {
 			free_conn(h, c, true);
 		}
 	}
-	if (h->dialing && key_eq(h->dialPeer, peer)) {
-		h->dialing = false;
-	}
 }
 
 static bool send_to(coop_host* h, const uint8_t peer[32], int type, const uint8_t* payload, size_t n) {
@@ -560,8 +560,6 @@ static bool dial(coop_host* h, const uint8_t peer[32], const coop_ticket* t, int
 	if (!n) {
 		return false;
 	}
-	h->dialing = true;
-	memcpy(h->dialPeer, peer, 32);
 	int started = 0;
 	for (int i = 0; i < n; i++) {
 		int id = h->io.dial(h->io.ctx, &list[i]);
@@ -579,9 +577,6 @@ static bool dial(coop_host* h, const uint8_t peer[32], const coop_ticket* t, int
 		size_t pl = coop_prologue(COOP_PATH_TCP, NULL, pro);
 		coop_channel_init(&c->ch, true, h->secret, peer, pro, pl, now, channel_events(h));
 		started++;
-	}
-	if (!started) {
-		h->dialing = false;
 	}
 	return started > 0;
 }
@@ -658,13 +653,11 @@ static void pairing_reset(coop_host* h) {
 	h->fail = COOP_FAIL_NONE;
 }
 
-static void allowed_all_pairs(coop_host* h, bool open) {
-	uint8_t list[MAX_PAIRS][32];
-	for (int i = 0; i < h->npairs; i++) {
-		memcpy(list[i], h->pairs[i].partner, 32);
-	}
-	set_policy(h, (const uint8_t (*)[32]) list, h->npairs, open);
-}
+static void update_policy(coop_host* h);
+static int pairs_of_save(const coop_host* h);
+static pair_t* pair_with(coop_host* h, const uint8_t peer[32]);
+static void link_add(coop_host* h, const uint8_t peer[32], int64_t now);
+static void send_group_all(coop_host* h);
 
 void coop_pair_open(coop_host* h, int64_t now) {
 	(void) now;
@@ -676,13 +669,13 @@ void coop_pair_open(coop_host* h, int64_t now) {
 		pair_fail(h, COOP_FAIL_NO_GAME);
 		return;
 	}
-	if (pair_for_save(h, &h->save) >= 0) {
-		pair_fail(h, COOP_FAIL_SAVE_ALREADY_PAIRED);
+	if (pairs_of_save(h) >= COOP_GROUP_MAX) {
+		pair_fail(h, COOP_FAIL_SAVE_ALREADY_PAIRED); // the group is full (4 players)
 		return;
 	}
 	h->pairOpened = true;
-	allowed_all_pairs(h, true);
 	h->step = COOP_PAIR_INVITING;
+	update_policy(h);
 }
 
 static bool pair_dial(coop_host* h, const coop_ticket* t, int64_t now) {
@@ -695,6 +688,7 @@ static bool pair_dial(coop_host* h, const coop_ticket* t, int64_t now) {
 		return false;
 	}
 	h->joining = true;
+	memcpy(h->joinPeer, t->peer, 32);
 	if (!dial(h, t->peer, t, now)) {
 		pair_fail(h, COOP_FAIL_NETWORK);
 		return false;
@@ -726,12 +720,13 @@ static void pair_finish(coop_host* h) {
 	if (!h->haveTheirHello || !h->havePeer) {
 		return;
 	}
-	if (pair_for_save(h, &h->save) >= 0 || h->npairs >= MAX_PAIRS) {
+	pair_t* p = pair_with(h, h->peer);
+	if (!p && (pairs_of_save(h) >= COOP_GROUP_MAX || h->npairs >= MAX_PAIRS)) {
 		disconnect_peer(h, h->peer, COOP_CLOSED);
 		pair_fail(h, COOP_FAIL_SAVE_ALREADY_PAIRED);
 		return;
 	}
-	pair_t* p = &h->pairs[h->npairs++];
+	if (!p) p = &h->pairs[h->npairs++];
 	memset(p, 0, sizeof *p);
 	p->own = h->save;
 	p->partnerSave = h->theirHello.save;
@@ -742,6 +737,12 @@ static void pair_finish(coop_host* h) {
 	pairs_save(h);
 	accept_peer(h, h->peer);
 	h->step = COOP_PAIR_PAIRED;
+	update_policy(h);
+	// Playing already (a group growing): the new partner's link starts on this connection, and the others hear of it.
+	if (h->linkOn) {
+		link_add(h, h->peer, sNow);
+		send_group_all(h);
+	}
 }
 
 void coop_pair_accept(coop_host* h, int64_t now) {
@@ -768,7 +769,6 @@ void coop_pair_deny(coop_host* h, int64_t now) {
 }
 
 void coop_pair_close(coop_host* h) {
-	allowed_all_pairs(h, false);
 	if (h->havePeer && h->step != COOP_PAIR_PAIRED) {
 		disconnect_peer(h, h->peer, COOP_CLOSED);
 	}
@@ -782,6 +782,7 @@ void coop_pair_close(coop_host* h) {
 	if (h->step != COOP_PAIR_PAIRED && h->step != COOP_PAIR_FAILED) {
 		h->step = COOP_PAIR_IDLE;
 	}
+	update_policy(h);
 }
 
 int coop_pair_step(const coop_host* h) { return h->step; }
@@ -983,121 +984,294 @@ static void pairing_tick(coop_host* h, int64_t now) {
 	}
 }
 
-/* ---- the link (CoopLinkImpl) ---- */
+/* ---- the link (CoopLinkImpl), one to each partner of the game's save ---- */
 
-static int64_t backoff_next(coop_host* h) {
-	int64_t b = h->backoff ? h->backoff : BACKOFF_START_MS;
-	h->backoff = b * 2 > BACKOFF_MAX_MS ? BACKOFF_MAX_MS : b * 2;
+static int64_t backoff_next(link_t* l) {
+	int64_t b = l->backoff ? l->backoff : BACKOFF_START_MS;
+	l->backoff = b * 2 > BACKOFF_MAX_MS ? BACKOFF_MAX_MS : b * 2;
 	uint32_t r;
 	coop_random(&r, sizeof r);
 	int64_t jitter = (int64_t) (r % 401) - 200; // +-20 %
 	return b + b * jitter / 1000;
 }
 
-static void link_connected(coop_host* h, const uint8_t peer[32], int64_t now);
+static int link_of(const coop_host* h, const uint8_t peer[32]) {
+	for (int i = 0; i < h->nlinks; i++) {
+		if (key_eq(h->links[i].peer, peer)) {
+			return i;
+		}
+	}
+	return -1;
+}
 
-static void link_dial(coop_host* h, int64_t now) {
-	if (h->linkPair < 0 || h->dialing) {
+/* The pair of the game's save with [peer]. */
+static pair_t* pair_with(coop_host* h, const uint8_t peer[32]) {
+	for (int i = 0; i < h->npairs; i++) {
+		if (coop_save_equal(&h->pairs[i].own, &h->save) && key_eq(h->pairs[i].partner, peer)) {
+			return &h->pairs[i];
+		}
+	}
+	return NULL;
+}
+
+static int pairs_of_save(const coop_host* h) {
+	int n = 0;
+	for (int i = 0; h->haveGame && i < h->npairs; i++) {
+		n += coop_save_equal(&h->pairs[i].own, &h->save);
+	}
+	return n;
+}
+
+/* Who may connect: the link's partners, and every pair's while pairing is open (a pair reconnecting is no joiner). */
+static void update_policy(coop_host* h) {
+	uint8_t list[MAX_ALLOWED][32];
+	int n = 0;
+	for (int i = 0; h->linkOn && i < h->nlinks && n < MAX_ALLOWED; i++) {
+		memcpy(list[n++], h->links[i].peer, 32);
+	}
+	bool open = h->pairOpened && h->step != COOP_PAIR_PAIRED && h->step != COOP_PAIR_FAILED;
+	for (int i = 0; open && i < h->npairs && n < MAX_ALLOWED; i++) {
+		if (!in_list(list, n, h->pairs[i].partner)) {
+			memcpy(list[n++], h->pairs[i].partner, 32);
+		}
+	}
+	set_policy(h, (const uint8_t (*)[32]) list, n, open);
+}
+
+static void link_connected(coop_host* h, int li, int64_t now);
+
+static void link_dial(coop_host* h, int li, int64_t now) {
+	link_t* l = &h->links[li];
+	if (dial_busy(h, l->peer) || registered(h, l->peer)) {
 		return;
 	}
-	pair_t* p = &h->pairs[h->linkPair];
-	if (registered(h, p->partner)) {
-		return;
-	}
+	pair_t* p = pair_with(h, l->peer);
 	coop_ticket t, *tp = NULL;
-	if (p->ticket[0] && coop_ticket_decode(p->ticket, &t) && key_eq(t.peer, p->partner)) {
+	if (p && p->ticket[0] && coop_ticket_decode(p->ticket, &t) && key_eq(t.peer, l->peer)) {
 		tp = &t;
 	}
-	if (!dial(h, p->partner, tp, now)) {
+	if (!dial(h, l->peer, tp, now)) {
 		// Nowhere to dial yet (no address known): wait for the partner to dial in or to show up on the LAN.
-		h->retryAt = now + backoff_next(h);
+		l->retryAt = now + backoff_next(l);
+	}
+}
+
+/* A link to [peer] (a partner of the game's save) while the links run: started at once. */
+static void link_add(coop_host* h, const uint8_t peer[32], int64_t now) {
+	if (!h->linkOn || link_of(h, peer) >= 0 || h->nlinks >= COOP_GROUP_MAX) {
+		return;
+	}
+	link_t* l = &h->links[h->nlinks++];
+	memset(l, 0, sizeof *l);
+	memcpy(l->peer, peer, 32);
+	l->state = COOP_LINK_CONNECTING;
+	update_policy(h);
+	conn_t* c = registered(h, peer);
+	if (c) {
+		// Still connected from the pairing (or a game before): the HELLOs again on it.
+		c->pending = false;
+		link_connected(h, h->nlinks - 1, now);
+	} else {
+		link_dial(h, h->nlinks - 1, now);
 	}
 }
 
 void coop_link_start(coop_host* h, int64_t now) {
 	sNow = now;
 	coop_link_stop(h);
-	int p = h->haveGame ? pair_for_save(h, &h->save) : -1;
-	h->linkPair = p;
-	if (p < 0) {
-		h->linkState = COOP_LINK_OFF;
+	if (!h->haveGame || pairs_of_save(h) == 0) {
 		return;
 	}
-	h->backoff = 0;
-	uint8_t list[1][32];
-	memcpy(list[0], h->pairs[p].partner, 32);
-	set_policy(h, (const uint8_t (*)[32]) list, 1, false);
-	h->linkState = COOP_LINK_CONNECTING;
-	conn_t* c = registered(h, h->pairs[p].partner);
-	if (c) {
-		// Still connected from the pairing (or a game before): the HELLOs again on it.
-		c->pending = false;
-		link_connected(h, h->pairs[p].partner, now);
-	} else {
-		link_dial(h, now);
+	h->linkOn = true;
+	h->focus = 0;
+	for (int i = 0; i < h->npairs; i++) {
+		if (coop_save_equal(&h->pairs[i].own, &h->save)) {
+			link_add(h, h->pairs[i].partner, now);
+		}
 	}
+}
+
+/* Ends link [li]'s connection (a BYE first when it was up). */
+static void link_close(coop_host* h, int li) {
+	link_t* l = &h->links[li];
+	if (l->helloOk) {
+		send_to(h, l->peer, COOP_MSG_BYE, NULL, 0);
+	}
+	disconnect_peer(h, l->peer, COOP_CLOSED);
 }
 
 void coop_link_stop(coop_host* h) {
-	if (h->linkPair >= 0 && h->linkPair < h->npairs) {
-		const uint8_t* partner = h->pairs[h->linkPair].partner;
-		if (h->helloOk) {
-			send_to(h, partner, COOP_MSG_BYE, NULL, 0);
-		}
-		disconnect_peer(h, partner, COOP_CLOSED);
+	for (int i = 0; i < h->nlinks; i++) {
+		link_close(h, i);
 	}
-	h->linkPair = -1;
-	h->live = h->helloOk = false;
-	h->linkState = COOP_LINK_OFF;
-	set_policy(h, NULL, 0, false);
+	h->nlinks = 0;
+	h->linkOn = false;
+	h->focus = 0;
+	update_policy(h);
 }
 
-int coop_link_state(const coop_host* h) { return h->linkState; }
+int coop_link_state(const coop_host* h) {
+	if (!h->linkOn || !h->nlinks) {
+		return COOP_LINK_OFF;
+	}
+	bool connecting = false;
+	for (int i = 0; i < h->nlinks; i++) {
+		if (h->links[i].state == COOP_LINK_CONNECTED) return COOP_LINK_CONNECTED;
+		connecting |= h->links[i].state == COOP_LINK_CONNECTING;
+	}
+	return connecting ? COOP_LINK_CONNECTING : COOP_LINK_DISCONNECTED;
+}
 
-void coop_link_partner(const coop_host* h, char* name, size_t size) {
-	if (h->linkPair < 0) {
+int coop_link_count(const coop_host* h) { return h->linkOn ? h->nlinks : 0; }
+
+int coop_link_slot_state(const coop_host* h, int slot) {
+	return h->linkOn && slot >= 0 && slot < h->nlinks ? h->links[slot].state : COOP_LINK_OFF;
+}
+
+void coop_link_slot_name(const coop_host* h, int slot, char* name, size_t size) {
+	const pair_t* p = NULL;
+	if (h->linkOn && slot >= 0 && slot < h->nlinks) {
+		p = pair_with((coop_host*) h, h->links[slot].peer);
+	}
+	if (!p) {
 		if (size) name[0] = 0;
 		return;
 	}
-	name_utf8(h->pairs[h->linkPair].partnerSave.name, name, size);
+	name_utf8(p->partnerSave.name, name, size);
 }
 
-bool coop_link_send_presence(coop_host* h, const uint8_t* bytes, size_t n) {
-	if (h->linkState != COOP_LINK_CONNECTED || h->linkPair < 0) {
-		return false;
+void coop_link_partner(const coop_host* h, char* name, size_t size) {
+	if (!size) return;
+	name[0] = 0;
+	for (int i = 0; h->linkOn && i < h->nlinks; i++) {
+		char one[64];
+		coop_link_slot_name(h, i, one, sizeof one);
+		if (!one[0]) continue;
+		size_t used = strlen(name);
+		snprintf(name + used, size - used, "%s%s", used ? ", " : "", one);
 	}
-	return send_to(h, h->pairs[h->linkPair].partner, COOP_PRESENCE_TYPE, bytes, n);
+}
+
+void coop_link_set_focus(coop_host* h, int slot) {
+	if (slot >= 0 && slot < COOP_GROUP_MAX) h->focus = slot;
+}
+
+int coop_link_focus(const coop_host* h) { return h->focus; }
+
+bool coop_link_send_presence(coop_host* h, const uint8_t* bytes, size_t n) {
+	bool any = false;
+	for (int i = 0; h->linkOn && i < h->nlinks; i++) {
+		if (h->links[i].state == COOP_LINK_CONNECTED) {
+			any |= send_to(h, h->links[i].peer, COOP_PRESENCE_TYPE, bytes, n);
+		}
+	}
+	return any;
 }
 
 bool coop_link_send(coop_host* h, int type, const uint8_t* bytes, size_t n) {
-	if (type < COOP_BATTLE_FIRST_TYPE || type > COOP_BATTLE_LAST_TYPE || !h->helloOk || h->linkState != COOP_LINK_CONNECTED ||
-	    h->linkPair < 0) {
+	if (type < COOP_BATTLE_FIRST_TYPE || type > COOP_BATTLE_LAST_TYPE || !h->linkOn || h->focus >= h->nlinks) {
 		return false;
 	}
-	return send_to(h, h->pairs[h->linkPair].partner, type, bytes, n);
+	link_t* l = &h->links[h->focus];
+	if (!l->helloOk || l->state != COOP_LINK_CONNECTED) {
+		return false;
+	}
+	return send_to(h, l->peer, type, bytes, n);
 }
 
-static void link_drop(coop_host* h, int64_t now) {
-	h->live = h->helloOk = false;
-	h->linkState = COOP_LINK_DISCONNECTED;
-	h->retryAt = now + backoff_next(h);
+static void link_drop(coop_host* h, int li, int64_t now) {
+	link_t* l = &h->links[li];
+	l->live = l->helloOk = false;
+	l->state = COOP_LINK_DISCONNECTED;
+	l->retryAt = now + backoff_next(l);
 }
 
-static void link_connected(coop_host* h, const uint8_t peer[32], int64_t now) {
-	pair_t* p = &h->pairs[h->linkPair];
-	if (!key_eq(peer, p->partner)) {
-		disconnect_peer(h, peer, COOP_NOT_ALLOWED);
+static void link_connected(coop_host* h, int li, int64_t now) {
+	link_t* l = &h->links[li];
+	l->live = true;
+	l->helloOk = false;
+	l->helloDeadline = now + HELLO_TIMEOUT_MS;
+	send_hello(h, l->peer);
+}
+
+/* This game's group as COOP_MSG_GROUP has it: the save's partners (not the one it goes to). */
+static void send_group(coop_host* h, const uint8_t to[32]) {
+	coop_member m[COOP_GROUP_MAX];
+	int n = 0;
+	for (int i = 0; i < h->npairs && n < COOP_GROUP_MAX; i++) {
+		pair_t* p = &h->pairs[i];
+		if (!coop_save_equal(&p->own, &h->save) || key_eq(p->partner, to)) continue;
+		memset(&m[n], 0, sizeof m[n]);
+		memcpy(m[n].peer, p->partner, 32);
+		m[n].save = p->partnerSave;
+		m[n].female = p->female;
+		snprintf(m[n].ticket, sizeof m[n].ticket, "%s", p->ticket);
+		n++;
+	}
+	uint8_t buf[COOP_GROUP_BYTES];
+	size_t len = coop_group_encode(m, n, buf);
+	send_to(h, to, COOP_MSG_GROUP, buf, len);
+}
+
+static void send_group_all(coop_host* h) {
+	for (int i = 0; h->linkOn && i < h->nlinks; i++) {
+		if (h->links[i].helloOk) send_group(h, h->links[i].peer);
+	}
+}
+
+/* A partner's group: its other partners become this save's too (it vouches for them), up to COOP_GROUP_MAX. */
+static void group_received(coop_host* h, const uint8_t* b, size_t n, int64_t now) {
+	coop_member m[COOP_GROUP_MAX];
+	int count;
+	if (!coop_group_decode(b, n, m, &count)) {
 		return;
 	}
-	h->live = true;
-	h->helloOk = false;
-	h->helloDeadline = now + HELLO_TIMEOUT_MS;
-	send_hello(h, peer);
+	bool added = false;
+	for (int i = 0; i < count; i++) {
+		if (key_eq(m[i].peer, h->pub) || coop_save_equal(&m[i].save, &h->save) || pair_with(h, m[i].peer) ||
+		    pairs_of_save(h) >= COOP_GROUP_MAX || h->npairs >= MAX_PAIRS) {
+			continue;
+		}
+		pair_t* p = &h->pairs[h->npairs++];
+		memset(p, 0, sizeof *p);
+		p->own = h->save;
+		p->partnerSave = m[i].save;
+		memcpy(p->partner, m[i].peer, 32);
+		p->female = m[i].female;
+		set_ticket(p->ticket, m[i].ticket);
+		p->pairedAt = (long long) now;
+		added = true;
+		link_add(h, m[i].peer, now);
+	}
+	if (added) {
+		pairs_save(h);
+		send_group_all(h);
+	}
 }
 
-static void link_frame(coop_host* h, const uint8_t from[32], const uint8_t* b, size_t n, int64_t now) {
-	pair_t* p = &h->pairs[h->linkPair];
-	if (!key_eq(from, p->partner)) {
+/* Removes the game's save's pair with [peer] (it left the group). */
+static void pair_drop_peer(coop_host* h, const uint8_t peer[32]) {
+	for (int i = 0; i < h->npairs; i++) {
+		if (coop_save_equal(&h->pairs[i].own, &h->save) && key_eq(h->pairs[i].partner, peer)) {
+			memmove(&h->pairs[i], &h->pairs[i + 1], sizeof h->pairs[0] * (size_t) (h->npairs - i - 1));
+			h->npairs--;
+			pairs_save(h);
+			return;
+		}
+	}
+}
+
+static void link_remove(coop_host* h, int li) {
+	memmove(&h->links[li], &h->links[li + 1], sizeof h->links[0] * (size_t) (h->nlinks - li - 1));
+	h->nlinks--;
+	if (h->focus >= h->nlinks) h->focus = 0;
+	update_policy(h);
+}
+
+static void link_frame(coop_host* h, int li, const uint8_t* b, size_t n, int64_t now) {
+	link_t* l = &h->links[li];
+	pair_t* p = pair_with(h, l->peer);
+	if (!p) {
 		return;
 	}
 	const uint8_t* payload;
@@ -1110,69 +1284,88 @@ static void link_frame(coop_host* h, const uint8_t from[32], const uint8_t* b, s
 		}
 		if (hello.protocol != COOP_PROTOCOL || !coop_rom_accepted(hello.romSha1) || memcmp(hello.romSha1, h->rom, 20) ||
 		    !coop_save_equal(&hello.save, &p->partnerSave)) {
-			disconnect_peer(h, from, COOP_CLOSED);
-			link_drop(h, now);
+			disconnect_peer(h, l->peer, COOP_CLOSED);
+			link_drop(h, li, now);
 			return;
 		}
 		// The partner's first HELLO is answered with ours once more: it may have missed the one sent on connecting
 		// (it arrives while that side is still finishing the pairing). Only the first: two answers never ping-pong.
-		bool first = !h->helloOk;
-		h->helloOk = true;
-		h->linkState = COOP_LINK_CONNECTED;
-		h->backoff = 0;
+		bool first = !l->helloOk;
+		l->helloOk = true;
+		l->state = COOP_LINK_CONNECTED;
+		l->backoff = 0;
 		if (first) {
-			send_hello(h, from);
+			send_hello(h, l->peer);
+			send_group(h, l->peer);
 		}
 		if (hello.ticket[0] && strcmp(hello.ticket, p->ticket)) {
 			set_ticket(p->ticket, hello.ticket);
 			pairs_save(h);
 		}
 	} else if (type == COOP_MSG_BYE) {
-		disconnect_peer(h, from, COOP_CLOSED);
-		link_drop(h, now);
-	} else if (type >= COOP_FIRST_APP_TYPE && h->helloOk) {
-		if (type == COOP_PRESENCE_TYPE && h->io.presence) {
-			h->io.presence(h->io.ctx, payload, len);
-		} else if (type >= COOP_BATTLE_FIRST_TYPE && type <= COOP_BATTLE_LAST_TYPE && h->io.message) {
+		disconnect_peer(h, l->peer, COOP_CLOSED);
+		link_drop(h, li, now);
+	} else if (type == COOP_MSG_GROUP && l->helloOk) {
+		group_received(h, payload, len, now);
+	} else if (type == COOP_MSG_LEAVE && l->helloOk) {
+		uint8_t peer[32];
+		memcpy(peer, l->peer, 32);
+		disconnect_peer(h, peer, COOP_CLOSED);
+		link_remove(h, li);
+		pair_drop_peer(h, peer);
+	} else if (type >= COOP_FIRST_APP_TYPE && l->helloOk) {
+		if (type == COOP_PRESENCE_TYPE) {
+			if (h->io.presence_from) {
+				h->io.presence_from(h->io.ctx, li, payload, len);
+			} else if (h->io.presence && li == 0) {
+				h->io.presence(h->io.ctx, payload, len);
+			}
+		} else if (type >= COOP_BATTLE_FIRST_TYPE && type <= COOP_BATTLE_LAST_TYPE && h->io.message && li == h->focus) {
 			h->io.message(h->io.ctx, type, payload, len);
 		}
 	}
 }
 
 static void link_tick(coop_host* h, int64_t now) {
-	if (h->linkPair < 0 || h->linkState == COOP_LINK_OFF) {
-		return;
-	}
-	if (h->live && !h->helloOk && now >= h->helloDeadline) {
-		disconnect_peer(h, h->pairs[h->linkPair].partner, COOP_TIMEOUT);
-		link_drop(h, now);
-		return;
-	}
-	if (!h->live && !h->dialing && now >= h->retryAt) {
-		h->linkState = h->linkState == COOP_LINK_CONNECTED ? COOP_LINK_DISCONNECTED : h->linkState;
-		link_dial(h, now);
+	for (int i = 0; h->linkOn && i < h->nlinks; i++) {
+		link_t* l = &h->links[i];
+		if (l->live && !l->helloOk && now >= l->helloDeadline) {
+			disconnect_peer(h, l->peer, COOP_TIMEOUT);
+			link_drop(h, i, now);
+			continue;
+		}
+		if (!l->live && !dial_busy(h, l->peer) && now >= l->retryAt) {
+			l->state = l->state == COOP_LINK_CONNECTED ? COOP_LINK_DISCONNECTED : l->state;
+			link_dial(h, i, now);
+		}
 	}
 }
 
-/* ---- dispatch ---- */
+/* ---- dispatch: the pairing's peers to the pairing, the links' to their link ---- */
+
+static bool pairing_peer(coop_host* h, const uint8_t peer[32]) {
+	return pairing_active(h) && ((h->havePeer && key_eq(peer, h->peer)) || candidate_of(h, peer) >= 0);
+}
 
 static void on_connected(coop_host* h, const uint8_t peer[32], bool pending, int64_t now) {
-	if (pairing_active(h)) {
+	int li = h->linkOn ? link_of(h, peer) : -1;
+	if (li >= 0 && !pending) {
+		link_connected(h, li, now);
+	} else if (pairing_active(h)) {
 		pairing_connected(h, peer, pending, now);
-	} else if (h->linkPair >= 0) {
-		link_connected(h, peer, now);
 	} else {
 		disconnect_peer(h, peer, COOP_NOT_ALLOWED);
 	}
 }
 
 static void on_frame(coop_host* h, const uint8_t peer[32], const uint8_t* b, size_t n, int64_t now) {
-	if (pairing_active(h)) {
-		if ((h->havePeer && key_eq(peer, h->peer)) || candidate_of(h, peer) >= 0) {
-			pairing_frame(h, peer, b, n);
-		}
-	} else if (h->linkPair >= 0) {
-		link_frame(h, peer, b, n, now);
+	if (pairing_peer(h, peer)) {
+		pairing_frame(h, peer, b, n);
+		return;
+	}
+	int li = h->linkOn ? link_of(h, peer) : -1;
+	if (li >= 0) {
+		link_frame(h, li, b, n, now);
 	}
 }
 
@@ -1183,24 +1376,24 @@ static void on_disconnected(coop_host* h, const uint8_t peer[32], int code, int6
 	if (pairing_active(h)) {
 		int ci = candidate_of(h, peer);
 		if (ci >= 0) h->candidates[ci].used = false;
-		if (!h->havePeer || !key_eq(peer, h->peer)) {
-			return;
-		}
-		if (h->step == COOP_PAIR_CONFIRM || h->step == COOP_PAIR_WAITING || (h->joining && ci >= 0)) {
+		if (h->havePeer && key_eq(peer, h->peer) &&
+		    (h->step == COOP_PAIR_CONFIRM || h->step == COOP_PAIR_WAITING || (h->joining && ci >= 0))) {
 			pair_fail(h, fail_for(code));
 		}
-	} else if (h->linkPair >= 0 && key_eq(peer, h->pairs[h->linkPair].partner)) {
-		link_drop(h, now);
+	}
+	int li = h->linkOn ? link_of(h, peer) : -1;
+	if (li >= 0) {
+		link_drop(h, li, now);
 	}
 }
 
-static void on_dial_failed(coop_host* h, int code, int64_t now) {
-	if (pairing_active(h)) {
-		if (h->joining && h->step == COOP_PAIR_CONNECTING) {
-			pair_fail(h, fail_for(code));
-		}
-	} else if (h->linkPair >= 0 && !h->live) {
-		link_drop(h, now);
+static void on_dial_failed(coop_host* h, const uint8_t peer[32], int code, int64_t now) {
+	if (pairing_active(h) && h->joining && h->step == COOP_PAIR_CONNECTING && key_eq(peer, h->joinPeer)) {
+		pair_fail(h, fail_for(code));
+	}
+	int li = h->linkOn ? link_of(h, peer) : -1;
+	if (li >= 0 && !h->links[li].live) {
+		link_drop(h, li, now);
 	}
 }
 
@@ -1216,7 +1409,6 @@ coop_host* coop_host_new(const uint8_t secret[32], const char* pairsPath, const 
 	h->io = io;
 	snprintf(h->pairsPath, sizeof h->pairsPath, "%s", pairsPath ? pairsPath : "");
 	snprintf(h->appVersion, sizeof h->appVersion, "%s", appVersion && *appVersion ? appVersion : "capsule");
-	h->linkPair = -1;
 	pairs_load(h);
 	return h;
 }
@@ -1327,9 +1519,10 @@ void coop_host_lan_seen(coop_host* h, const char* keyHex, const char* userData, 
 		l->addr = *address;
 		l->hasAddr = true;
 	}
-	// The partner just showed up: dial now rather than at the next retry.
-	if (h->linkPair >= 0 && !h->live && key_eq(peer, h->pairs[h->linkPair].partner)) {
-		h->retryAt = 0;
+	// A partner just showed up: dial now rather than at the next retry.
+	int li = h->linkOn ? link_of(h, peer) : -1;
+	if (li >= 0 && !h->links[li].live) {
+		h->links[li].retryAt = 0;
 	}
 }
 
@@ -1383,18 +1576,33 @@ void coop_pairs_get(const coop_host* h, int i, char* name, size_t size, bool* cu
 	*current = h->haveGame && coop_save_equal(&h->pairs[i].own, &h->save);
 }
 
+/* Leaving a group: every pair of that save goes (the group's other members would give a single one back), and the members
+ * linked now are told (they drop this one). */
 void coop_pairs_remove(coop_host* h, int i) {
 	if (i < 0 || i >= h->npairs) {
 		return;
 	}
-	if (h->linkPair == i) {
+	coop_save_id own = h->pairs[i].own;
+	if (h->haveGame && coop_save_equal(&own, &h->save) && h->linkOn) {
+		for (int k = 0; k < h->nlinks; k++) {
+			if (h->links[k].helloOk) send_to(h, h->links[k].peer, COOP_MSG_LEAVE, NULL, 0);
+		}
 		coop_link_stop(h);
-	} else if (h->linkPair > i) {
-		h->linkPair--;
 	}
-	memmove(&h->pairs[i], &h->pairs[i + 1], sizeof h->pairs[0] * (size_t) (h->npairs - i - 1));
-	h->npairs--;
+	for (int k = h->npairs - 1; k >= 0; k--) {
+		if (coop_save_equal(&h->pairs[k].own, &own)) {
+			memmove(&h->pairs[k], &h->pairs[k + 1], sizeof h->pairs[0] * (size_t) (h->npairs - k - 1));
+			h->npairs--;
+		}
+	}
 	pairs_save(h);
 }
 
 bool coop_pairs_has_current(const coop_host* h) { return h->haveGame && pair_for_save(h, &h->save) >= 0; }
+
+int coop_pairs_current_count(const coop_host* h) { return pairs_of_save(h); }
+
+bool coop_pairs_current_has(const coop_host* h, const char* keyHex) {
+	uint8_t peer[32];
+	return h->haveGame && coop_peer_parse(keyHex, peer) && pair_with((coop_host*) h, peer) != NULL;
+}

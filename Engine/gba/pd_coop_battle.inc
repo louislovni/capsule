@@ -898,11 +898,10 @@ static void cb_late_step(void) {
 /* ---- the host's offer ---- */
 static bool cb_nearby(void) {
   int32_t self[PK_PARTNER_SELF_N];
-  if (!pk_partner_self(core, self) || !self[PK_PARTNER_SELF_VALID] || !sm.n)
+  struct coop_update lu;
+  if (!pk_partner_self(core, self) || !self[PK_PARTNER_SELF_VALID] || !sm_last(&sms[coopFocus], coopNow, &lu))
     return false;
-  const struct coop_update *last = &sm.buf[sm.n - 1].u;
-  if (!last->valid || coop_diff(coopNow, sm.buf[sm.n - 1].arrived) > PD_COOP_STALE_MS)
-    return false;
+  const struct coop_update *last = &lu;
   if (self[PK_PARTNER_SELF_GROUP] != last->group || self[PK_PARTNER_SELF_NUM] != last->num)
     return false;
   int dx = self[PK_PARTNER_SELF_FX] / 16 - last->fx / 16, dy = self[PK_PARTNER_SELF_FY] / 16 - last->fy / 16;
@@ -1723,6 +1722,22 @@ static const char *cb_trade_why(void) {
   return tr_why();
 }
 static void cb_trade_start(void) { tr_start(); }
+
+/* A group: the battles and trades go with one partner at a time (pd_coop.inc's focus). It stays while anything with the
+ * current one is under way or owed (a battle, a trade, a catch or a trade not acknowledged yet). */
+static bool cb_focus_locked(void) {
+  return cb.phase != CBP_IDLE || lb.active || lb.pumping || cb.pending || cb.lateGive || cb.unsaved || cb.blackoutOwed ||
+         tr_busy() || tr.pending || tr.doneOwed || tr.unsaved || tr.afterSave;
+}
+
+/* The focus moved to another partner: what was heard from the last one goes (its STATUS, the outbox's messages), and the
+ * link to the new one comes up from scratch (the frontend reports it on its next call). */
+static void cb_focus_changed(void) {
+  cbOut.head = cbOut.tail = cbOut.used = cbOut.count = 0;
+  retro_pd_coop_battle_link(0);
+  cb.partnerFree = cb.partnerReady = false;
+  cb.partnerStory = 0;
+}
 
 #else
 static const char *cb_trade_why(void) { return ""; }

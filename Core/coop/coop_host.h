@@ -29,10 +29,12 @@ typedef struct {
 	/* Starts a TCP connection (IPv4 / IPv6 bytes, a port): its id, the same id space as accepted ones, or -1. Its outcome
 	 * comes back through coop_host_dialed. */
 	int (*dial)(void* ctx, const coop_address* address);
-	/* A presence update from the partner (the game's core takes it). */
+	/* A presence update from the partner (the game's core takes it): only partner 0's when presence_from is NULL. */
 	void (*presence)(void* ctx, const uint8_t* bytes, size_t n);
 	/* A joined-battle message from the partner (types 0x0200-0x02FF: the game's core takes it); NULL = dropped. */
 	void (*message)(void* ctx, int type, const uint8_t* bytes, size_t n);
+	/* A group (up to 4 players): a presence update from the partner at [slot] (0..COOP_GROUP_MAX-1, coop_link_slot_*). */
+	void (*presence_from)(void* ctx, int slot, const uint8_t* bytes, size_t n);
 } coop_io;
 
 coop_host* coop_host_new(const uint8_t secret[32], const char* pairsPath, const char* appVersion, coop_io io);
@@ -119,16 +121,32 @@ void coop_pairs_get(const coop_host* h, int i, char* partnerName, size_t nameSiz
 void coop_pairs_remove(coop_host* h, int i);
 /* The current game's save has a partner. */
 bool coop_pairs_has_current(const coop_host* h);
+/* The current game's save's partners (a group: up to COOP_GROUP_MAX), and whether [keyHex]'s device is one of them. */
+int coop_pairs_current_count(const coop_host* h);
+bool coop_pairs_current_has(const coop_host* h, const char* keyHex);
 
-/* ---- the link to the partner while playing ---- */
+/* ---- the links to the partners while playing ----
+ * A save pairs with up to COOP_GROUP_MAX partners (a group of 4 players): pairing again adds one (COOP_FAIL_SAVE_ALREADY_
+ * PAIRED once the group is full), and the members tell each other of the rest (COOP_MSG_GROUP), so all of them link to
+ * all. coop_pairs_remove leaves the group (every pair of that save). The joined battles and trades go with one partner
+ * at a time, the focus (the game's core picks it: lr_coop_focus). */
 enum { COOP_LINK_OFF, COOP_LINK_CONNECTING, COOP_LINK_CONNECTED, COOP_LINK_DISCONNECTED };
 void coop_link_start(coop_host* h, int64_t now);
 void coop_link_stop(coop_host* h);
+/* CONNECTED as soon as one partner is; else CONNECTING while one tries. */
 int coop_link_state(const coop_host* h);
+/* Every partner's name, ", " between them. */
 void coop_link_partner(const coop_host* h, char* name, size_t nameSize);
-/* A presence update to the partner; false unless connected. */
+/* The partners linked to (their slots), each one's state and name. */
+int coop_link_count(const coop_host* h);
+int coop_link_slot_state(const coop_host* h, int slot);
+void coop_link_slot_name(const coop_host* h, int slot, char* name, size_t nameSize);
+/* The partner the joined-battle messages go to and come from (slot; 0 at the start). */
+void coop_link_set_focus(coop_host* h, int slot);
+int coop_link_focus(const coop_host* h);
+/* A presence update to every partner connected; false when none is. */
 bool coop_link_send_presence(coop_host* h, const uint8_t* bytes, size_t n);
-/* A joined-battle message (types 0x0200-0x02FF, the Android app's CoopBattleWire); false unless connected. */
+/* A joined-battle message (types 0x0200-0x02FF, the Android app's CoopBattleWire) to the focus; false unless connected. */
 #define COOP_BATTLE_FIRST_TYPE 0x0200
 #define COOP_BATTLE_LAST_TYPE 0x02FF
 bool coop_link_send(coop_host* h, int type, const uint8_t* bytes, size_t n);

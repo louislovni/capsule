@@ -101,6 +101,10 @@ bool lr_coop_available(const LRCore* core);
 bool lr_coop_frame(LRCore* core, uint32_t nowMs, uint8_t out[LR_COOP_PRESENCE_SIZE]);
 void lr_coop_receive(LRCore* core, const uint8_t* message, size_t length, uint32_t nowMs);
 void lr_coop_stop(LRCore* core);
+/* A group of up to 4 players: partner [slot] (0..2)'s update, and the partner the joined battles and trades go with now
+ * (lr_coop_battle_in / _out / _link are that one's). */
+void lr_coop_receive_slot(LRCore* core, int slot, const uint8_t* message, size_t length, uint32_t nowMs);
+int lr_coop_focus(const LRCore* core);
 /* Co-op joined battles (English / French Emerald): the partner's messages in (types 0x0200-0x02FF), the game's out
  * (lr_coop_battle_out until it returns 0; its size, -1 if capacity is too small), and the link's state. On the
  * emulation thread, around lr_run_frame. */

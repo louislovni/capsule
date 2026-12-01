@@ -77,6 +77,9 @@ typedef struct {
 	int (*pd_coop_frame)(uint32_t, uint8_t*);
 	void (*pd_coop_receive)(const uint8_t*, size_t, uint32_t);
 	void (*pd_coop_stop)(void);
+	/* A group (up to 3 partners): NULL with an older core (then slot 0 only, focus 0). */
+	void (*pd_coop_receive_slot)(int, const uint8_t*, size_t, uint32_t);
+	int (*pd_coop_focus)(void);
 	/* Co-op joined battles (optional: an older core has none). */
 	void (*pd_coop_battle_in)(int, const uint8_t*, size_t);
 	int (*pd_coop_battle_out)(int*, uint8_t*, int);
@@ -228,6 +231,8 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_coop_frame = dlsym(h, "retro_pd_coop_frame");
 	*(void**) &loaded.pd_coop_receive = dlsym(h, "retro_pd_coop_receive");
 	*(void**) &loaded.pd_coop_stop = dlsym(h, "retro_pd_coop_stop");
+	*(void**) &loaded.pd_coop_receive_slot = dlsym(h, "retro_pd_coop_receive_slot");
+	*(void**) &loaded.pd_coop_focus = dlsym(h, "retro_pd_coop_focus");
 	*(void**) &loaded.pd_coop_battle_in = dlsym(h, "retro_pd_coop_battle_in");
 	*(void**) &loaded.pd_coop_battle_out = dlsym(h, "retro_pd_coop_battle_out");
 	*(void**) &loaded.pd_coop_battle_link = dlsym(h, "retro_pd_coop_battle_link");
@@ -802,6 +807,19 @@ void lr_coop_receive(LRCore* core, const uint8_t* message, size_t length, uint32
 		api.pd_coop_receive(message, length, nowMs);
 	}
 }
+
+void lr_coop_receive_slot(LRCore* core, int slot, const uint8_t* message, size_t length, uint32_t nowMs) {
+	if (!core) {
+		return;
+	}
+	if (api.pd_coop_receive_slot) {
+		api.pd_coop_receive_slot(slot, message, length, nowMs);
+	} else if (slot == 0 && api.pd_coop_receive) {
+		api.pd_coop_receive(message, length, nowMs);
+	}
+}
+
+int lr_coop_focus(const LRCore* core) { return core && api.pd_coop_focus ? api.pd_coop_focus() : 0; }
 
 void lr_coop_battle_in(LRCore* core, int type, const uint8_t* bytes, size_t length) {
 	if (core && api.pd_coop_battle_in) {

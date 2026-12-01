@@ -377,3 +377,71 @@ bool coop_rom_accepted(const uint8_t sha1[20]) {
 	}
 	return false;
 }
+
+size_t coop_group_encode(const coop_member* m, int count, uint8_t* out) {
+	if (count < 0) count = 0;
+	if (count > COOP_GROUP_MAX) count = COOP_GROUP_MAX;
+	size_t at = 0;
+	out[at++] = 1;
+	out[at++] = (uint8_t) count;
+	for (int i = 0; i < count; i++) {
+		memcpy(out + at, m[i].peer, 32);
+		at += 32;
+		out[at++] = (uint8_t) (m[i].save.trainerId >> 8);
+		out[at++] = (uint8_t) m[i].save.trainerId;
+		out[at++] = (uint8_t) (m[i].save.secretId >> 8);
+		out[at++] = (uint8_t) m[i].save.secretId;
+		memcpy(out + at, m[i].save.name, 8);
+		at += 8;
+		out[at++] = m[i].female ? 1 : 0;
+		size_t len = strnlen(m[i].ticket, sizeof m[i].ticket - 1);
+		out[at++] = (uint8_t) (len >> 8);
+		out[at++] = (uint8_t) len;
+		memcpy(out + at, m[i].ticket, len);
+		at += len;
+	}
+	return at;
+}
+
+bool coop_group_decode(const uint8_t* b, size_t n, coop_member* out, int* count) {
+	*count = 0;
+	if (n < 2 || b[0] != 1 || b[1] > COOP_GROUP_MAX) {
+		return false;
+	}
+	int c = b[1];
+	size_t at = 2;
+	for (int i = 0; i < c; i++) {
+		if (n - at < 32 + 4 + 8 + 1 + 2) {
+			return false;
+		}
+		coop_member* m = &out[i];
+		memset(m, 0, sizeof *m);
+		memcpy(m->peer, b + at, 32);
+		at += 32;
+		m->save.trainerId = (uint16_t) (b[at] << 8 | b[at + 1]);
+		m->save.secretId = (uint16_t) (b[at + 2] << 8 | b[at + 3]);
+		at += 4;
+		memcpy(m->save.name, b + at, 8);
+		at += 8;
+		if (b[at] > 1) {
+			return false;
+		}
+		m->female = b[at++] == 1;
+		size_t len = (size_t) b[at] << 8 | b[at + 1];
+		at += 2;
+		if (len >= sizeof m->ticket || n - at < len) {
+			return false;
+		}
+		memcpy(m->ticket, b + at, len);
+		m->ticket[len] = 0;
+		if (memchr(m->ticket, 0, len)) {
+			return false;
+		}
+		at += len;
+	}
+	if (at != n) {
+		return false;
+	}
+	*count = c;
+	return true;
+}

@@ -219,7 +219,7 @@ struct LibraryView: View {
                     }
                     // the fourth tile (the web dex's place before): playing together
                     NavigationLink(value: Route.coop) {
-                        HomeTile(icon: "person.2.wave.2", title: "Jouer à deux", detail: "Près ou à distance")
+                        HomeTile(icon: "person.2.wave.2", title: "Jouer ensemble", detail: "Près ou à distance")
                     }
                 }
                 .buttonStyle(SquishStyle())

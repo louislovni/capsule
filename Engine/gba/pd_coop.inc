@@ -7,6 +7,10 @@
  *   retro_pd_coop_stop()               the link is gone: nothing drawn, nothing kept
  *   retro_pd_coop_available()          1 = the loaded game can (Emerald, FireRed / LeafGreen, any Western language, its
  *                                      heroes found)
+ * A group of up to 4 players: the partners are slots 0..PD_COOP_SLOTS-1 (retro_pd_coop_receive_slot; plain receive is
+ * slot 0), each drawn on the map. The joined battles and the trades go with one of them at a time, the focus
+ * (retro_pd_coop_focus): the nearest one on this map, changed only while no battle or trade is under way; the frontend
+ * carries the battle messages to and from that partner only.
  * `now` is the device's monotonic clock in ms (only differences count; 32 bits wrap).
  *
  * The wire format is the app's (companion/data/coop/Presence.kt's PresenceCodec, 20 bytes, little endian): u8 version 1,
@@ -32,6 +36,7 @@
 #define PD_COOP_MAX_LERP 48
 #define PD_COOP_MAX_FINE 32767
 #define PD_COOP_MAX_LOOK 8
+#define PD_COOP_SLOTS 3
 
 struct coop_update {
   uint32_t t;
@@ -91,34 +96,42 @@ struct coop_entry {
   uint32_t arrived;
 };
 
-static struct {
+struct coop_sm {
   struct coop_entry buf[PD_COOP_RING];
   int n;
   int32_t offsets[PD_COOP_OFFSETS];
   int offCount, offNext;
   uint32_t lastT, lastNow;
   bool hasLastT;
-} sm;
+};
+static struct coop_sm sms[PD_COOP_SLOTS];
+static int coopFocus; // the partner the battles and trades go with
 
 static inline int32_t coop_diff(uint32_t a, uint32_t b) { return (int32_t)(a - b); }
 
-static void sm_reset(void) {
-  sm.n = 0;
-  sm.offCount = sm.offNext = 0;
-  sm.hasLastT = false;
+static void sm_reset1(struct coop_sm *s) {
+  s->n = 0;
+  s->offCount = s->offNext = 0;
+  s->hasLastT = false;
 }
 
-static void sm_drop_front(int k) {
+static void sm_reset(void) {
+  for (int i = 0; i < PD_COOP_SLOTS; i++)
+    sm_reset1(&sms[i]);
+}
+
+static void sm_drop_front(struct coop_sm *s, int k) {
   if (k <= 0)
     return;
-  memmove(sm.buf, sm.buf + k, sizeof(sm.buf[0]) * (size_t)(sm.n - k));
-  sm.n -= k;
+  memmove(s->buf, s->buf + k, sizeof(s->buf[0]) * (size_t)(s->n - k));
+  s->n -= k;
 }
 
-static void sm_push(const struct coop_update *u, uint32_t arrived) {
+#define sm (*s)
+static void sm_push(struct coop_sm *s, const struct coop_update *u, uint32_t arrived) {
   // A sender silent past the stale time may come back on a restarted clock: start over rather than drop it forever.
   if (sm.n && coop_diff(arrived, sm.buf[sm.n - 1].arrived) > PD_COOP_STALE_MS)
-    sm_reset();
+    sm_reset1(s);
   sm.offsets[sm.offNext] = coop_diff(arrived, u->t);
   sm.offNext = (sm.offNext + 1) % PD_COOP_OFFSETS;
   if (sm.offCount < PD_COOP_OFFSETS)
@@ -126,7 +139,7 @@ static void sm_push(const struct coop_update *u, uint32_t arrived) {
   if (sm.n && coop_diff(u->t, sm.buf[sm.n - 1].u.t) <= 0)
     return; // late or a duplicate
   if (sm.n == PD_COOP_RING)
-    sm_drop_front(1);
+    sm_drop_front(s, 1);
   sm.buf[sm.n].u = *u;
   sm.buf[sm.n].arrived = arrived;
   sm.n++;
@@ -156,7 +169,7 @@ static bool coop_first_half(int dx, int dy, int x, int y) {
   return false;
 }
 
-static bool sm_at(uint32_t now, int group, int num, struct coop_place *out) {
+static bool sm_at(struct coop_sm *s, uint32_t now, int group, int num, struct coop_place *out) {
   if (!sm.n)
     return false;
   struct coop_entry *newest = &sm.buf[sm.n - 1];
@@ -209,7 +222,7 @@ static bool sm_at(uint32_t now, int group, int num, struct coop_place *out) {
   x = shown.fx;
   y = shown.fy;
   // Nothing behind the segment being shown is needed again.
-  sm_drop_front(bi < 0 ? sm.n - 1 : (bi - 1 > 0 ? bi - 1 : 0));
+  sm_drop_front(s, bi < 0 ? sm.n - 1 : (bi - 1 > 0 ? bi - 1 : 0));
   if (!shown.valid || shown.group != group || shown.num != num)
     return false;
   bool stepping = coop_first_half(dx, dy, x, y);
@@ -225,6 +238,16 @@ static bool sm_at(uint32_t now, int group, int num, struct coop_place *out) {
   static const int bob[4] = {0, 1, 2, 1};
   out->bob = shown.mode == 4 ? bob[(now / 266u) % 4] : 0;
   out->female = shown.female;
+  return true;
+}
+
+#undef sm
+
+/** Where partner [s] last said it stood (its newest update, not stale): false when not known. */
+static bool sm_last(const struct coop_sm *s, uint32_t now, struct coop_update *u) {
+  if (!s->n || coop_diff(now, s->buf[s->n - 1].arrived) > PD_COOP_STALE_MS || !s->buf[s->n - 1].u.valid)
+    return false;
+  *u = s->buf[s->n - 1].u;
   return true;
 }
 
@@ -324,7 +347,7 @@ static bool coop_kanto(void) {
 
 static uint8_t coopArt[2][PK_PARTNER_ART_BYTES];
 static int coopArtState[2]; // 0 not tried, 1 built, -1 not in this ROM
-static int coopShownArt = -1; // the gender whose art the native side holds
+static int coopShownArt[PD_COOP_SLOTS] = {-1, -1, -1}; // the gender whose art the native side holds, per partner
 
 /** A 16x32 frame (2 x 4 tiles) centred in a 32x32 one (PlayerLook.widen). */
 static void coop_widen(const uint8_t *f, uint8_t *out) {
@@ -395,7 +418,7 @@ static bool coop_build_art(int female) {
 /* ---- the presence ---- */
 
 static struct {
-  bool sentOnce, shown, haveField;
+  bool sentOnce, shown[PD_COOP_SLOTS], haveField;
   uint32_t lastSend;
   int sentGroup, sentNum;
   int32_t lastField[PK_PARTNER_SELF_N];
@@ -406,10 +429,13 @@ static uint32_t coopNow;      // the frontend's clock at its last retro_pd_coop_
 static void coop_game_changed(void) {
   coopAvailable = -1;
   coopArtState[0] = coopArtState[1] = 0;
-  coopShownArt = -1;
+  for (int i = 0; i < PD_COOP_SLOTS; i++)
+    coopShownArt[i] = -1;
   sm_reset();
   memset(&cp, 0, sizeof cp);
-  cp.shown = true; // a previous game's partner may still be asked for: place none on the first frame
+  for (int i = 0; i < PD_COOP_SLOTS; i++)
+    cp.shown[i] = true; // a previous game's partner may still be asked for: place none on the first frame
+  coopFocus = 0;
 }
 
 RETRO_API int retro_pd_coop_available(void) {
@@ -437,20 +463,65 @@ static bool coop_female(void) {
   return pd_lr_read_memory(core, sb2 + 8, &g, 1) && g == 1;
 }
 
-RETRO_API void retro_pd_coop_receive(const uint8_t *msg, size_t n, uint32_t now) {
+RETRO_API void retro_pd_coop_receive_slot(int slot, const uint8_t *msg, size_t n, uint32_t now) {
   struct coop_update u;
-  if (!msg || !coop_decode(msg, n, &u))
+  if (slot < 0 || slot >= PD_COOP_SLOTS || !msg || !coop_decode(msg, n, &u))
     return;
-  sm_push(&u, now);
+  sm_push(&sms[slot], &u, now);
+}
+
+RETRO_API void retro_pd_coop_receive(const uint8_t *msg, size_t n, uint32_t now) { retro_pd_coop_receive_slot(0, msg, n, now); }
+
+RETRO_API int retro_pd_coop_focus(void) { return coopFocus; }
+
+/* pd_coop_battle.inc's: whether a battle or a trade is under way (the focus stays), and the focus moving on. */
+static bool cb_focus_locked(void);
+static void cb_focus_changed(void);
+
+/** The focus: the nearest partner on this map (2 tiles nearer than the current one to take its place), else the current
+ * one while it is still heard, else the first one heard. Never while a battle or a trade is under way. */
+static void coop_pick_focus(const int32_t *self, bool haveSelf) {
+  if (cb_focus_locked())
+    return;
+  int best = -1, bestD = 1 << 30, curD = 1 << 30, firstHeard = -1;
+  bool curHeard = false;
+  for (int i = 0; i < PD_COOP_SLOTS; i++) {
+    struct coop_update u;
+    if (!sm_last(&sms[i], coopNow, &u))
+      continue;
+    if (firstHeard < 0)
+      firstHeard = i;
+    if (i == coopFocus)
+      curHeard = true;
+    if (!haveSelf || !self[PK_PARTNER_SELF_VALID] || u.group != self[PK_PARTNER_SELF_GROUP] || u.num != self[PK_PARTNER_SELF_NUM])
+      continue;
+    int d = abs(self[PK_PARTNER_SELF_FX] / 16 - u.fx / 16) + abs(self[PK_PARTNER_SELF_FY] / 16 - u.fy / 16);
+    if (i == coopFocus)
+      curD = d;
+    if (d < bestD)
+      bestD = d, best = i;
+  }
+  int want = coopFocus;
+  if (best >= 0 && best != coopFocus && (curD == 1 << 30 || bestD + 2 <= curD))
+    want = best;
+  else if (best < 0 && !curHeard && firstHeard >= 0)
+    want = firstHeard;
+  if (want != coopFocus) {
+    coopFocus = want;
+    cb_focus_changed();
+  }
 }
 
 RETRO_API void retro_pd_coop_stop(void) {
   sm_reset();
   if (core && PD_BE_IS_GBA()) {
-    pk_partner_place(core, 0, 0, 0, 0, 0, -1, 0);
-    pk_partner_set(NULL);
+    for (int i = 0; i < PD_COOP_SLOTS; i++) {
+      pk_partner_place_n(core, i, 0, 0, 0, 0, 0, -1, 0);
+      pk_partner_set_n(i, NULL);
+    }
   }
-  coopShownArt = -1;
+  for (int i = 0; i < PD_COOP_SLOTS; i++)
+    coopShownArt[i] = -1;
   memset(&cp, 0, sizeof cp); // nothing placed now (cp.shown false)
 }
 
@@ -496,19 +567,22 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
     coop_encode(&u, out);
     sent = 1;
   }
-  struct coop_place p;
-  if (field && sm_at(now, group, num, &p)) {
-    int g = p.female ? 1 : 0;
-    if (coopShownArt != g) {
-      pk_partner_set(coopArt[g]);
-      coopShownArt = g;
+  for (int i = 0; i < PD_COOP_SLOTS; i++) {
+    struct coop_place p;
+    if (field && sm_at(&sms[i], now, group, num, &p)) {
+      int g = p.female ? 1 : 0;
+      if (coopShownArt[i] != g) {
+        pk_partner_set_n(i, coopArt[g]);
+        coopShownArt[i] = g;
+      }
+      pk_partner_place_n(core, i, 1, p.fx, p.fy, p.frame, p.hflip, p.blob, p.bob);
+      cp.shown[i] = true;
+    } else if (cp.shown[i]) {
+      pk_partner_place_n(core, i, 0, 0, 0, 0, 0, -1, 0);
+      cp.shown[i] = false;
     }
-    pk_partner_place(core, 1, p.fx, p.fy, p.frame, p.hflip, p.blob, p.bob);
-    cp.shown = true;
-  } else if (cp.shown) {
-    pk_partner_place(core, 0, 0, 0, 0, 0, -1, 0);
-    cp.shown = false;
   }
+  coop_pick_focus(self, haveSelf);
   return sent;
 }
 

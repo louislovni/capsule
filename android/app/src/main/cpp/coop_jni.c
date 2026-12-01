@@ -77,13 +77,13 @@ static int ioDial(void* ctx, const coop_address* address) {
 	return id;
 }
 
-static void ioPresence(void* ctx, const uint8_t* data, size_t n) {
+static void ioPresence(void* ctx, int slot, const uint8_t* data, size_t n) {
 	Host* h = ctx;
 	JNIEnv* env = envOf(h);
 	if (!env)
 		return;
 	jbyteArray a = bytes(env, data, n);
-	(*env)->CallVoidMethod(env, h->sink, h->presence, a);
+	(*env)->CallVoidMethod(env, h->sink, h->presence, (jint)slot, a);
 	(*env)->DeleteLocalRef(env, a);
 	if ((*env)->ExceptionCheck(env))
 		(*env)->ExceptionClear(env);
@@ -102,7 +102,7 @@ static void ioMessage(void* ctx, int type, const uint8_t* data, size_t n) {
 }
 
 /* sink: an object with write(int, byte[]): boolean, close(int), dial(int family, byte[16], int port): int,
- * presence(byte[]), message(int, byte[]). */
+ * presence(int slot, byte[]), message(int, byte[]). */
 JNIEXPORT jlong JNICALL FN(create)(JNIEnv* env, jclass cls, jbyteArray secret, jstring pairsPath, jstring version, jobject sink) {
 	(void)cls;
 	if ((*env)->GetArrayLength(env, secret) != 32)
@@ -116,7 +116,7 @@ JNIEXPORT jlong JNICALL FN(create)(JNIEnv* env, jclass cls, jbyteArray secret, j
 	h->write = (*env)->GetMethodID(env, k, "ioWrite", "(I[B)Z");
 	h->close = (*env)->GetMethodID(env, k, "ioClose", "(I)V");
 	h->dial = (*env)->GetMethodID(env, k, "ioDial", "(I[BI)I");
-	h->presence = (*env)->GetMethodID(env, k, "ioPresence", "([B)V");
+	h->presence = (*env)->GetMethodID(env, k, "ioPresence", "(I[B)V");
 	h->message = (*env)->GetMethodID(env, k, "ioMessage", "(I[B)V");
 	if (!h->write || !h->close || !h->dial || !h->presence || !h->message) {
 		(*env)->ExceptionClear(env);
@@ -128,7 +128,7 @@ JNIEXPORT jlong JNICALL FN(create)(JNIEnv* env, jclass cls, jbyteArray secret, j
 	(*env)->GetByteArrayRegion(env, secret, 0, 32, (jbyte*)key);
 	const char* path = (*env)->GetStringUTFChars(env, pairsPath, NULL);
 	const char* ver = (*env)->GetStringUTFChars(env, version, NULL);
-	coop_io io = {h, ioWrite, ioClose, ioDial, ioPresence, ioMessage};
+	coop_io io = {h, ioWrite, ioClose, ioDial, NULL, ioMessage, ioPresence};
 	h->host = coop_host_new(key, path, ver, io);
 	(*env)->ReleaseStringUTFChars(env, pairsPath, path);
 	(*env)->ReleaseStringUTFChars(env, version, ver);
@@ -398,9 +398,42 @@ JNIEXPORT jint JNICALL FN(linkState)(JNIEnv* env, jclass cls, jlong h) {
 	return coop_link_state(HOST(h)->host);
 }
 
+/* A group: the partners linked to, how many are connected, the focus (the battles' and trades' partner). */
+JNIEXPORT jint JNICALL FN(linkConnected)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	int n = 0;
+	for (int i = 0; i < coop_link_count(HOST(h)->host); i++)
+		n += coop_link_slot_state(HOST(h)->host, i) == COOP_LINK_CONNECTED;
+	return n;
+}
+
+JNIEXPORT jboolean JNICALL FN(linkFocusConnected)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return coop_link_slot_state(HOST(h)->host, coop_link_focus(HOST(h)->host)) == COOP_LINK_CONNECTED;
+}
+
+JNIEXPORT void JNICALL FN(linkSetFocus)(JNIEnv* env, jclass cls, jlong h, jint slot) {
+	(void)env, (void)cls;
+	coop_link_set_focus(HOST(h)->host, slot);
+}
+
+JNIEXPORT jint JNICALL FN(pairsCurrentCount)(JNIEnv* env, jclass cls, jlong h) {
+	(void)env, (void)cls;
+	return coop_pairs_current_count(HOST(h)->host);
+}
+
+JNIEXPORT jboolean JNICALL FN(pairsCurrentHas)(JNIEnv* env, jclass cls, jlong h, jstring key) {
+	(void)cls;
+	const char* k = (*env)->GetStringUTFChars(env, key, NULL);
+	bool ok = k && coop_pairs_current_has(HOST(h)->host, k);
+	if (k)
+		(*env)->ReleaseStringUTFChars(env, key, k);
+	return ok;
+}
+
 JNIEXPORT jstring JNICALL FN(linkPartner)(JNIEnv* env, jclass cls, jlong h) {
 	(void)cls;
-	char name[64] = {0};
+	char name[200] = {0};
 	coop_link_partner(HOST(h)->host, name, sizeof name);
 	return (*env)->NewStringUTF(env, name);
 }
@@ -453,6 +486,21 @@ JNIEXPORT void JNICALL FN(coreReceive)(JNIEnv* env, jclass cls, jlong core, jbyt
 		return;
 	(*env)->GetByteArrayRegion(env, data, 0, n, (jbyte*)buf);
 	lr_coop_receive(CORE(core), buf, (size_t)n, (uint32_t)now);
+}
+
+JNIEXPORT void JNICALL FN(coreReceiveSlot)(JNIEnv* env, jclass cls, jlong core, jint slot, jbyteArray data, jint now) {
+	(void)cls;
+	jsize n = (*env)->GetArrayLength(env, data);
+	uint8_t buf[256];
+	if (n > (jsize)sizeof buf)
+		return;
+	(*env)->GetByteArrayRegion(env, data, 0, n, (jbyte*)buf);
+	lr_coop_receive_slot(CORE(core), slot, buf, (size_t)n, (uint32_t)now);
+}
+
+JNIEXPORT jint JNICALL FN(coreFocus)(JNIEnv* env, jclass cls, jlong core) {
+	(void)env, (void)cls;
+	return lr_coop_focus(CORE(core));
 }
 
 JNIEXPORT void JNICALL FN(coreStop)(JNIEnv* env, jclass cls, jlong core) {

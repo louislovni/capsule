@@ -132,17 +132,17 @@ final class Social: ObservableObject {
     func askToJoin(_ friend: Friend, status: Status, with game: Game) async {
         guard let db = db, let uid = uid, let account = account else { return }
         outgoing = .waiting(friend: friend.name)
-        // Already partners (these two saves): nothing to pair, the game is enough.
-        let partner = await withCheckedContinuation { done in CoopService.shared.partnerKey(of: game) { done.resume(returning: $0) } }
-        guard let partner = partner else {
+        // Already partners (these two saves): nothing to pair, the game is enough. A group holds 4 players at most.
+        let room = await withCheckedContinuation { done in CoopService.shared.groupRoom(of: game, for: status.coopKey) { done.resume(returning: $0) } }
+        guard let room = room else {
             outgoing = .failed("Cette partie ne peut pas jouer à deux (lance-la et sauvegarde une fois).")
             return
         }
-        if !partner.isEmpty && partner != status.coopKey {
-            outgoing = .failed("Ta partie a déjà un partenaire de jeu à deux. Oublie-le dans « Jouer à deux », ou prends une autre partie.")
+        if room == .full {
+            outgoing = .failed("Ta partie a déjà 3 partenaires (4 joueurs au plus). Quitte le groupe dans « Jouer ensemble », ou prends une autre partie.")
             return
         }
-        let already = partner == status.coopKey
+        let already = room == .already
         guard let doc = try? await db.create("joins", id: nil, fields: [
             "from": .string(uid), "to": .string(friend.uid), "members": .strings([uid, friend.uid]),
             "pair": .string(friend.id), "fromName": .string(account.name), "fromKey": .string(coopKey),

@@ -37,6 +37,7 @@ object CoopNative {
     const val LINK_CONNECTING = 1
     const val LINK_CONNECTED = 2
     const val LINK_DISCONNECTED = 3
+    const val FAIL_SAVE_ALREADY_PAIRED = 4
 
     @JvmStatic external fun create(secret: ByteArray, pairsPath: String, version: String, sink: Any): Long
     @JvmStatic external fun peerHex(h: Long): String
@@ -73,11 +74,18 @@ object CoopNative {
     @JvmStatic external fun linkStop(h: Long)
     @JvmStatic external fun linkState(h: Long): Int
     @JvmStatic external fun linkPartner(h: Long): String
+    @JvmStatic external fun linkConnected(h: Long): Int
+    @JvmStatic external fun linkFocusConnected(h: Long): Boolean
+    @JvmStatic external fun linkSetFocus(h: Long, slot: Int)
+    @JvmStatic external fun pairsCurrentCount(h: Long): Int
+    @JvmStatic external fun pairsCurrentHas(h: Long, key: String): Boolean
     @JvmStatic external fun linkSendPresence(h: Long, data: ByteArray): Boolean
     @JvmStatic external fun linkSend(h: Long, type: Int, data: ByteArray): Boolean
     @JvmStatic external fun coreAvailable(core: Long): Boolean
     @JvmStatic external fun coreFrame(core: Long, now: Int): ByteArray?
     @JvmStatic external fun coreReceive(core: Long, data: ByteArray, now: Int)
+    @JvmStatic external fun coreReceiveSlot(core: Long, slot: Int, data: ByteArray, now: Int)
+    @JvmStatic external fun coreFocus(core: Long): Int
     @JvmStatic external fun coreStop(core: Long)
     @JvmStatic external fun coreBattleIn(core: Long, type: Int, data: ByteArray)
     @JvmStatic external fun coreBattleOut(core: Long): ByteArray?
@@ -85,7 +93,7 @@ object CoopNative {
 }
 
 /**
- * Co-op ("Jouer à deux"), as on iPhone (App/Coop/CoopService.swift): PokeDaisy's co-op link in C (Core/coop), and
+ * Co-op ("Jouer ensemble"), as on iPhone (App/Coop/CoopService.swift): PokeDaisy's co-op link in C (Core/coop), and
  * here what C can't do - the TCP listener advertised on the Wi-Fi (NSD `_pdcoop._tcp`, TXT k and u), the discovery of
  * the other devices, the sockets, and the hand-off of presence and joined-battle messages to the game's core. So an
  * Android phone pairs and plays with an iPhone, a PC or another Android phone.
@@ -93,12 +101,15 @@ object CoopNative {
  * Every call into the C host is on one thread ([handler]).
  */
 object CoopService {
+    /** Partners per save: a group of 4 players (COOP_GROUP_MAX). */
+    const val GROUP_MAX = 3
     data class Nearby(val key: String, val label: String)
     data class Pair(val index: Int, val partner: String, val current: Boolean)
     data class State(
         val pairStep: Int = CoopNative.PAIR_IDLE, val pairFail: Int = 0, val partnerName: String = "", val partnerId: Int = 0,
         val nearby: List<Nearby> = emptyList(), val pairs: List<Pair> = emptyList(),
         val linkState: Int = CoopNative.LINK_OFF, val linkPartner: String = "", val ticket: String = "",
+        val linkedCount: Int = 0, // the partners connected now (a group: up to 3)
     )
 
     /** What the screens show (set from the co-op thread). */
@@ -141,9 +152,12 @@ object CoopService {
 
     // The game being played: presence and battle messages for the emulation thread.
     private val inboxLock = Any()
-    private val inbox = ArrayList<ByteArray>()
+    private val inbox = ArrayList<kotlin.Pair<Int, ByteArray>>() // (the partner's slot, its update)
     private val battleInbox = ArrayList<kotlin.Pair<Int, ByteArray>>()
     @Volatile var isLinked = false
+        private set
+    /** The partner the joined battles and trades go with (a group: one at a time) is connected. */
+    @Volatile var isFocusLinked = false
         private set
 
     val now: Long get() = SystemClock.elapsedRealtime()
@@ -184,6 +198,7 @@ object CoopService {
             advertise()
         }
         isLinked = CoopNative.linkState(host) == CoopNative.LINK_CONNECTED
+        isFocusLinked = CoopNative.linkFocusConnected(host)
         publish()
         handler.postDelayed(::tickLoop, 200)
     }
@@ -418,8 +433,8 @@ object CoopService {
         return id
     }
 
-    @Suppress("unused") fun ioPresence(bytes: ByteArray) {
-        synchronized(inboxLock) { if (inbox.size < 64) inbox.add(bytes) }
+    @Suppress("unused") fun ioPresence(slot: Int, bytes: ByteArray) {
+        synchronized(inboxLock) { if (inbox.size < 192) inbox.add(slot to bytes) }
     }
 
     @Suppress("unused") fun ioMessage(type: Int, bytes: ByteArray) {
@@ -524,10 +539,18 @@ object CoopService {
         handler.post { val k = if (host != 0L) CoopNative.peerHex(host) else ""; main.post { then(k) } }
     }
 
-    /** The partner key of [game]'s save ("" when it has none, null when co-op can't use the game), on the main thread. */
-    fun partnerKey(context: Context, game: Game, then: (String?) -> Unit) {
+    /** Whether [game]'s save can play with the device [key] (on the main thread): null when co-op can't use the game. */
+    enum class GroupRoom { ALREADY, ROOM, FULL }
+    fun groupRoom(context: Context, game: Game, key: String, then: (GroupRoom?) -> Unit) {
         use(context, game) { ok ->
-            if (!ok) then(null) else post { val k = CoopNative.pairsCurrentPartner(host); main.post { then(k) } }
+            if (!ok) then(null) else post {
+                val r = when {
+                    CoopNative.pairsCurrentHas(host, key) -> GroupRoom.ALREADY
+                    CoopNative.pairsCurrentCount(host) >= GROUP_MAX -> GroupRoom.FULL
+                    else -> GroupRoom.ROOM
+                }
+                main.post { then(r) }
+            }
         }
     }
 
@@ -578,7 +601,8 @@ object CoopService {
             val f = line.split('\u001f'); Pair(i, f[0], f.getOrElse(1) { "0" } == "1")
         }
         val s = State(CoopNative.pairStep(host), CoopNative.pairFail(host), partner[0], partner.getOrElse(1) { "0" }.toIntOrNull() ?: 0,
-            near, pairs, CoopNative.linkState(host), CoopNative.linkPartner(host), CoopNative.ticket(host))
+            near, pairs, CoopNative.linkState(host), CoopNative.linkPartner(host), CoopNative.ticket(host),
+            CoopNative.linkConnected(host))
         main.post { if (state.value != s) state.value = s }
     }
 
@@ -620,10 +644,18 @@ object CoopService {
         CoopNative.linkStop(host)
         synchronized(inboxLock) { inbox.clear(); battleInbox.clear() }
         isLinked = false
+        isFocusLinked = false
         publish()
     }
 
-    fun takePresence(): List<ByteArray> = synchronized(inboxLock) { ArrayList(inbox).also { inbox.clear() } }
+    fun takePresence(): List<kotlin.Pair<Int, ByteArray>> = synchronized(inboxLock) { ArrayList(inbox).also { inbox.clear() } }
+
+    /** The game's core picked another partner for the battles and trades (the nearest one): its messages go there from
+     * now on, in order with them (one handler thread), and what the last one sent and wasn't taken yet goes. */
+    fun setFocus(slot: Int) {
+        synchronized(inboxLock) { battleInbox.clear() }
+        post { CoopNative.linkSetFocus(host, slot); isFocusLinked = CoopNative.linkFocusConnected(host) }
+    }
     fun takeBattle(): List<kotlin.Pair<Int, ByteArray>> = synchronized(inboxLock) { ArrayList(battleInbox).also { battleInbox.clear() } }
     fun sendPresence(bytes: ByteArray) = post { CoopNative.linkSendPresence(host, bytes) }
     fun sendBattle(type: Int, bytes: ByteArray) = post { CoopNative.linkSend(host, type, bytes) }

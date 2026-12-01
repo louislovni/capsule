@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Jouer à deux": pick your Emerald (or FireRed / LeafGreen: seeing each other and trades) game, pair it with a player nearby (both on the same Wi-Fi), then play: each sees
+/// "Jouer ensemble": pick your Emerald (or FireRed / LeafGreen: seeing each other and trades) game, pair it with a player nearby (both on the same Wi-Fi), then play: each sees
 /// the other's hero on the map. PokeDaisy's co-op, so it also pairs with its Android app.
 struct CoopView: View {
     let games: [Game]
@@ -16,10 +16,10 @@ struct CoopView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Vous vous voyez sur la carte, chacun dans sa propre partie", systemImage: "person.2")
+                    Label("Jusqu'à 4 joueurs : vous vous voyez sur la carte, chacun dans sa propre partie", systemImage: "person.3")
                     Label("Un combat qui commence près de l'autre (8 pas au plus) peut se faire à deux : il est invité à le rejoindre", systemImage: "bolt.horizontal")
                     Label("Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle", systemImage: "trophy")
-                    Label("Échanges : menu rapide > ÉCHANGE, aussi avec Android", systemImage: "arrow.left.arrow.right")
+                    Label("Échanges : menu rapide > ÉCHANGE, avec le joueur le plus proche de toi sur la carte, aussi avec Android", systemImage: "arrow.left.arrow.right")
                     Label("Un jeu GBA compatible avec le jeu à deux, le même des deux côtés (français ou anglais) : voir « Jeux compatibles »", systemImage: "gamecontroller")
                     if coop.remoteAvailable {
                         Label("Sur le même Wi-Fi, ou à distance (4G, autre Wi-Fi) avec un code", systemImage: "globe")
@@ -35,7 +35,7 @@ struct CoopView: View {
                 if !checked {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Recherche d'Émeraude, Rouge Feu ou Vert Feuille dans tes jeux…").foregroundStyle(.secondary)
+                        Text("Recherche des jeux compatibles dans tes jeux…").foregroundStyle(.secondary)
                     }
                 } else if candidates.isEmpty {
                     Text("Aucun jeu compatible avec le jeu à deux dans tes jeux (la cartouche d'origine, en français ou en anglais : voir « Jeux compatibles »).")
@@ -62,14 +62,23 @@ struct CoopView: View {
                 }
             }
 
-            if let current = coop.pairs.first(where: { $0.current }), picked != nil {
-                Section("Ton partenaire") {
-                    Label(current.partner, systemImage: "person.fill.checkmark")
-                    Text(coop.remoteAvailable ? "Lancez le jeu chacun de votre côté, où que vous soyez : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude." : "Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les trois jeux ; les combats à deux sont pour Émeraude.")
+            let group = coop.pairs.filter { $0.current }
+            if let first = group.first, picked != nil {
+                Section(group.count > 1 ? "Ton groupe" : "Ton partenaire") {
+                    ForEach(group) { pair in
+                        Label(pair.partner, systemImage: "person.fill.checkmark")
+                    }
+                    Text(coop.remoteAvailable ? "Lancez le jeu chacun de votre côté, où que vous soyez : vous vous verrez sur la carte. Les échanges marchent sur les jeux compatibles, avec le joueur le plus proche ; les combats à deux, sur certains jeux seulement (voir « Jeux compatibles »)." : "Lancez le jeu chacun de votre côté, sur le même Wi-Fi : vous vous verrez sur la carte. Les échanges marchent sur les jeux compatibles, avec le joueur le plus proche ; les combats à deux, sur certains jeux seulement (voir « Jeux compatibles »).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Button("Oublier ce partenaire", role: .destructive) {
-                        coop.forget(current)
+                    Button(group.count > 1 ? "Quitter le groupe" : "Oublier ce partenaire", role: .destructive) {
+                        coop.forget(first)
+                    }
+                }
+                if group.count < Int(COOP_GROUP_MAX) && coop.gameReady {
+                    pairingSection
+                    if coop.remoteAvailable && coop.pairStep == Int32(COOP_PAIR_INVITING) {
+                        remoteSection
                     }
                 }
             } else if picked != nil && coop.gameReady {
@@ -93,7 +102,7 @@ struct CoopView: View {
                 }
             }
         }
-        .navigationTitle("Jouer à deux")
+        .navigationTitle("Jouer ensemble")
         .capsuleScreen()
         .task { await findGames() }
         .onDisappear {
@@ -113,10 +122,10 @@ struct CoopView: View {
     }
 
     @ViewBuilder private var pairingSection: some View {
-        Section("Associer avec un joueur proche") {
+        Section(coop.pairs.contains { $0.current } ? "Ajouter un joueur (4 au plus)" : "Associer avec un joueur proche") {
             switch coop.pairStep {
             case Int32(COOP_PAIR_INVITING):
-                Text("Sur l'autre appareil, ouvre aussi « Jouer à deux » avec le même jeu. Il apparaît ici : touche-le pour l'inviter, ou attends qu'il te choisisse.")
+                Text("Sur l'autre appareil, ouvre aussi « Jouer ensemble » avec le même jeu. Il apparaît ici : touche-le pour l'inviter, ou attends qu'il te choisisse.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 if coop.nearby.isEmpty {
@@ -147,6 +156,13 @@ struct CoopView: View {
             case Int32(COOP_PAIR_PAIRED):
                 Label("Associé avec \(coop.partnerName)", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                if coop.pairs.filter({ $0.current }).count < Int(COOP_GROUP_MAX) {
+                    Button {
+                        start()
+                    } label: {
+                        Label("Ajouter un autre joueur", systemImage: "person.badge.plus")
+                    }
+                }
             case Int32(COOP_PAIR_FAILED):
                 Text(failText).foregroundStyle(.secondary)
                 Button("Réessayer") { start() }
@@ -203,11 +219,11 @@ struct CoopView: View {
         case Int32(COOP_FAIL_VERSION): return "L'autre appareil a une version de la coop différente : mets à jour les deux apps."
         case Int32(COOP_FAIL_DIFFERENT_ROM): return "L'autre joueur n'a pas le même jeu (ou pas la même version)."
         case Int32(COOP_FAIL_SAME_SAVE): return "C'est la même sauvegarde des deux côtés : chacun doit avoir sa propre partie."
-        case Int32(COOP_FAIL_SAVE_ALREADY_PAIRED): return "Cette partie a déjà un partenaire."
+        case Int32(COOP_FAIL_SAVE_ALREADY_PAIRED): return "Le groupe est complet (4 joueurs au plus)."
         case Int32(COOP_FAIL_DENIED): return "L'association a été refusée."
         case Int32(COOP_FAIL_TIMEOUT): return "Pas de réponse à temps."
         case Int32(COOP_FAIL_NO_GAME): return "Choisis d'abord ta partie."
-        default: return coop.remoteAvailable ? "La connexion n'a pas abouti. À distance : l'autre joueur doit avoir « Jouer à deux » ouvert sur l'invitation." : "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
+        default: return coop.remoteAvailable ? "La connexion n'a pas abouti. À distance : l'autre joueur doit avoir « Jouer ensemble » ouvert sur l'invitation." : "La connexion n'a pas abouti. Vérifiez que vous êtes sur le même Wi-Fi."
         }
     }
 

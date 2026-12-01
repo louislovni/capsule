@@ -1,4 +1,4 @@
-/* Capsule's co-op ("JOUER A DEUX") in PokeDaisy's desktop frontend (linux/main.c built with CAPSULE_COOP): PokeDaisy's
+/* Capsule's co-op ("JOUER ENSEMBLE", up to 4 players) in PokeDaisy's desktop frontend (linux/main.c built with CAPSULE_COOP): PokeDaisy's
  * co-op link, so two players of Emerald see each other on the map, on the same Wi-Fi as an iPhone or Android
  * device. The protocol is Core/coop's; this adds the sockets, the LAN discovery (mDNS, `_pdcoop._tcp`) and a page of
  * the pause menu. Everything runs on the frontend's one thread: poll it every loop. */
@@ -19,6 +19,10 @@ struct capsule_coop_core {
 	void (*battle_in)(int type, const uint8_t* bytes, size_t n);
 	int (*battle_out)(int* type, uint8_t* out, int cap);
 	void (*battle_link)(int connected);
+	/* A group (up to 4 players; NULL with an older core: partner 0 only): partner [slot]'s update, and the partner the
+	 * joined battles and trades go with now. */
+	void (*receive_slot)(int slot, const uint8_t* msg, size_t n, uint32_t now);
+	int (*focus)(void);
 };
 
 /* Where its key and pairs are kept (a folder made if missing). Once, before a game. */

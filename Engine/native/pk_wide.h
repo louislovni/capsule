@@ -323,6 +323,10 @@ int pk_partner_self(struct mCore* core, int32_t out[PK_PARTNER_SELF_N]);
 #define PK_PARTNER_FRAMES 42
 #define PK_PARTNER_ART_BYTES (PK_PARTNER_FRAMES * 512 + 32)
 void pk_partner_set(const uint8_t* art);
+/** A group of up to 4 players: up to PK_PARTNERS partners drawn at once, each with its own art and place (the calls
+ * above are partner 0's). */
+#define PK_PARTNERS 3
+void pk_partner_set_n(int i, const uint8_t* art);
 
 /** Why the last frame drew no partner (pk_partner_info): DRAWN none, OFF not asked for, NO_ART, NO_PLAYER (the player's own
  * sprite or position isn't known), OFFSCREEN (the box isn't inside x -31..239 / y -31..159: never put in OAM, whose x / y
@@ -336,6 +340,7 @@ enum { PK_PARTNER_DRAWN, PK_PARTNER_OFF, PK_PARTNER_NO_ART, PK_PARTNER_NO_PLAYER
  * and its bob in pixels. Drawn as hardware sprites at each frame's line 0 (installs the scanline hook); visible 0 = none.
  * Emu thread. */
 void pk_partner_place(struct mCore* core, int visible, int fineX, int fineY, int frame, int hflip, int blobFrame, int bob);
+void pk_partner_place_n(struct mCore* core, int i, int visible, int fineX, int fineY, int frame, int hflip, int blobFrame, int bob);
 
 /** The last frame's why, OAM entries (-1 = none), palette slot, where the sprite's top-left was put (unclipped, even when
  * OFFSCREEN) and the frame, as text (mgba_dump's partnerinfo): "why W oam O blobOam B slot S at X,Y frame F". */

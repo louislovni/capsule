@@ -164,6 +164,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         Friends.gameStarted(context, game)
         var coopWasLinked = false
         var coopLastState = CoopNative.LINK_OFF
+        var coopLastCount = 0
         val audio = startAudio(made)
         val frameNanos = (1e9 / Native.frameRate(made).coerceIn(30.0, 120.0)).toLong()
         val rate = Native.audioRate(made)
@@ -190,14 +191,20 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             }
             if (steady) Native.ffAudio(made)
             if (coopWasLinked && !coop) CoopNative.coreStop(made) // the partner goes from the map with the link
-            if (coop != coopWasLinked) CoopNative.coreBattleLink(made, coop) // a joined battle waits for the link, or is undone
+            // A joined battle waits for the link, or is undone: the link to the partner it goes with (a group: the core's
+            // focus; told each frame, the core moves it down itself when the focus changes).
+            if (coopReady) CoopNative.coreBattleLink(made, coop && CoopService.isFocusLinked)
             coopWasLinked = coop
             if (coopReady && frames % 30 == 0) {
                 val st = CoopService.state.value
-                if (st.linkState != coopLastState) {
-                    if (st.linkState == CoopNative.LINK_CONNECTED) notice("${st.linkPartner} joue avec toi")
+                val joined = st.linkState == CoopNative.LINK_CONNECTED
+                if (st.linkState != coopLastState || (joined && st.linkedCount != coopLastCount)) {
+                    if (joined) notice(
+                        if (st.linkedCount < coopLastCount && coopLastState == st.linkState) "Un joueur a quitté la partie"
+                        else if (st.linkedCount > 1) "Vous jouez à ${st.linkedCount + 1}" else "${st.linkPartner} joue avec toi")
                     else if (coopLastState == CoopNative.LINK_CONNECTED) notice("Connexion perdue avec ${st.linkPartner}")
                     coopLastState = st.linkState
+                    coopLastCount = if (joined) st.linkedCount else 0
                 }
             }
 
@@ -245,11 +252,18 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         Native.destroy(made)
     }
 
+    private var coopFocus = 0 // the core's pick for the battles and trades (CoopService.setFocus)
+
     /** One frame of co-op: the partner's presence and battle messages into the core, the player's out of it. */
     private fun coopFrame(made: Long) {
         val now = CoopService.now.toInt()
-        for (m in CoopService.takePresence()) CoopNative.coreReceive(made, m, now)
+        for ((slot, m) in CoopService.takePresence()) CoopNative.coreReceiveSlot(made, slot, m, now)
         CoopNative.coreFrame(made, now)?.let { CoopService.sendPresence(it) }
+        val focus = CoopNative.coreFocus(made)
+        if (focus != coopFocus) {
+            coopFocus = focus
+            CoopService.setFocus(focus)
+        }
         for ((type, bytes) in CoopService.takeBattle()) CoopNative.coreBattleIn(made, type, bytes)
         while (true) {
             val out = CoopNative.coreBattleOut(made) ?: break

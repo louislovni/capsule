@@ -279,10 +279,13 @@ func (s *Social) ask(uid, partner string) {
 	s.mu.Unlock()
 	switch {
 	case friend == nil || !friend.online || !friend.playing || friend.key == "":
-		s.send("R no Cet ami ne joue pas a un jeu pour jouer a deux")
+		s.send("R no Cet ami ne joue pas a un jeu pour jouer ensemble")
 		return
 	case friend.rom != rom:
 		s.send("R no Pas le meme jeu que %s", oneLine(friend.name))
+		return
+	case partner == "full":
+		s.send("R no Ta partie a deja 3 partenaires (4 joueurs au plus)")
 		return
 	case partner != "" && partner != friend.key:
 		s.send("R no Ta partie a deja un autre partenaire")

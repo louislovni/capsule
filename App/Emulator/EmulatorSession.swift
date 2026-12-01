@@ -554,8 +554,10 @@ final class EmulatorSession: ObservableObject {
             if coopWasLinked && !coop {
                 lr_coop_stop(core) // the partner goes from the map with the link
             }
-            if coop != coopWasLinked {
-                lr_coop_battle_link(core, coop) // a joined battle waits for the link, or is undone
+            if coopReady {
+                // A joined battle waits for the link, or is undone: the link to the partner it goes with (a group: the
+                // core's focus; told each frame, the core moves it down itself when the focus changes).
+                lr_coop_battle_link(core, coop && CoopService.shared.isFocusLinked)
             }
             coopWasLinked = coop
             present(core)
@@ -670,8 +672,10 @@ final class EmulatorSession: ObservableObject {
     /// The game can show a co-op partner (PokeDaisy's core: Emerald), worked out once it runs.
     private var coopReady = false
     private var coopWasLinked = false
+    private var coopFocus: Int32 = 0
     private var battleBuffer = [UInt8](repeating: 0, count: Int(LR_COOP_BATTLE_MAX))
     private var coopLastState = Int32(COOP_LINK_OFF)
+    private var coopLastCount = 0
 
     /// One frame of co-op presence: the partner's updates into the core, the player's out of it.
     private var assistBuffer = [CChar](repeating: 0, count: 64 * 1024)
@@ -734,12 +738,17 @@ final class EmulatorSession: ObservableObject {
 
     private func coopFrame(_ core: OpaquePointer) {
         let now = UInt32(truncatingIfNeeded: CoopService.now)
-        for message in CoopService.shared.takePresence() {
-            message.withUnsafeBufferPointer { lr_coop_receive(core, $0.baseAddress, $0.count, now) }
+        for (slot, message) in CoopService.shared.takePresence() {
+            message.withUnsafeBufferPointer { lr_coop_receive_slot(core, slot, $0.baseAddress, $0.count, now) }
         }
         var out = [UInt8](repeating: 0, count: Int(LR_COOP_PRESENCE_SIZE))
         if lr_coop_frame(core, now, &out) {
             CoopService.shared.sendPresence(out)
+        }
+        let focus = lr_coop_focus(core)
+        if focus != coopFocus {
+            coopFocus = focus
+            CoopService.shared.setFocus(focus)
         }
         // Joined battles: the partner's messages in, the game's out, in order.
         for (type, bytes) in CoopService.shared.takeBattle() {
@@ -757,15 +766,20 @@ final class EmulatorSession: ObservableObject {
     private func coopNotice() {
         let service = CoopService.shared
         DispatchQueue.main.async {
-            let state = service.linkState
-            guard state != self.coopLastState else { return }
+            let state = service.linkState, count = service.linkedCount
+            guard state != self.coopLastState || (state == Int32(COOP_LINK_CONNECTED) && count != self.coopLastCount) else { return }
             let name = service.linkPartner
             if state == Int32(COOP_LINK_CONNECTED) {
-                self.notice = "\(name) joue avec toi"
+                if count > self.coopLastCount || self.coopLastState != state {
+                    self.notice = count > 1 ? "Vous jouez à \(count + 1)" : "\(name) joue avec toi"
+                } else {
+                    self.notice = "Un joueur a quitté la partie"
+                }
             } else if self.coopLastState == Int32(COOP_LINK_CONNECTED) {
                 self.notice = "Connexion perdue avec \(name)"
             }
             self.coopLastState = state
+            self.coopLastCount = state == Int32(COOP_LINK_CONNECTED) ? count : 0
         }
     }
 

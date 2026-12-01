@@ -77,17 +77,19 @@ Bon à savoir
   - Les jeux compatibles : dans la liste des jeux, Tab (ou X / Y à la
     manette). Tes jeux y sont reconnus, avec ce qui marche pour chacun
     et la ROM d'origine d'un hack. A : les détails d'un jeu.
-  - Jouer à deux (un jeu GBA compatible, le même des deux
-    côtés : voir « Jeux compatibles ») : en jeu, ouvre le menu puis
-    "JOUER A DEUX" et "ASSOCIER UN JOUEUR PROCHE", sur le même Wi-Fi qu'un
-    PC, un iPhone ou un Android. Vous vous voyez sur la carte. Les
-    échanges et les combats à deux : les jeux compatibles. Windows peut
+  - Jouer ensemble, jusqu'à 4 (un jeu GBA compatible, le même pour
+    tous : voir « Jeux compatibles ») : en jeu, ouvre le menu puis
+    "JOUER ENSEMBLE" et "ASSOCIER UN JOUEUR PROCHE", sur le même Wi-Fi
+    qu'un PC, un iPhone ou un Android ; "AJOUTER UN JOUEUR PROCHE" pour
+    un 3e ou un 4e (chacun voit alors tous les autres). Vous vous voyez
+    sur la carte. Les échanges (avec le joueur le plus proche de toi sur
+    la carte) et les combats à deux : les jeux compatibles. Windows peut
     demander d'autoriser le réseau : accepte pour les réseaux privés.
     À distance, avec un ami : connecte-toi à ton compte au lancement de
     Capsule (les amis s'ajoutent sur le téléphone, avec le code ami). En
-    jeu : "JOUER A DEUX" puis "REJOINDRE UN AMI" : tes amis, en ligne ou
+    jeu : "JOUER ENSEMBLE" puis "REJOINDRE UN AMI" : tes amis, en ligne ou
     non, et ceux qui jouent au même jeu ("REJOINDRE"). Quand un ami veut
-    te rejoindre, Capsule le dit : "JOUER A DEUX" puis "ACCEPTER".
+    te rejoindre, Capsule le dit : "JOUER ENSEMBLE" puis "ACCEPTER".
     Combat à deux : quand un combat sauvage ou contre un dresseur commence
     près de ton partenaire (8 pas au plus, même carte), il est invité à
     le rejoindre. A : rejoindre, B : non. Vous combattez ensemble, chacun

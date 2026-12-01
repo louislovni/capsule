@@ -81,6 +81,18 @@ static void io_presence(void* ctx, const uint8_t* b, size_t n) {
 	presenceCount[who]++;
 }
 
+/* The group test's: who heard whom (by the sender's byte 3), and battle messages. */
+static int heardFrom[3][3]; /* [host][slot] = the last byte 3 heard there + 1 */
+static void io_presence_from(void* ctx, int slot, const uint8_t* b, size_t n) {
+	int who = (int) (intptr_t) ctx;
+	if (n == 20 && slot >= 0 && slot < 3) heardFrom[who][slot] = b[3] + 1;
+}
+static int battleGot[3];
+static void io_message(void* ctx, int type, const uint8_t* b, size_t n) {
+	(void) b, (void) n;
+	battleGot[(int) (intptr_t) ctx] = type;
+}
+
 static bool dialedReported[NC];
 
 static void pump(int rounds) {
@@ -146,7 +158,7 @@ static void run(int rounds) {
 static coop_host* make(int i, const char* path) {
 	uint8_t secret[32];
 	coop_random(secret, 32);
-	coop_io io = {(void*) (intptr_t) i, io_write, io_close, io_dial_for, io_presence};
+	coop_io io = {(void*) (intptr_t) i, io_write, io_close, io_dial_for, io_presence, io_message, NULL};
 	remove(path);
 	coop_host* h = coop_host_new(secret, path, "test-1.0", io);
 	hostAddr[i].family = 4;
@@ -281,6 +293,110 @@ int main(void) {
 	 * keeps waiting for the right one. */
 	CHECK(coop_pair_step(hosts[2]) == COOP_PAIR_FAILED);
 	CHECK(coop_pair_step(hosts[1]) == COOP_PAIR_INVITING);
+
+	for (int i = 0; i < 3; i++) coop_host_free(hosts[i]);
+
+	/* ---- a group of three: A and B paired and playing, C joins A while they play; B and C then link by themselves ---- */
+	for (int i = 0; i < 3; i++) {
+		char path[64];
+		snprintf(path, sizeof path, "/tmp/coop_group_%d.txt", i);
+		hosts[i] = make(i, path);
+		coop_io io = {(void*) (intptr_t) i, io_write, io_close, io_dial_for, io_presence, io_message, io_presence_from};
+		uint8_t secret[32];
+		coop_random(secret, 32);
+		coop_host_free(hosts[i]);
+		remove(path);
+		hosts[i] = coop_host_new(secret, path, "test-1.0", io);
+		coop_host_set_addresses(hosts[i], &hostAddr[i], 1);
+	}
+	CHECK(coop_host_set_game_id(hosts[0], FR_EMERALD, &sa, false));
+	CHECK(coop_host_set_game_id(hosts[1], FR_EMERALD, &sb, true));
+	CHECK(coop_host_set_game_id(hosts[2], FR_EMERALD, &sc, false));
+	coop_pair_open(hosts[0], now);
+	coop_pair_open(hosts[1], now);
+	coop_host_ticket(hosts[0], ticket, sizeof ticket);
+	CHECK(coop_pair_join_ticket(hosts[1], ticket, now));
+	run(20);
+	coop_pair_accept(hosts[0], now);
+	coop_pair_accept(hosts[1], now);
+	run(10);
+	CHECK(coop_pair_step(hosts[0]) == COOP_PAIR_PAIRED && coop_pair_step(hosts[1]) == COOP_PAIR_PAIRED);
+	coop_pair_close(hosts[0]);
+	coop_pair_close(hosts[1]);
+	coop_link_start(hosts[0], now);
+	coop_link_start(hosts[1], now);
+	run(40);
+	CHECK(coop_link_count(hosts[0]) == 1 && coop_link_state(hosts[0]) == COOP_LINK_CONNECTED);
+
+	/* A invites again while playing; C joins. */
+	coop_pair_open(hosts[0], now);
+	CHECK(coop_pair_step(hosts[0]) == COOP_PAIR_INVITING);
+	coop_pair_open(hosts[2], now);
+	coop_host_ticket(hosts[0], ticket, sizeof ticket);
+	CHECK(coop_pair_join_ticket(hosts[2], ticket, now));
+	run(20);
+	CHECK(coop_pair_step(hosts[0]) == COOP_PAIR_CONFIRM && coop_pair_step(hosts[2]) == COOP_PAIR_CONFIRM);
+	coop_pair_accept(hosts[0], now);
+	coop_pair_accept(hosts[2], now);
+	run(10);
+	CHECK(coop_pair_step(hosts[0]) == COOP_PAIR_PAIRED && coop_pair_step(hosts[2]) == COOP_PAIR_PAIRED);
+	coop_pair_close(hosts[0]);
+	coop_pair_close(hosts[2]);
+	coop_link_start(hosts[2], now);
+	run(400);
+	for (int i = 0; i < 3; i++) {
+		CHECK(coop_link_count(hosts[i]) == 2);
+		CHECK(coop_link_slot_state(hosts[i], 0) == COOP_LINK_CONNECTED);
+		CHECK(coop_link_slot_state(hosts[i], 1) == COOP_LINK_CONNECTED);
+	}
+	/* Presence goes to all, each heard at its own slot. */
+	for (int i = 0; i < 3; i++) {
+		uint8_t u[20] = {1, 1, 0, (uint8_t) (20 + i), 0x10, 0x01, 0x20, 0x02, 1, 0, 3, 0};
+		CHECK(coop_link_send_presence(hosts[i], u, 20));
+	}
+	run(5);
+	for (int i = 0; i < 3; i++) {
+		int got = 0;
+		for (int s = 0; s < 2; s++) {
+			char nm[64];
+			coop_link_slot_name(hosts[i], s, nm, sizeof nm);
+			CHECK(nm[0]);
+			CHECK(heardFrom[i][s] >= 21 && heardFrom[i][s] <= 23 && heardFrom[i][s] != 21 + i);
+			got |= 1 << (heardFrom[i][s] - 21);
+		}
+		CHECK(got == (7 & ~(1 << i)));
+	}
+	/* Battle messages: to the focus only, and taken from it only. */
+	int bSlotOfC = -1, cSlotOfB = -1;
+	for (int s = 0; s < 2; s++) {
+		char nm[64];
+		coop_link_slot_name(hosts[1], s, nm, sizeof nm);
+		if (heardFrom[1][s] == 23) bSlotOfC = s;
+		if (heardFrom[2][s] == 22) cSlotOfB = s;
+	}
+	CHECK(bSlotOfC >= 0 && cSlotOfB >= 0);
+	coop_link_set_focus(hosts[1], bSlotOfC);
+	coop_link_set_focus(hosts[2], cSlotOfB);
+	CHECK(coop_link_send(hosts[1], 0x0201, (const uint8_t*) "x", 1));
+	run(3);
+	CHECK(battleGot[2] == 0x0201 && battleGot[0] == 0);
+	coop_link_set_focus(hosts[2], 1 - cSlotOfB); /* C now looks at A: B's messages are not taken */
+	CHECK(coop_link_send(hosts[1], 0x0202, (const uint8_t*) "x", 1));
+	run(3);
+	CHECK(battleGot[2] == 0x0201);
+
+	/* The group is full at four: a fourth partner... is the most there is (3 partners each). */
+	coop_pair_open(hosts[0], now);
+	CHECK(coop_pair_step(hosts[0]) == COOP_PAIR_INVITING); /* 2 partners: one more may come */
+
+	/* B leaves: A and C drop it. */
+	coop_pair_close(hosts[0]);
+	coop_pairs_remove(hosts[1], 0);
+	run(10);
+	CHECK(coop_pairs_count(hosts[1]) == 0);
+	CHECK(coop_link_count(hosts[0]) == 1 && coop_link_count(hosts[2]) == 1);
+	CHECK(coop_pairs_count(hosts[0]) == 1 && coop_pairs_count(hosts[2]) == 1);
+	CHECK(coop_link_state(hosts[0]) == COOP_LINK_CONNECTED);
 
 	for (int i = 0; i < 3; i++) coop_host_free(hosts[i]);
 	if (failures) {

@@ -127,7 +127,7 @@ static struct {
 	int64_t retryAt;
 	struct capsule_coop_core core;
 	bool wasLinked;
-	int lastLink;
+	int lastLink, lastCount;
 	char notice[96];
 	/* the page */
 	bool forgetAsked, pairingOpen;
@@ -330,9 +330,13 @@ static int io_dial(void* ctx, const coop_address* a) {
 	return c->id;
 }
 
-static void io_presence(void* ctx, const uint8_t* bytes, size_t n) {
+static void io_presence(void* ctx, int slot, const uint8_t* bytes, size_t n) {
 	(void)ctx;
-	if (C.game && C.core.receive)
+	if (!C.game)
+		return;
+	if (C.core.receive_slot)
+		C.core.receive_slot(slot, bytes, n, (uint32_t)now_ms());
+	else if (slot == 0 && C.core.receive)
 		C.core.receive(bytes, n, (uint32_t)now_ms());
 }
 
@@ -657,7 +661,7 @@ static void start(void) {
 		}
 	}
 	snprintf(path, sizeof path, "%s/pairs.txt", C.dir);
-	coop_io io = {NULL, io_write, io_close, io_dial, io_presence, io_message};
+	coop_io io = {NULL, io_write, io_close, io_dial, NULL, io_message, io_presence};
 	C.host = coop_host_new(secret, path, "capsule-pc", io);
 	coop_wipe(secret, sizeof secret);
 	if (!C.host)
@@ -918,7 +922,7 @@ static void launcher_poll(int64_t now) {
 			snprintf(C.incKey, sizeof C.incKey, "%s", f[3]);
 			C.incAlready = f[4][0] == '1';
 			C.incoming = true;
-			say("%s veut te rejoindre : menu > Jouer a deux", C.incName);
+			say("%s veut te rejoindre : menu > Jouer ensemble", C.incName);
 			break;
 		}
 	}
@@ -1120,26 +1124,37 @@ void capsule_coop_poll(void) {
 		say("Associé avec %s", name);
 		coop_pair_close(C.host);
 		C.pairingOpen = false;
-		if (C.ready && coop_pairs_has_current(C.host))
+		/* a group growing while playing: the new partner's link started with the pairing */
+		if (C.ready && coop_pairs_has_current(C.host) && coop_link_state(C.host) == COOP_LINK_OFF)
 			coop_link_start(C.host, now);
 	}
 	/* the link: said when it changes */
-	int link = coop_link_state(C.host);
-	if (link != C.lastLink) {
-		logf_("link %d -> %d", C.lastLink, link);
-		char name[64];
+	int link = coop_link_state(C.host), count = 0;
+	for (int i = 0; i < coop_link_count(C.host); i++)
+		count += coop_link_slot_state(C.host, i) == COOP_LINK_CONNECTED;
+	if (link != C.lastLink || (link == COOP_LINK_CONNECTED && count != C.lastCount)) {
+		logf_("link %d -> %d (%d connected)", C.lastLink, link, count);
+		char name[200];
 		coop_link_partner(C.host, name, sizeof name);
-		if (link == COOP_LINK_CONNECTED)
+		char players[4] = {(char)('1' + count), 0};
+		if (link == COOP_LINK_CONNECTED && C.lastLink == link && count < C.lastCount)
+			say("%sUn joueur a quitte la partie", "");
+		else if (link == COOP_LINK_CONNECTED && count > 1)
+			say("Vous jouez a %s", players);
+		else if (link == COOP_LINK_CONNECTED)
 			say("%s joue avec toi", name);
 		else if (C.lastLink == COOP_LINK_CONNECTED)
 			say("Connexion perdue avec %s", name);
 		C.lastLink = link;
+		C.lastCount = link == COOP_LINK_CONNECTED ? count : 0;
 	}
 	bool linked = C.game && link == COOP_LINK_CONNECTED;
 	if (C.wasLinked && !linked && C.core.stop)
-		C.core.stop(); /* the partner goes from the map */
-	if (C.wasLinked != linked && C.core.battle_link)
-		C.core.battle_link(linked); /* a joined battle waits for the link, or is undone */
+		C.core.stop(); /* the partners go from the map */
+	/* a joined battle waits for the link to the partner it goes with (a group: the core's focus), or is undone; told
+	 * every loop, the core moves it down itself when the focus changes */
+	if (C.game && C.core.battle_link)
+		C.core.battle_link(linked && coop_link_slot_state(C.host, coop_link_focus(C.host)) == COOP_LINK_CONNECTED);
 	C.wasLinked = linked;
 }
 
@@ -1149,6 +1164,12 @@ void capsule_coop_after_run(void) {
 	uint8_t out[64];
 	if (C.core.frame((uint32_t)now_ms(), out))
 		coop_link_send_presence(C.host, out, 20);
+	/* the core's pick for the battles and trades (the nearest partner): its messages go there from now on */
+	if (C.core.focus) {
+		int f = C.core.focus();
+		if (f != coop_link_focus(C.host))
+			coop_link_set_focus(C.host, f);
+	}
 	if (C.core.battle_out) {
 		static uint8_t msg[0x4100];
 		int type, n;
@@ -1173,8 +1194,8 @@ bool capsule_coop_offered(void) { return C.offered; }
 
 const char* capsule_coop_menu_row(void) {
 	if (C.host && C.game && coop_link_state(C.host) == COOP_LINK_CONNECTED)
-		return "JOUER A DEUX  CONNECTE";
-	return "JOUER A DEUX";
+		return "JOUER ENSEMBLE  CONNECTE";
+	return "JOUER ENSEMBLE";
 }
 
 static int row(int n, int action, const char* text) {
@@ -1188,7 +1209,7 @@ static const char* fail_text(int fail) {
 	case COOP_FAIL_VERSION: return "VERSION DE LA COOP DIFFERENTE";
 	case COOP_FAIL_DIFFERENT_ROM: return "PAS LA MEME VERSION D'EMERAUDE";
 	case COOP_FAIL_SAME_SAVE: return "LA MEME SAUVEGARDE DES DEUX COTES";
-	case COOP_FAIL_SAVE_ALREADY_PAIRED: return "CETTE PARTIE A DEJA UN PARTENAIRE";
+	case COOP_FAIL_SAVE_ALREADY_PAIRED: return "LE GROUPE EST COMPLET (4 JOUEURS)";
 	case COOP_FAIL_DENIED: return "ASSOCIATION REFUSEE";
 	case COOP_FAIL_TIMEOUT: return "PAS DE REPONSE A TEMPS";
 	case COOP_FAIL_NO_GAME: return "PAS DE PARTIE";
@@ -1224,21 +1245,27 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 		if (!C.frN)
 			n = row(n, ACT_NONE, C.signedIn ? "Pas d'ami (ajoute-en sur le telephone)" : "Connecte-toi au lancement de Capsule");
 		n = row(n, ACT_FRIENDS_BACK, "Retour");
-	} else if (coop_pairs_has_current(C.host)) {
-		char name[64] = "";
+	} else if (coop_pairs_has_current(C.host) && !C.pairingOpen) {
+		char name[140] = "";
+		int group = coop_pairs_current_count(C.host);
 		for (int i = 0; i < coop_pairs_count(C.host); i++) {
 			bool current = false;
 			char nm[64];
 			coop_pairs_get(C.host, i, nm, sizeof nm, &current);
-			if (current)
-				snprintf(name, sizeof name, "%s", nm);
+			if (current) {
+				size_t used = strlen(name);
+				snprintf(name + used, sizeof name - used, "%s%s", used ? ", " : "", nm);
+			}
 		}
 		int link = coop_link_state(C.host);
-		snprintf(line, sizeof line, "Partenaire : %s", name);
+		snprintf(line, sizeof line, group > 1 ? "Groupe : %s" : "Partenaire : %s", name);
 		fold(line, C.title, sizeof C.title);
 		n = row(n, ACT_NONE, link == COOP_LINK_CONNECTED ? "Connecté : vous vous voyez sur la carte"
-		                                                 : "Recherche du partenaire sur le Wi-Fi...");
-		n = row(n, ACT_FORGET, C.forgetAsked ? "Vraiment oublier ce partenaire ?" : "Oublier ce partenaire");
+		                                                 : "Recherche des partenaires sur le Wi-Fi...");
+		if (group < COOP_GROUP_MAX)
+			n = row(n, ACT_PAIR, "Ajouter un joueur proche (4 au plus)");
+		n = row(n, ACT_FORGET, C.forgetAsked ? (group > 1 ? "Vraiment quitter le groupe ?" : "Vraiment oublier ce partenaire ?")
+		                                     : (group > 1 ? "Quitter le groupe" : "Oublier ce partenaire"));
 		if (C.signedIn)
 			n = row(n, ACT_FRIENDS, "Amis");
 		n = row(n, ACT_BACK, "Retour");
@@ -1256,7 +1283,7 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 				n = row(n, ACT_JOIN + 100 * (i + 1), label[0] ? label : "Joueur");
 			}
 			if (!count)
-				n = row(n, ACT_NONE, "Recherche... ouvre JOUER A DEUX en face");
+				n = row(n, ACT_NONE, "Recherche... ouvre JOUER ENSEMBLE en face");
 			n = row(n, ACT_CANCEL, "Annuler");
 			break;
 		}
@@ -1281,7 +1308,7 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 			n = row(n, ACT_BACK, "Retour");
 			break;
 		default:
-			fold(C.bridge ? "Jouer a deux (Wi-Fi ou amis)" : "Jouer à deux (même Wi-Fi)", C.title, sizeof C.title);
+			fold(C.bridge ? "Jouer ensemble (Wi-Fi ou amis)" : "Jouer ensemble (même Wi-Fi)", C.title, sizeof C.title);
 			n = row(n, ACT_PAIR, "Associer un joueur proche");
 			if (C.signedIn)
 				n = row(n, ACT_FRIENDS, "Rejoindre un ami");
@@ -1305,7 +1332,13 @@ static bool ask_friend(const struct friend_row* r) {
 		fold(line, C.outText, sizeof C.outText);
 		return false;
 	}
-	coop_pairs_current_partner(C.host, partner);
+	/* the group's say for the launcher: this friend already in it (its key), room for one more (""), or full */
+	if (coop_pairs_current_has(C.host, r->key))
+		snprintf(partner, sizeof partner, "%s", r->key);
+	else if (coop_pairs_current_count(C.host) >= COOP_GROUP_MAX)
+		snprintf(partner, sizeof partner, "full");
+	else
+		partner[0] = 0;
 	snprintf(line, sizeof line, "r %s\t%s\n", r->uid, partner);
 	line_send(&C.soc, line);
 	C.outWaiting = true;
@@ -1409,7 +1442,7 @@ bool capsule_coop_page_pick(int r) {
 			return false;
 		}
 		C.forgetAsked = false;
-		coop_link_stop(C.host);
+		/* the whole group goes (coop_pairs_remove tells the partners linked now, then stops the links) */
 		for (int i = 0; i < coop_pairs_count(C.host); i++) {
 			bool current = false;
 			char nm[64];
