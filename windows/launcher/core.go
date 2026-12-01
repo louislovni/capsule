@@ -1,0 +1,40 @@
+package main
+
+// gameCore: a game running on PokeDaisy's libretro core through Capsule's bridge (Core/bridge/lr_bridge.h), as the
+// iPhone and Android apps run it. Capsule.exe loads capsule_bridge.dll itself (core_windows.go); the tests load the
+// host's build with cgo (core_cgo.go, -tags lrcgo). Every call but setKeys / setPointer from one OS thread (player.go).
+type gameCore interface {
+	runFrame(discardAudio bool)
+	// video: the last frame, w x h pixels of R, G, B, unused (valid until the next frame).
+	video() (w, h int, px []byte)
+	audioRate() int
+	frameRateMilli() int
+	// audioRead: interleaved stereo samples into out (len(out) / 2 frames); how many frames.
+	audioRead(out []int16) int
+	setKeys(keys uint32)
+	setPointer(down bool, x, y int)
+	setPanel(panel string)
+	setLanguage(code string)
+	flushSave() bool
+	// assist: the assistant's JSON (lr_assist) into buf; its length, -1 = none, > len(buf) - 1 = too small.
+	assist(buf []byte) int
+	destroy()
+}
+
+// The bridge's buttons (lr_bridge.h's LR_KEY_*).
+const (
+	keyB      = 1 << 0
+	keyY      = 1 << 1
+	keySelect = 1 << 2
+	keyStart  = 1 << 3
+	keyUp     = 1 << 4
+	keyDown   = 1 << 5
+	keyLeft   = 1 << 6
+	keyRight  = 1 << 7
+	keyA      = 1 << 8
+	keyX      = 1 << 9
+	keyL      = 1 << 10
+	keyR      = 1 << 11
+	keyL2     = 1 << 12
+	keyR2     = 1 << 13
+)

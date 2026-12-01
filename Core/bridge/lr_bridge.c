@@ -681,6 +681,10 @@ double lr_frame_rate(const LRCore* core) {
 	return core ? core->fps : 59.7275;
 }
 
+unsigned lr_frame_rate_milli(const LRCore* core) {
+	return (unsigned) (lr_frame_rate(core) * 1000.0 + 0.5);
+}
+
 size_t lr_audio_read(LRCore* core, int16_t* out, size_t frames) {
 	if (!core || !out) {
 		return 0;

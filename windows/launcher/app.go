@@ -55,6 +55,11 @@ type App struct {
 	// page's game slot is (the page's pixels and its scale; w = 0: not shown), and the game in a window of its own.
 	embed *gameEmbed
 	float bool // "Fenêtre séparée": the game in its own window
+
+	// The game played in this window, as on the phones (player.go; nil: none, or pokedaisy.exe's): its core runs here.
+	player *player
+	// inPage: games are played here when the bridge and its core are beside Capsule.exe (Windows), not in pokedaisy.exe.
+	inPage func(file string) bool
 }
 
 // gameEmbed: what the window does with the game's (ui_windows.go fills it in).
@@ -64,16 +69,19 @@ type gameEmbed struct {
 	free    func(float bool)
 }
 
+// setAssist: the running game's assistant data (its JSON), from pokedaisy.exe or the player here.
+func (a *App) setAssist(b []byte) {
+	if !json.Valid(b) {
+		return
+	}
+	a.mu.Lock()
+	a.assist, a.assistAt = append([]byte(nil), b...), time.Now()
+	a.mu.Unlock()
+}
+
 func newApp(dir string, offline bool) *App {
 	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame, fetchCollection: cloudCollection}
-	a.social.onAssist = func(b []byte) {
-		if !json.Valid(b) {
-			return
-		}
-		a.mu.Lock()
-		a.assist, a.assistAt = append([]byte(nil), b...), time.Now()
-		a.mu.Unlock()
-	}
+	a.social.onAssist = a.setAssist
 	a.bridge = startBridge(a.social)
 	return a
 }
@@ -241,6 +249,7 @@ type stateJSON struct {
 	Update   string       `json:"update"`
 	UpdateTo string       `json:"updateTo"`
 	Embedded bool         `json:"embedded"` // the game shows inside this window (not in one of its own)
+	InPage   bool         `json:"inPage"`   // ...played by this program itself, drawn in the page's canvas (/ws/game)
 }
 
 func (a *App) state() stateJSON {
@@ -259,7 +268,7 @@ func (a *App) state() stateJSON {
 	defer a.mu.Unlock()
 	s := stateJSON{Version: version, Phase: a.phase, Message: a.message, Playing: a.playing, Games: games, Friends: friends,
 		Folder: filepath.Join(a.dir, "roms"), Offline: a.offline, SignedIn: a.account != nil,
-		Update: a.update, UpdateTo: a.updateVersion, Embedded: a.embed != nil && !a.float}
+		Update: a.update, UpdateTo: a.updateVersion, Embedded: a.embed != nil && !a.float, InPage: a.player != nil}
 	if a.account != nil {
 		s.Account = a.account.Email
 	}
@@ -304,8 +313,14 @@ func (a *App) play(file, join string) error {
 	return nil
 }
 
-// startGame: pokedaisy.exe beside this program, straight into the game; the window is told when it's closed.
+// startGame: the game played in this window (startPlayer) when it can be, else pokedaisy.exe beside this program,
+// straight into the game (a friend to join: its co-op is pokedaisy.exe's); the window is told when it's closed.
 func startGame(a *App, file, join string) error {
+	if join == "" && a.inPage != nil && a.inPage(file) {
+		if err := a.startPlayer(file); err == nil {
+			return nil
+		}
+	}
 	cmd := exec.Command(filepath.Join(a.dir, "pokedaisy.exe"), "--data", a.dir, filepath.Join(a.dir, "roms", file))
 	cmd.Dir = a.dir
 	cmd.Env = os.Environ()
@@ -355,6 +370,62 @@ func startGame(a *App, file, join string) error {
 		a.mu.Unlock()
 	}()
 	return nil
+}
+
+// startPlayer: the game played here (player.go), its saves watched and sent up as pokedaisy.exe's are. An error: the
+// core didn't open (pokedaisy.exe then takes the game).
+func (a *App) startPlayer(file string) error {
+	p := newPlayer()
+	opened := make(chan error, 1)
+	go func() {
+		err := p.run(a.dir, file, a.setAssist, func(err error) { opened <- err })
+		if err != nil {
+			select {
+			case opened <- err:
+			default:
+			}
+		}
+	}()
+	if err := <-opened; err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.player = p
+	account := a.account
+	a.mu.Unlock()
+	done := make(chan struct{})
+	watching := make(chan struct{})
+	if account != nil {
+		go func() {
+			watchSaves(a.dir, account, 10*time.Second, 5*time.Second, done)
+			close(watching)
+		}()
+	} else {
+		close(watching)
+	}
+	go func() {
+		<-p.done
+		close(done)
+		<-watching
+		a.mu.Lock()
+		a.player = nil
+		a.mu.Unlock()
+		a.sync("Envoi des sauvegardes…") // before the game counts as over: closing the window waits for it
+		a.mu.Lock()
+		a.playing = ""
+		a.mu.Unlock()
+	}()
+	return nil
+}
+
+// stopGame: the game played here closed (its save written); pokedaisy.exe's closes itself.
+func (a *App) stopGame() {
+	a.mu.Lock()
+	p := a.player
+	a.mu.Unlock()
+	if p != nil {
+		p.stop()
+	}
 }
 
 // cloudCollection: the bank's file (its JSON) and the games' Pokédex summary, as the iPhone sends them.
@@ -468,6 +539,63 @@ func (a *App) handler() http.Handler {
 		}
 	}
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) { reply(w, a.state()) })
+	// The game played here: its pictures out, the page's keys in (player.go). This page's own only (its Origin).
+	mux.HandleFunc("/ws/game", func(w http.ResponseWriter, r *http.Request) {
+		if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+			http.Error(w, "", http.StatusForbidden)
+			return
+		}
+		a.mu.Lock()
+		p := a.player
+		a.mu.Unlock()
+		if p == nil {
+			http.Error(w, "pas de jeu", http.StatusNotFound)
+			return
+		}
+		ws, err := pageAccept(w, r)
+		if err != nil {
+			return
+		}
+		defer ws.close()
+		// The page says "a" for each picture it drew: no more than two on their way (a page slower than the game, its
+		// pictures queued up and it stopped answering).
+		credit := make(chan struct{}, 2)
+		credit <- struct{}{}
+		credit <- struct{}{}
+		go func() {
+			for {
+				m, err := ws.read()
+				if err != nil {
+					ws.close()
+					return
+				}
+				if string(m) == "a" {
+					select {
+					case credit <- struct{}{}:
+					default:
+					}
+					continue
+				}
+				p.input(string(m))
+			}
+		}()
+		var buf []byte
+		var seen uint64
+		for {
+			select {
+			case <-credit:
+			case <-time.After(time.Second): // an answer lost: go on
+			}
+			buf, seen = p.next(seen, buf)
+			if buf == nil || ws.write(0x2, buf) != nil {
+				return
+			}
+		}
+	})
+	mux.HandleFunc("/api/stop", post(func(r *http.Request) (any, error) {
+		a.stopGame()
+		return map[string]bool{"ok": true}, nil
+	}))
 	mux.HandleFunc("/api/collection", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
@@ -497,6 +625,16 @@ func (a *App) handler() http.Handler {
 		n := func(k string) int { v, _ := strconv.Atoi(b[k]); return v }
 		if a.embed != nil {
 			a.embed.place(n("x"), n("y"), n("w"), n("h"), n("scale"))
+		}
+		a.mu.Lock()
+		p := a.player
+		a.mu.Unlock()
+		if p != nil && n("w") > 0 {
+			s := float64(n("scale")) / 1000
+			if s <= 0 {
+				s = 1
+			}
+			p.setPanel(int(float64(n("w"))*s+0.5), int(float64(n("h"))*s+0.5))
 		}
 		return map[string]bool{"ok": true}, nil
 	}))

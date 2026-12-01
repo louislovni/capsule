@@ -66,32 +66,49 @@ function drawPlay() {
   }
   if (!rows.length) team.append(el("div", "muted", d ? "Pas encore d'équipe." : "En attente du jeu…"));
 
-  // the middle: the game itself (its window over the slot, embed_windows.go), else where it is or the foe in a battle
+  // the middle: the game itself - drawn here (state.inPage: played by Capsule, game.* below), or pokedaisy.exe's window
+  // over the slot (embed_windows.go) - else where it is or the foe in a battle
   const c = $("playCenter");
-  c.textContent = "";
-  const inside = !!(state && state.embedded);
+  const inPage = !!(state && state.inPage);
+  const inside = inPage || !!(state && state.embedded);
   c.parentElement.classList.toggle("ingame", inside);
   $("view-play").classList.toggle("ingame", inside);
-  $("playFloat").textContent = inside ? "Fenêtre séparée" : "Dans Capsule";
+  $("playFloat").textContent = inPage ? "Quitter le jeu" : inside ? "Fenêtre séparée" : "Dans Capsule";
   $("playFloat").hidden = !(state && state.playing);
-  if (inside) {
-    c.append(el("div", "small", "Le jeu s'affiche ici…"));
-  } else if (d && d.foe) {
-    c.append(sprImg(d.foe.national, d.foe.shiny));
-    c.append(el("div", "big", (d.wildBattle ? "Sauvage : " : "En face : ") + (d.foe.nickname || d.foe.name) + " N. " + d.foe.level));
-    if (d.foe.ivs) c.append(el("div", "small", "IV " + d.foe.ivs.reduce((a, b) => a + b, 0) + (d.foe.nature ? " · " + d.foe.nature : "") + " — détails à droite"));
+  if (inPage) {
+    if (!c.contains(game.canvas)) {
+      c.textContent = "";
+      c.append(game.canvas);
+    }
+    game.connect();
   } else {
-    c.append(el("div", "big", "Le jeu est dans sa fenêtre"));
-    c.append(el("div", "small", "Joue dans la fenêtre du jeu : ici, l'équipe et l'assistant suivent en direct. « Dans Capsule » le ramène ici. Ferme le jeu pour revenir à tes jeux (tes sauvegardes partent dans le cloud)."));
+    game.disconnect();
+    c.textContent = "";
+    if (inside) {
+      c.append(el("div", "small", "Le jeu s'affiche ici…"));
+    } else if (d && d.foe) {
+      c.append(sprImg(d.foe.national, d.foe.shiny));
+      c.append(el("div", "big", (d.wildBattle ? "Sauvage : " : "En face : ") + (d.foe.nickname || d.foe.name) + " N. " + d.foe.level));
+      if (d.foe.ivs) c.append(el("div", "small", "IV " + d.foe.ivs.reduce((a, b) => a + b, 0) + (d.foe.nature ? " · " + d.foe.nature : "") + " — détails à droite"));
+    } else {
+      c.append(el("div", "big", "Le jeu est dans sa fenêtre"));
+      c.append(el("div", "small", "Joue dans la fenêtre du jeu : ici, l'équipe et l'assistant suivent en direct. « Dans Capsule » le ramène ici. Ferme le jeu pour revenir à tes jeux (tes sauvegardes partent dans le cloud)."));
+    }
   }
   const keys = $("playKeys");
-  if (!keys.childElementCount)
-    for (const [k, w] of [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["F", "Menu rapide"], ["F1", "Les touches"]]) {
+  const keyRow = inPage
+    ? [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["Q / E", "L / R"], ["F", "Menu rapide"], ["Tab", "Compagnon"], ["Espace", "Accélérer"]]
+    : [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["F", "Menu rapide"], ["F1", "Les touches"]];
+  if (keys.dataset.row !== String(inPage)) {
+    keys.dataset.row = String(inPage);
+    keys.textContent = "";
+    for (const [k, w] of keyRow) {
       const s = el("span");
       s.append(el("kbd", null, k));
       s.append(document.createTextNode(w));
       keys.append(s);
     }
+  }
 
   // the assistant
   const tabs = $("playTabs");
@@ -263,7 +280,7 @@ setInterval(playTick, 500);
 let slotSent = "";
 function sendSlot() {
   const slot = $("playCenter");
-  const shown = window.capsuleView === "play" && state && state.playing && state.embedded && !document.hidden;
+  const shown = window.capsuleView === "play" && state && state.playing && (state.embedded || state.inPage) && !document.hidden;
   const r = slot.getBoundingClientRect();
   const v = shown && r.width > 0 ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : { x: 0, y: 0, w: 0, h: 0 };
   const body = { x: String(v.x), y: String(v.y), w: String(v.w), h: String(v.h), scale: String(Math.round((window.devicePixelRatio || 1) * 1000)) };
@@ -278,6 +295,10 @@ document.addEventListener("visibilitychange", sendSlot);
 setInterval(sendSlot, 250); // the page changed, a game started or ended: cheap, only sent when it changed
 
 $("playFloat").onclick = async () => {
+  if (state && state.inPage) { // "Quitter le jeu": its save written, then sent up
+    await api("/api/stop", {});
+    return;
+  }
   const float = !!(state && state.embedded);
   await api("/api/gamewin", { mode: float ? "float" : "embed" });
   if (state) state.embedded = !float;
@@ -285,3 +306,133 @@ $("playFloat").onclick = async () => {
   drawPlay();
   sendSlot();
 };
+
+
+// ---- The game played by Capsule itself (state.inPage; player.go): its pictures from /ws/game into a canvas, the keys,
+// the pad and the mouse (a DS's touch screen) back. Keys as pokedaisy.exe's: arrows, Z / X A / B, Entrée Start, Retour
+// Select, Q / E L / R, F Y (quick menu), Tab X (companion), 1 / 2 L2 / R2, Espace fast-forward (held).
+const game = (() => {
+  const KEY = { B: 1, Y: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, A: 256, X: 512, L: 1024, R: 2048, L2: 4096, R2: 8192 };
+  const BY_CODE = {
+    ArrowUp: KEY.UP, ArrowDown: KEY.DOWN, ArrowLeft: KEY.LEFT, ArrowRight: KEY.RIGHT,
+    KeyZ: KEY.A, KeyX: KEY.B, Enter: KEY.START, NumpadEnter: KEY.START, Backspace: KEY.SELECT,
+    KeyQ: KEY.L, KeyE: KEY.R, KeyF: KEY.Y, Tab: KEY.X, Digit1: KEY.L2, Digit2: KEY.R2,
+  };
+  // a standard pad: bottom A, right B, left Y, top X, the shoulders and triggers, Back / Start, the cross
+  const PAD = [KEY.A, KEY.B, KEY.Y, KEY.X, KEY.L, KEY.R, KEY.L2, KEY.R2, KEY.SELECT, KEY.START, 0, 0, KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT];
+  const canvas = document.createElement("canvas");
+  canvas.className = "gamecanvas";
+  canvas.width = 240;
+  canvas.height = 160;
+  const g = canvas.getContext("2d", { alpha: false });
+  let ws = null, image = null, held = 0, padHeld = 0, sent = -1, ff = false, sentFF = false, mouseDown = false, pending = null, waiting = 0;
+
+  function playing() { return window.capsuleView === "play" && state && state.inPage; }
+  function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
+  function sendKeys() {
+    const k = (held | padHeld) & 0xFFFF;
+    if (k !== sent) { sent = k; send("k " + k); }
+    if (ff !== sentFF) { sentFF = ff; send("f " + (ff ? 1 : 0)); }
+  }
+  function draw(buf) {
+    const v = new DataView(buf);
+    const w = v.getUint32(0, true), h = v.getUint32(4, true);
+    if (!w || !h || buf.byteLength < 8 + w * h * 4) return;
+    if (canvas.width !== w || canvas.height !== h || !image) {
+      canvas.width = w;
+      canvas.height = h;
+      image = g.createImageData(w, h);
+      fit();
+    }
+    image.data.set(new Uint8Array(buf, 8, w * h * 4));
+    g.putImageData(image, 0, 0);
+  }
+  // the picture as big as the slot holds, its own shape kept, crisp
+  function fit() {
+    const box = $("playCenter").getBoundingClientRect();
+    if (!box.width || !canvas.width) return;
+    const s = Math.min(box.width / canvas.width, box.height / canvas.height);
+    canvas.style.width = Math.floor(canvas.width * s) + "px";
+    canvas.style.height = Math.floor(canvas.height * s) + "px";
+  }
+  new ResizeObserver(fit).observe($("playCenter"));
+
+  function connect() {
+    if (ws) return;
+    ws = new WebSocket("ws://" + location.host + "/ws/game");
+    ws.binaryType = "arraybuffer";
+    ws.onopen = () => { sent = -1; sentFF = !ff; sendKeys(); };
+    // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
+    // lets two be on their way) - the pictures never come faster than they're drawn
+    ws.onmessage = (e) => {
+      if (!(e.data instanceof ArrayBuffer)) return;
+      const first = !pending;
+      pending = e.data;
+      waiting++;
+      if (first) requestAnimationFrame(() => {
+        const b = pending, n = waiting;
+        pending = null;
+        waiting = 0;
+        draw(b);
+        for (let i = 0; i < n; i++) send("a");
+      });
+    };
+    ws.onclose = () => { ws = null; };
+  }
+  function disconnect() {
+    if (ws) { ws.onclose = null; ws.close(); ws = null; }
+    held = padHeld = 0;
+    ff = false;
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!playing() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }
+    const k = BY_CODE[e.code];
+    if (!k) return;
+    e.preventDefault();
+    held |= k;
+    sendKeys();
+  });
+  document.addEventListener("keyup", (e) => {
+    if (e.code === "Space") { ff = false; sendKeys(); return; }
+    const k = BY_CODE[e.code];
+    if (!k) return;
+    held &= ~k;
+    sendKeys();
+  });
+  window.addEventListener("blur", () => { held = 0; ff = false; sendKeys(); });
+
+  // the pad, read each frame while the game shows
+  function pads() {
+    let k = 0;
+    if (playing() && navigator.getGamepads) {
+      for (const p of navigator.getGamepads()) {
+        if (!p) continue;
+        p.buttons.forEach((b, i) => { if (b && b.pressed && PAD[i]) k |= PAD[i]; });
+        const [x, y] = [p.axes[0] || 0, p.axes[1] || 0];
+        if (x < -0.5) k |= KEY.LEFT;
+        if (x > 0.5) k |= KEY.RIGHT;
+        if (y < -0.5) k |= KEY.UP;
+        if (y > 0.5) k |= KEY.DOWN;
+      }
+    }
+    if (k !== padHeld) { padHeld = k; sendKeys(); }
+    requestAnimationFrame(pads);
+  }
+  requestAnimationFrame(pads);
+
+  // the mouse on the picture: a DS's touch screen (libretro's -32767..32767 over the frame)
+  function touch(e, down) {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width) return;
+    const x = Math.round(((e.clientX - r.left) / r.width) * 65534 - 32767);
+    const y = Math.round(((e.clientY - r.top) / r.height) * 65534 - 32767);
+    send("p " + (down ? 1 : 0) + " " + Math.max(-32767, Math.min(32767, x)) + " " + Math.max(-32767, Math.min(32767, y)));
+  }
+  canvas.addEventListener("mousedown", (e) => { mouseDown = true; touch(e, true); e.preventDefault(); });
+  window.addEventListener("mousemove", (e) => { if (mouseDown) touch(e, true); });
+  window.addEventListener("mouseup", (e) => { if (mouseDown) { mouseDown = false; touch(e, false); } });
+
+  return { canvas, connect, disconnect };
+})();

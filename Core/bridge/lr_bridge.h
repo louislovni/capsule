@@ -81,6 +81,8 @@ unsigned lr_video_height(const LRCore* core);
 
 unsigned lr_audio_rate(const LRCore* core);
 double lr_frame_rate(const LRCore* core);
+/* The same in thousandths of a frame per second: for a caller that can't take a double back (Capsule.exe's Go). */
+unsigned lr_frame_rate_milli(const LRCore* core);
 size_t lr_audio_read(LRCore* core, int16_t* out, size_t frames);
 size_t lr_audio_queued(const LRCore* core);
 

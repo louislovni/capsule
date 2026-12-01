@@ -64,6 +64,12 @@ add_library(bridge OBJECT bridge/lr_bridge.c)
 target_include_directories(bridge PUBLIC bridge)
 target_include_directories(bridge PRIVATE "${ENGINE_DIR}/third_party/mgba/src/platform/libretro")
 target_compile_options(bridge PRIVATE -Wall -Wextra)
+set_target_properties(bridge PROPERTIES POSITION_INDEPENDENT_CODE ON)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+	# Capsule for Windows plays the games itself, as the phones do (Capsule.exe loads it: windows/launcher/core_windows.go).
+	add_library(capsule_bridge SHARED EXCLUDE_FROM_ALL $<TARGET_OBJECTS:bridge>)
+	target_link_libraries(capsule_bridge PRIVATE ${CMAKE_DL_LIBS})
+endif()
 
 # Co-op (PokeDaisy's link, its bytes on the wire): crypto, Noise IK, the transport, pairing and the link; Monocypher's X25519.
 add_library(coop OBJECT coop/coop_crypto.c coop/coop_noise.c coop/coop_wire.c coop/coop_host.c third_party/monocypher/monocypher.c)

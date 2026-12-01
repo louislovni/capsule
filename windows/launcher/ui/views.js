@@ -495,7 +495,8 @@ document.addEventListener("keydown", (e) => {
     $(view === "dex" ? "dexSearch" : "bankSearch").focus();
     return;
   }
-  if (!typing && !e.ctrlKey && !e.altKey) {
+  // (not while the game played here has the keys: P and B are no game's, but a slip shouldn't leave it)
+  if (!typing && !e.ctrlKey && !e.altKey && !(view === "play" && state && state.inPage)) {
     const to = { j: "games", p: "dex", b: "bank" }[e.key.toLowerCase()];
     if (to && to !== view && !(to === "games" && view === "play")) { e.preventDefault(); show(to); return; }
   }

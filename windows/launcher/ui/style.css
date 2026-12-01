@@ -289,7 +289,9 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .gamecard-in .small { font-size: 13px; color: rgba(244,239,233,0.6); max-width: 420px; line-height: 19px; }
 .gamecard-in img { width: 120px; height: 120px; }
 /* the game's own window lies over the slot (embed_windows.go): square, black under it while it comes */
-.gamecard.ingame .gamecard-in { background: #000; border-radius: 6px; }
+.gamecard.ingame .gamecard-in { background: #000; border-radius: 6px; padding: 0; }
+/* the game played here: its picture as big as the slot holds, crisp */
+.gamecanvas { display: block; image-rendering: pixelated; image-rendering: crisp-edges; cursor: default; }
 .chip.btn { cursor: pointer; font-family: inherit; color: inherit; }
 .chip.btn:hover { filter: brightness(0.95); }
 .keys { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }

@@ -6,8 +6,8 @@
 #                                   build/frameworks/{pokedaisy_gbc,pokedaisy_ds}.framework
 #   scripts/build_core.sh host   -> build/core-host, then runs the tests (any Unix)
 #   scripts/build_core.sh android -> the engine prepared only (android/'s Gradle build compiles it)
-#   scripts/build_core.sh windows -> build/Capsule-Windows.zip: the desktop frontend, the two cores,
-#                                   SDL2 and Capsule.exe (windows/launcher: sign-in and cloud saves).
+#   scripts/build_core.sh windows -> build/Capsule-Windows.zip: the desktop frontend, the two cores, their bridge
+#                                   (Capsule.exe plays in its window), SDL2 and Capsule.exe (windows/launcher).
 #                                   Needs mingw-w64 and Go; GOOGLE_DESKTOP_CLIENT_ID / _SECRET for the sign-in.
 set -eu
 
@@ -111,7 +111,7 @@ windows)
 	SDL_ROOT="$SDL_DIR/SDL2-$SDL_VERSION/x86_64-w64-mingw32"
 	cmake -S "$ROOT/Core" -B "$OUT" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ROOT/Core/win/mingw.cmake"
 	# shellcheck disable=SC2086
-	cmake --build "$OUT" --target $CORES -j 4
+	cmake --build "$OUT" --target $CORES capsule_bridge -j 4
 	cmake -S "$ROOT/windows" -B "$ROOT/build/win-frontend" -DCMAKE_BUILD_TYPE=Release \
 		-DCMAKE_TOOLCHAIN_FILE="$ROOT/Core/win/mingw.cmake" -DSDL2_ROOT="$SDL_ROOT"
 	cmake --build "$ROOT/build/win-frontend" -j 4
@@ -129,6 +129,8 @@ windows)
 	rm -rf "$ROOT/build/win-package" && mkdir -p "$PKG/roms" "$PKG/licenses"
 	cp "$ROOT/build/win-launcher/Capsule.exe" "$ROOT/build/win-frontend/pokedaisy.exe" "$SDL_ROOT/bin/SDL2.dll" "$PKG/"
 	for core in $CORES; do cp "$(find "$OUT" -name "$core.dll" | head -n 1)" "$PKG/"; done
+	# Capsule.exe plays the games itself through the phones' bridge (windows/launcher/player.go)
+	cp "$OUT/capsule_bridge.dll" "$PKG/"
 	cp "$ROOT/windows/LISEZMOI.txt" "$PKG/LISEZMOI.txt"
 	cp "$ROOT/windows/Changer de compte.bat" "$PKG/"
 	# COMPATIBLE GAMES: the games Capsule knows, read by Capsule.exe (compat.go) for the game list's X / Y.

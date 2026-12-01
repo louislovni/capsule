@@ -1,0 +1,87 @@
+//go:build lrcgo && !windows
+
+package main
+
+// The bridge built for the host (Core: capsule_bridge), for player_test.go: go test -tags lrcgo with
+// CGO_CFLAGS=-I.../Core/bridge and CGO_LDFLAGS=-L<build> -lcapsule_bridge.
+
+/*
+#include <stdlib.h>
+#include "lr_bridge.h"
+*/
+import "C"
+
+import (
+	"fmt"
+	"unsafe"
+)
+
+type cgoCore struct{ c *C.LRCore }
+
+func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) {
+	cs := []*C.char{C.CString(corePath), C.CString(rom), C.CString(sav), C.CString(dataDir), C.CString(panel)}
+	defer func() {
+		for _, s := range cs {
+			C.free(unsafe.Pointer(s))
+		}
+	}()
+	c := C.lr_create(cs[0], cs[1], cs[2], cs[3], cs[4])
+	if c == nil {
+		return nil, fmt.Errorf("%s", C.GoString(C.lr_last_error()))
+	}
+	return &cgoCore{c}, nil
+}
+
+func (k *cgoCore) runFrame(discard bool) { C.lr_run_frame(k.c, C.bool(discard)) }
+
+func (k *cgoCore) video() (int, int, []byte) {
+	w, h := int(C.lr_video_width(k.c)), int(C.lr_video_height(k.c))
+	p := C.lr_video_buffer(k.c)
+	if p == nil || w <= 0 || h <= 0 {
+		return 0, 0, nil
+	}
+	return w, h, unsafe.Slice((*byte)(unsafe.Pointer(p)), w*h*4)
+}
+
+func (k *cgoCore) audioRate() int      { return int(C.lr_audio_rate(k.c)) }
+func (k *cgoCore) frameRateMilli() int { return int(C.lr_frame_rate_milli(k.c)) }
+
+func (k *cgoCore) audioRead(out []int16) int {
+	if len(out) < 2 {
+		return 0
+	}
+	return int(C.lr_audio_read(k.c, (*C.int16_t)(unsafe.Pointer(&out[0])), C.size_t(len(out)/2)))
+}
+
+func (k *cgoCore) setKeys(keys uint32) { C.lr_set_keys(k.c, C.uint32_t(keys)) }
+func (k *cgoCore) setPointer(down bool, x, y int) {
+	C.lr_set_pointer(k.c, C.bool(down), C.int(x), C.int(y))
+}
+
+func (k *cgoCore) setPanel(panel string) {
+	s := C.CString(panel)
+	C.lr_set_panel(k.c, s)
+	C.free(unsafe.Pointer(s))
+}
+
+func (k *cgoCore) setLanguage(code string) {
+	s := C.CString(code)
+	C.lr_set_language(k.c, s)
+	C.free(unsafe.Pointer(s))
+}
+
+func (k *cgoCore) flushSave() bool { return bool(C.lr_flush_save(k.c)) }
+
+func (k *cgoCore) assist(buf []byte) int {
+	if len(buf) == 0 {
+		return -1
+	}
+	return int(C.lr_assist(k.c, (*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf))))
+}
+
+func (k *cgoCore) destroy() {
+	if k.c != nil {
+		C.lr_destroy(k.c)
+		k.c = nil
+	}
+}

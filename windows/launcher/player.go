@@ -1,0 +1,269 @@
+package main
+
+// The game played inside Capsule's window, as on the phones: the core runs here (core.go: the bridge), its frames go to
+// the page's canvas over a WebSocket (/ws/game, pagews.go), the page sends the keys, the mouse on a DS's touch screen and
+// fast-forward back, the sound goes out here (audio_*.go) and paces the game. Saves: the same file as pokedaisy.exe's
+// (saves/<game>.sav, the phones' name), kept in saves/pokedaisy-backups first, written as the game saves.
+
+import (
+	"bytes"
+	"encoding/binary"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type audioOut interface {
+	queued() int // buffers still playing
+	write(samples []int16)
+	close()
+}
+
+type player struct {
+	keys    atomic.Uint32
+	ff      atomic.Bool
+	stopped atomic.Bool
+	panel   atomic.Pointer[string] // a new screen size for the core, picked up between frames
+
+	mu      sync.Mutex
+	cond    *sync.Cond
+	frame   []byte // the last frame for the page: w, h (uint32 LE each), then R, G, B, A
+	frameNo uint64
+	pointer struct {
+		set     bool
+		down    bool
+		x, y    int
+		pending bool
+	}
+
+	done chan struct{}
+}
+
+func newPlayer() *player {
+	p := &player{done: make(chan struct{})}
+	p.cond = sync.NewCond(&p.mu)
+	return p
+}
+
+// coreFor: the core a game runs on, beside Capsule.exe.
+func coreFor(dir, file string) string {
+	if strings.EqualFold(filepath.Ext(file), ".nds") {
+		return filepath.Join(dir, "pokedaisy_ds_libretro.dll")
+	}
+	return filepath.Join(dir, "pokedaisy_gbc_libretro.dll")
+}
+
+// savePath: "Game.sav" for "Game.gba" in saves/, as pokedaisy.exe and the phones name it.
+func savePath(dir, file string) string {
+	return filepath.Join(dir, "saves", strings.TrimSuffix(file, filepath.Ext(file))+".sav")
+}
+
+// backupSave: the save as it is, kept in saves/pokedaisy-backups (the newest 20 per game; not twice the same), as
+// pokedaisy.exe keeps them.
+func backupSave(sav string) {
+	d, err := os.ReadFile(sav)
+	if err != nil || len(d) == 0 {
+		return
+	}
+	dir := filepath.Join(filepath.Dir(sav), "pokedaisy-backups")
+	os.MkdirAll(dir, 0o755)
+	stem := strings.TrimSuffix(filepath.Base(sav), filepath.Ext(sav)) + ".backup-"
+	entries, _ := os.ReadDir(dir)
+	var names []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), stem) && strings.HasSuffix(e.Name(), ".sav") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(names)))
+	if len(names) > 0 {
+		if last, err := os.ReadFile(filepath.Join(dir, names[0])); err == nil && bytes.Equal(last, d) {
+			return
+		}
+	}
+	name := stem + time.Now().Format("20060102-150405") + ".sav"
+	if os.WriteFile(filepath.Join(dir, name), d, 0o644) != nil {
+		return
+	}
+	names = append([]string{name}, names...)
+	for _, old := range names[min(len(names), 20):] {
+		os.Remove(filepath.Join(dir, old))
+	}
+}
+
+// run: the game, on this goroutine's own OS thread (the core's calls), until stop. setAssist gets the assistant's JSON;
+// opened is told whether the core opened (nil) before the game runs.
+func (p *player) run(dir, file string, setAssist func([]byte), opened func(error)) error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer close(p.done)
+	sav := savePath(dir, file)
+	os.MkdirAll(filepath.Dir(sav), 0o755)
+	backupSave(sav)
+	panel := "960x640"
+	if s := p.panel.Swap(nil); s != nil {
+		panel = *s
+	}
+	core, err := openCore(dir, coreFor(dir, file), filepath.Join(dir, "roms", file), sav, filepath.Join(dir, "saves"), panel)
+	if err != nil {
+		return err
+	}
+	opened(nil)
+	core.setLanguage("fr")
+	defer func() {
+		core.flushSave()
+		core.destroy()
+		backupSave(sav)
+	}()
+	rate := core.audioRate()
+	fps := float64(core.frameRateMilli()) / 1000
+	if fps < 30 || fps > 120 {
+		fps = 59.7275
+	}
+	var out audioOut
+	if rate > 0 {
+		if o, err := openAudio(rate); err == nil {
+			out = o
+			defer o.close()
+		}
+	}
+	samples := make([]int16, 8192)
+	assist := make([]byte, 256<<10)
+	period := time.Duration(float64(time.Second) / fps)
+	due := time.Now()
+	for n := 0; !p.stopped.Load(); n++ {
+		if s := p.panel.Swap(nil); s != nil {
+			core.setPanel(*s)
+		}
+		core.setKeys(p.keys.Load())
+		p.mu.Lock()
+		if p.pointer.pending {
+			p.pointer.pending = false
+			core.setPointer(p.pointer.down, p.pointer.x, p.pointer.y)
+		}
+		p.mu.Unlock()
+		// fast-forward: three more frames, their sound dropped
+		runs := 1
+		if p.ff.Load() {
+			runs = 4
+		}
+		for i := 0; i < runs; i++ {
+			core.runFrame(i < runs-1)
+		}
+		if w, h, px := core.video(); px != nil {
+			p.publish(w, h, px)
+		}
+		for {
+			k := core.audioRead(samples)
+			if k <= 0 {
+				break
+			}
+			if out != nil {
+				out.write(samples[:k*2])
+			}
+		}
+		if n%30 == 0 && setAssist != nil {
+			if k := core.assist(assist); k > 0 && k < len(assist) {
+				setAssist(assist[:k])
+			}
+		}
+		if n%120 == 0 {
+			core.flushSave()
+		}
+		// pacing: the sound card's clock (a few buffers ahead), else the timer
+		if out != nil && !p.ff.Load() {
+			for out.queued() > 3 && !p.stopped.Load() {
+				time.Sleep(time.Millisecond)
+			}
+		} else {
+			due = due.Add(period)
+			if d := time.Until(due); d > 0 {
+				time.Sleep(d)
+			} else if d < -100*time.Millisecond {
+				due = time.Now()
+			}
+		}
+	}
+	return nil
+}
+
+// publish: the frame for the page (its pixels made opaque).
+func (p *player) publish(w, h int, px []byte) {
+	p.mu.Lock()
+	need := 8 + w*h*4
+	if cap(p.frame) < need {
+		p.frame = make([]byte, need)
+	}
+	f := p.frame[:need]
+	binary.LittleEndian.PutUint32(f[0:], uint32(w))
+	binary.LittleEndian.PutUint32(f[4:], uint32(h))
+	copy(f[8:], px)
+	for i := 8 + 3; i < need; i += 4 {
+		f[i] = 255
+	}
+	p.frame = f
+	p.frameNo++
+	p.cond.Broadcast()
+	p.mu.Unlock()
+}
+
+// next: the frame after number seen (waits for it), and its number; nil once stopped.
+func (p *player) next(seen uint64, buf []byte) ([]byte, uint64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for p.frameNo == seen && !p.stopped.Load() {
+		p.cond.Wait()
+	}
+	if p.stopped.Load() {
+		return nil, seen
+	}
+	return append(buf[:0], p.frame...), p.frameNo
+}
+
+func (p *player) stop() {
+	p.stopped.Store(true)
+	p.mu.Lock()
+	p.cond.Broadcast()
+	p.mu.Unlock()
+}
+
+// input: one message from the page: "k <keys>", "p <0|1> <x> <y>" (the touch screen, libretro's -32767..32767),
+// "f <0|1>" (fast-forward held).
+func (p *player) input(msg string) {
+	f := strings.Fields(msg)
+	if len(f) == 0 {
+		return
+	}
+	n := func(i int) int {
+		if i >= len(f) {
+			return 0
+		}
+		v, _ := strconv.Atoi(f[i])
+		return v
+	}
+	switch f[0] {
+	case "k":
+		p.keys.Store(uint32(n(1)) & 0xFFFF)
+	case "f":
+		p.ff.Store(n(1) != 0)
+	case "p":
+		p.mu.Lock()
+		p.pointer.down, p.pointer.x, p.pointer.y, p.pointer.pending = n(1) != 0, n(2), n(3), true
+		p.mu.Unlock()
+	}
+}
+
+// setPanel: the slot's size in the window's pixels: the core lays its picture out for it.
+func (p *player) setPanel(w, h int) {
+	if w < 240 || h < 160 {
+		return
+	}
+	s := strconv.Itoa(w) + "x" + strconv.Itoa(h)
+	p.panel.Store(&s)
+}
