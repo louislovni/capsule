@@ -17,7 +17,7 @@
 #define AFTER_gDifferentSaveFile 0x020322D4u
 // gMain.state (include/main.h: after oamBuffer[128]).
 #define AFTER_MAIN_STATE 0x438u
-// A struct Pokemon's scratch copy for GiveMonToPlayer: EWRAM past the game's last symbol (0x0203CF64), above co-op's own
+// A struct monster's scratch copy for GiveMonToPlayer: EWRAM past the game's last symbol (0x0203CF64), above co-op's own
 // RAM (0x0203F000-0x0203F3FF: the result lives there across the battle's end) and below FieldItems' scratch (0x0203FFF0).
 #define AFTER_SCRATCH 0x0203F800u
 #define AFTER_MON_DATA_IS_EGG 45u
@@ -221,7 +221,7 @@ static uint32_t after_le32(const uint8_t* p) {
     return (uint32_t) p[0] | (uint32_t) p[1] << 8 | (uint32_t) p[2] << 16 | (uint32_t) p[3] << 24;
 }
 
-// The partner's own Pokemon coming back into its own party slot: the slot must hold the same Pokemon (personality, OT ID).
+// The partner's own monster coming back into its own party slot: the slot must hold the same monster (personality, OT ID).
 int pk_coop_write_party_mon(struct mCore* core, int slot, const uint8_t mon[100]) {
     if (!after_free(core)) {
         return -1;
@@ -292,7 +292,7 @@ int pk_coop_trade_mon(struct mCore* core, int slot, const uint8_t mon[100]) {
     nat &= 0xFFFFu;
     after_call(core, COOP_EM_GetSetPokedexFlag, COOP_EM_CRC_GetSetPokedexFlag, nat, AFTER_FLAG_SET_SEEN, 0, NULL);
     after_call(core, COOP_EM_GetSetPokedexFlag, COOP_EM_CRC_GetSetPokedexFlag, nat, AFTER_FLAG_SET_CAUGHT, 0, NULL);
-    // The record as it came (its own OT: a traded Pokemon keeps its trainer), in place of the one traded away.
+    // The record as it came (its own OT: a traded monster keeps its trainer), in place of the one traded away.
     const uint32_t at = COOP_EM_gPlayerParty + (uint32_t) slot * COOP_EM_OFF_MON_SIZE;
     for (uint32_t i = 0; i < COOP_EM_OFF_MON_SIZE; i++) core->busWrite8(core, at + i, mon[i]);
     return 1;

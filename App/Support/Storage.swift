@@ -42,15 +42,15 @@ struct Game: Identifiable, Hashable {
         switch romURL.pathExtension.lowercased() {
         case "gb": return "Game Boy"
         case "gbc": return "Game Boy Color"
-        case "nds": return "Nintendo DS"
+        case "nds": return "DS"
         default: return "GBA"
         }
     }
 
     var isDS: Bool { romURL.pathExtension.lowercased() == "nds" }
 
-    /// The Pokémon bank knows every game here: generations 1 to 5.
-    var supportsPokemonTools: Bool { Self.romExtensions.contains(romURL.pathExtension.lowercased()) }
+    /// The creature bank knows every game here: generations 1 to 5.
+    var supportsMonTools: Bool { Self.romExtensions.contains(romURL.pathExtension.lowercased()) }
 
     /// PokeDaisy's core for this game: a framework inside the app.
     var coreURL: URL? {
@@ -60,7 +60,7 @@ struct Game: Identifiable, Hashable {
             .appendingPathComponent(name)
     }
 
-    /// Remembers when Pokémon were last moved between this game's save and the bank,
+    /// Remembers when creature were last moved between this game's save and the bank,
     /// so that loading an older save state can be flagged.
     private var transferKey: String { "lastBankTransfer." + name }
 

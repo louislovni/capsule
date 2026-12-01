@@ -564,7 +564,7 @@ bool quick_draw(struct pd_canvas *c, const struct pd_game *g, const struct quick
     }
     hud_tile(c, ink, x, y, TW, TH, i == sel);
     bool dim = items[i].why != NULL;
-    // The game's own art where there is some (the Pokémon that would FLY, the bag's item), pixel art otherwise,
+    // The game's own art where there is some (the monster that would FLY, the bag's item), pixel art otherwise,
     // as QuickIcon draws them.
     bool art = false;
     // The icon's middle: GRID's tiles as before; a ring tile's 8 px down from its top edge's padding.

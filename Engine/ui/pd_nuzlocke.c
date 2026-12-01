@@ -169,7 +169,7 @@ bool pd_nuz_feed(struct pd_nuz_tracker* t, const struct pd_nuz_sample* s, struct
 
     if (t->pendingArea >= 0) settle(t, t->pendingArea, s, events, &changed);
 
-    // Fainting: out of the run for good. A dead Pokémon healed again gets a reminder, once each time.
+    // Fainting: out of the run for good. A dead monster healed again gets a reminder, once each time.
     for (int i = 0; i < s->partyCount; i++) {
         const struct pd_nuz_party* p = &s->party[i];
         if (!p->personality || p->egg) continue;

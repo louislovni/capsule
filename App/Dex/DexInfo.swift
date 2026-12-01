@@ -1,8 +1,8 @@
 import Foundation
 
-/// Species facts bundled with the app (pokedex-data.json, made by tools/gen_pokedex_data.py from
+/// Species facts bundled with the app (dex-data.json, made by tools/gen_dex_data.py from
 /// PokeAPI): size, category, abilities, evolutions and where to catch them in generations 1-5.
-struct PokedexInfo {
+struct DexInfo {
     struct Ability {
         let name: String
         let hidden: Bool
@@ -37,10 +37,10 @@ struct PokedexInfo {
     let versions: [(id: Int, name: String)]
     private let species: [Species]
 
-    static let shared = PokedexInfo()
+    static let shared = DexInfo()
 
     private init() {
-        guard let url = Bundle.main.url(forResource: "pokedex-data", withExtension: "json"),
+        guard let url = Bundle.main.url(forResource: "dex-data", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = root["species"] as? [[String: Any]] else {
@@ -90,7 +90,7 @@ struct PokedexInfo {
         return stages
     }
 
-    /// The version ids that match a game file's name ("Pokemon - Version Noire 2 (France)" → Noir 2).
+    /// The version ids that match a game file's name ("Game - Version Noire 2 (France)" → Noir 2).
     func versions(matching gameName: String) -> [Int] {
         let words = Self.words(gameName)
         let hasNumber = words.contains { $0.allSatisfy(\.isNumber) }

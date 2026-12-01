@@ -72,7 +72,7 @@ enum pd_guide_id {
     PD_GUIDE_GB_CRYSTAL_LEGACY,
 };
 
-// struct Pokemon's party fields (the app's PartyMonLayout): the party-only fields after the
+// struct monster's party fields (the app's PartyMonLayout): the party-only fields after the
 // BoxPokemon, and where a plaintext (unencrypted) box keeps its substructs. A config without
 // one (partyLayout NULL) is retail's: pd_party_layout_vanilla.
 #define PD_BAG_POCKETS_MAX 12
@@ -106,7 +106,7 @@ extern const struct pd_party_layout pd_party_layout_vanilla, pd_party_layout_que
     pd_party_layout_team_rocket, pd_party_layout_rowe, pd_party_layout_rogue, pd_party_layout_elite_redux,
     pd_party_layout_monomyth;
 
-// USE on a Pokémon, GIVE and TAKE (the app's PartyItemFns, gamedata's PARTY_ITEMS_* records).
+// USE on a monster, GIVE and TAKE (the app's PartyItemFns, gamedata's PARTY_ITEMS_* records).
 struct pd_party_fns {
     uint32_t getMonData, setMonData, itemNoEffect, itemEffect, addBagItem, party, partyCount, scratch;
     int itemCount;
@@ -199,7 +199,7 @@ struct pd_config {
     bool staticSaveBlocks, battleStructStatic;
     uint32_t moneyOff;         // in SaveBlock1
     uint32_t maxMoney;         // the most the game lets a player hold (retail 999999)
-    // The battle's FOE TEAM: gEnemyParty (6 struct Pokemon), gBattlerPartyIndexes
+    // The battle's FOE TEAM: gEnemyParty (6 struct monster), gBattlerPartyIndexes
     // (u16 per battler: which one is out) and gBattleStruct (a pointer) ->
     // monToSwitchIntoId[battler] (the trainer's next pick). 0 = unknown.
     uint32_t enemyParty;
@@ -228,7 +228,7 @@ struct pd_config {
     int monIconStride, monPalIdxStride, monPalIdxMask;
     bool itemPalCompressed;
     // Icon palettes per species (SoulGold's gSpeciesInfo: the shiny one 4 bytes on); 0 = the shared six. A game that marks
-    // shiny Pokemon (its party layout's shinyBelow) recolours the shared ones from its battle palettes: the dex's
+    // shiny monster (its party layout's shinyBelow) recolours the shared ones from its battle palettes: the dex's
     // gMonPaletteTable (dexPalettes), else monPalettes (the app's IconTables.battlePalettes).
     uint32_t monIconPalettes, dexPalettes, monPalettes;
     // Where the ROM keeps the item descriptions (the app's ItemDescTable, RomItemText.kt); NULL = none in this game.
@@ -256,7 +256,7 @@ struct pd_config {
     // The PC (NativeConfig.pcStorage, pokemonStoragePtr): NULL / 0 = not read.
     uint32_t pokemonStoragePtr;
     const struct pd_pc_storage* pcStorage;
-    // USE on a Pokémon, GIVE and TAKE (the app's PartyItemFns); NULL = none.
+    // USE on a monster, GIVE and TAKE (the app's PartyItemFns); NULL = none.
     const struct pd_party_fns* partyFns;
     // Where things sit that a few games moved (NativeConfig): a party mon's stride (0 = the layout's size), SaveBlock1's
     // pos and SaveBlock2's playerGender, gMain's frame counter; mapsec ids as u16 (SoulGold).
@@ -364,7 +364,7 @@ struct pd_config {
     // quick menu). FlagGet, SetUpFieldMove_Fly, GetMapsecType, FadeScreen, Lock- / UnlockPlayerFieldControls and
     // SetFlyWarpDestination - or, Emerald's way (flyHealTo set), SetWarpDestinationToHealLocation /
     // SetWarpDestinationToMapWarp + ReturnToFieldFromFlyMapSelect; flyCrcs = CRC32 of each one's first 32 bytes, in
-    // that order. gPartyMenu.slotId (the cut-in's Pokémon), sMapFlyDestinations ({group, num, heal} per map section
+    // that order. gPartyMenu.slotId (the cut-in's monster), sMapFlyDestinations ({group, num, heal} per map section
     // from flyFirstMapsec), the GetMapsecType answers that fly and the sections past the table that do (0 = none).
     // flyFlagGet 0 = no FLY.
     uint32_t flyFlagGet, flySetUp, flyGetMapsecType, flyFade, flyLock, flyUnlock, flyWarp;

@@ -111,7 +111,7 @@ static void read_info(struct pd_library* l, int game) {
                 snprintf(info.party[i].name, sizeof info.party[i].name, "%s", card.party[i].name);
             }
         }
-        // The icons as the game drew them, where the save still has that Pokémon in that place.
+        // The icons as the game drew them, where the save still has that monster in that place.
         for (int i = 0; i < info.partyCount && i < card.partyCount; i++)
             if (info.party[i].species == card.party[i].species) info.party[i].icon = card.icons[i];
     }

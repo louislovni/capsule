@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// One Pokémon held by the bank: the raw 80-byte structure, plus what is needed
+/// One creature held by the bank: the raw 80-byte structure, plus what is needed
 /// to show it without a game at hand.
 struct BankEntry: Codable, Identifiable, Equatable {
     var id: UUID
@@ -15,12 +15,12 @@ struct BankEntry: Codable, Identifiable, Equatable {
     var sourceGame: String
     var depositedAt: Date
     /// Details worked out with the ROM of the game it came from, when deposited.
-    /// Missing for Pokémon deposited by the first version of the app.
+    /// Missing for creature deposited by the first version of the app.
     var details: MonDetails?
-    /// 1 or 2 for Game Boy Pokémon, 4 or 5 for DS ones; nil for GBA ones (generation 3).
+    /// 1 or 2 for Game Boy creature, 4 or 5 for DS ones; nil for GBA ones (generation 3).
     var generation: Int?
-    /// Received in a trade made on the web page: it still has to evolve as a traded Pokémon would.
-    /// The National Pokédex number of the Pokémon given for it (0 when unknown).
+    /// Received in a trade made on the web page: it still has to evolve as a traded creature would.
+    /// The National dex number of the creature given for it (0 when unknown).
     var tradedFor: Int?
 
     var effectiveGeneration: Int { generation ?? 3 }
@@ -63,8 +63,8 @@ enum TradeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notInBank: return "Ce Pokémon n'est plus dans ta banque."
-        case .unreadable: return "Le Pokémon reçu est illisible."
+        case .notInBank: return "Ce monstre n'est plus dans ta banque."
+        case .unreadable: return "Le monstre reçu est illisible."
         }
     }
 }
@@ -76,7 +76,7 @@ final class BankStore: ObservableObject {
     @Published var lastError: String?
 
     let fileURL = Storage.bank.appendingPathComponent("banque.json")
-    /// Pokémon that left the bank (withdrawn, traded): the cloud's merge keeps them out, so one
+    /// creature that left the bank (withdrawn, traded): the cloud's merge keeps them out, so one
     /// another device still holds doesn't come back.
     private(set) var removedIDs: Set<UUID> = []
     private let removedURL = Storage.bank.appendingPathComponent("retires.json")
@@ -140,7 +140,7 @@ final class BankStore: ObservableObject {
         return try Self.makeEncoder().encode(payload)
     }
 
-    /// Another device's bank merged in: every Pokémon either holds, but none that left either.
+    /// Another device's bank merged in: every creature either holds, but none that left either.
     func mergeCloud(_ data: Data) throws {
         let cloud = try Self.makeDecoder().decode(CloudPayload.self, from: data)
         let removed = removedIDs.union(cloud.removed)
@@ -163,7 +163,7 @@ final class BankStore: ObservableObject {
         applyPendingTradeEvolutions()
     }
 
-    /// Pokémon received through the web page evolve here, where the games' data is.
+    /// creature received through the web page evolve here, where the games' data is.
     func applyPendingTradeEvolutions() {
         guard entries.contains(where: { $0.tradedFor != nil }) else { return }
         let before = entries
@@ -206,8 +206,8 @@ final class BankStore: ObservableObject {
 
     /// A trade with another phone: `outgoing` leaves the bank, `incoming` takes its place.
     /// What leaves is first copied to Bank/Echanges (a bank file of one, which the import
-    /// takes back), so a trade cut short on the other side never loses a Pokémon.
-    /// The received Pokémon evolves as it would in the games (Kadabra, Onix holding a Metal Coat…).
+    /// takes back), so a trade cut short on the other side never loses a creature.
+    /// The received creature evolves as it would in the games (Kadabra, Onix holding a Metal Coat…).
     /// Returns it as kept, with its name before the trade when it evolved.
     func trade(giving outgoing: BankEntry, receiving incoming: BankEntry) throws -> (entry: BankEntry, evolvedFrom: String?) {
         guard let index = entries.firstIndex(where: { $0.id == outgoing.id }) else {

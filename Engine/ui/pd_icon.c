@@ -193,7 +193,7 @@ static uint32_t icon3x(const uint32_t* p, int x, int y, int sx, int sy) {
 }
 
 // A Game Boy icon (16x16) at 24 px in a 32 px cell: Scale3x, then each 2x2 block averaged - the colours blended where they
-// meet, a pixel shown where at least half its block is the Pokémon. Doubled to 32, it filled the cell and stood a head
+// meet, a pixel shown where at least half its block is the monster. Doubled to 32, it filled the cell and stood a head
 // taller than a GBA game's.
 static void gb_icon_24(const uint32_t* small, uint32_t* out) {
     for (int i = 0; i < PD_ICON * PD_ICON; i++) out[i] = CLEAR;
@@ -219,7 +219,7 @@ static void gb_icon_24(const uint32_t* small, uint32_t* out) {
 
 static bool decode(const struct pd_game* g, int species, bool shiny, uint32_t* out) {
     const struct pd_config* cfg = g->cfg;
-    if (cfg && cfg->gb) {  // a Game Boy cart's own 16x16 icon, as large in its 32x32 cell as a GBA icon's Pokémon (24 px)
+    if (cfg && cfg->gb) {  // a Game Boy cart's own 16x16 icon, as large in its 32x32 cell as a GBA icon's monster (24 px)
         uint32_t small[16 * 16];
         if (!pd_gb_icon(g, species, small)) return false;
         gb_icon_24(small, out);

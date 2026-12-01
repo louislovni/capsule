@@ -5,12 +5,12 @@
 // trainer pictures, no foe AI picks beyond the wild random one - nothing to patch for those). What's left is patched here, for
 // the wild kind only, while the battle runs (taken out by pk_coop_link_reset with the bridge's head patches):
 //   - the VS screen (two names and ball rows before the battle) is replaced by a task that ends at once;
-//   - the foes' trainer picture at OPPONENT_RIGHT in a MULTI battle (it would stand on the second wild Pokémon): COOP_EM_INTRO_FOE_RIGHT_CMP;
+//   - the foes' trainer picture at OPPONENT_RIGHT in a MULTI battle (it would stand on the second wild monster): COOP_EM_INTRO_FOE_RIGHT_CMP;
 //   - RUN: a link battle's RUN is a forfeit (IsRunningFromBattleImpossible says SUCCESS for any link, HandleAction_Run ends the
 //     battle as lost); both tests are skipped so Shadow Tag & co. can refuse at the prompt and the escape roll of TryRunFromBattle
 //     runs, which COOP_EM_RUN_DOUBLE_BNE lets roll in a double battle;
 //   - (the Frontier's level 50 for the enemies: task 2's always-on TrySetLinkBattleTowerEnemyPartyLevel hook leaves every kind's foes at their level)
-// The host's game rolls the two wild Pokémon from the map's table (the game's own TryGenerateWildMon) into gEnemyParty slots 0 and 3
+// The host's game rolls the two wild monster from the map's table (the game's own TryGenerateWildMon) into gEnemyParty slots 0 and 3
 // (battler 1 reads 0, battler 3 reads 3); the partner's game receives them as the link battle's own enemy-party blocks.
 //
 // Plain C over `struct mCore*`, no JNI; mgba_dump compiles this file in beside pk_coop_link.c.
@@ -181,7 +181,7 @@ void pk_coop_link_wild_patches_out(struct mCore* core, int* in) {
     *in = 0;
 }
 
-// Rolls the two wild Pokémon of the map the player stands on (the land table, or the water's while surfing) with the game's own
+// Rolls the two wild monster of the map the player stands on (the land table, or the water's while surfing) with the game's own
 // TryGenerateWildMon, and leaves them in gEnemyParty slots 0 and 3, everything else zero (the game zeroes all six when it
 // rolls). 1 = rolled; 0 = no table here, a failed roll, or no pk_call-safe frame (gEnemyParty is zeroed then).
 int pk_coop_link_wild_roll(struct mCore* core, pk_coop_call_fn call) {

@@ -1,12 +1,12 @@
 /* Co-op trades from the QUICK MENU (Capsule: iPhone / PC; the Android app's CoopTrade.kt is the same flow): two linked players on Emerald each give
- * one party Pokémon for one of the other's, both games held while they choose. Included by pd_coop_battle.inc (its link, its
+ * one party monster for one of the other's, both games held while they choose. Included by pd_coop_battle.inc (its link, its
  * checks and its free-field ops); the messages are 0x0220-0x0225, the same as the Android app's.
  *
  *   initiator                         partner
- *   PICK  --- ASK (its Pokémon) --->  OFFERED (picks one of its own, or says no)
- *   CONFIRM <--- REPLY (its Pokémon)  REPLIED
- *   WAIT_DONE --- CONFIRM (yes) --->  writes the Pokémon in, saves: DONE (resent until ACK)
- *   writes the Pokémon in, saves: ACK
+ *   PICK  --- ASK (its monster) --->  OFFERED (picks one of its own, or says no)
+ *   CONFIRM <--- REPLY (its monster)  REPLIED
+ *   WAIT_DONE --- CONFIRM (yes) --->  writes the monster in, saves: DONE (resent until ACK)
+ *   writes the monster in, saves: ACK
  * Each side checks the other's record (cb_mon_ok) and its own slot still holding what it offered. A link that drops after the
  * partner saved leaves the initiator's side pending (in memory): DONE resent on the next link completes it. GPL-3.0. */
 
@@ -71,7 +71,7 @@ static bool tr_send(int type, uint32_t id, const uint8_t *body, int n) { return 
 
 static bool tr_same_mon(const uint8_t *a, const uint8_t *b) { return !memcmp(a, b, 8); /* personality + OT ID */ }
 
-/* This player's party slot still holds the Pokémon it offered (the games are held, but a link hiccup is no excuse). */
+/* This player's party slot still holds the monster it offered (the games are held, but a link hiccup is no excuse). */
 static bool tr_slot_holds(int slot, const uint8_t *mon) {
   uint8_t party[6 * CB_MON];
   int n = cb_party(party);
@@ -112,19 +112,19 @@ static void tr_cancel(bool tell, const char *notice) {
   tr_reset();
 }
 
-/* A Pokémon's nickname (its level is mon[0x54]). */
+/* A monster's nickname (its level is mon[0x54]). */
 static void tr_mon_name(const uint8_t *mon, char *out, size_t cap) {
   struct pd_mon m;
   snprintf(out, cap, "%s", pd_decode_party_mon(mon, &m) && m.species ? m.nickname : "-");
 }
-/* A Pokémon's line: nickname and level. */
+/* A monster's line: nickname and level. */
 static void tr_mon_line(const uint8_t *mon, char *out, size_t cap) {
   char name[40];
   tr_mon_name(mon, name, sizeof name);
   snprintf(out, cap, "%s Lv%d", name, mon[0x54]);
 }
 
-/* The commit: the other's Pokémon into this game's slot, then the save (DONE / ACK after it) and a trade evolution. */
+/* The commit: the other's monster into this game's slot, then the save (DONE / ACK after it) and a trade evolution. */
 static bool tr_commit(int slot, const uint8_t *mine, const uint8_t *theirs, int afterSave, uint32_t id) {
   const struct coop_api *api = cb_api();
   if (!api || !tr_slot_holds(slot, mine))
@@ -152,7 +152,7 @@ static void tr_saved(bool ok) {
   if (!tr.afterSave)
     return;
   if (!ok) {
-    /* never left like this: a game that quits now would have the other's Pokemon AND its own back. Tried again, and the
+    /* never left like this: a game that quits now would have the other's monster AND its own back. Tried again, and the
      * player is asked to save */
     cb_log("trade: the save after the trade failed: tried again every few seconds");
     cb_notice("THE TRADE ISN'T SAVED. SAVE THE GAME (START > SAVE).");

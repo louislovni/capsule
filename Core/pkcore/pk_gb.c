@@ -1,4 +1,4 @@
-/* Pokemon of the Game Boy games (Red, Blue, Yellow, Gold, Silver, Crystal). GPL v3.
+/* creature of the Game Boy games (Red, Blue, Yellow, Gold, Silver, Crystal). GPL v3.
  *
  * Structures, save layout and formulas follow the pret disassemblies
  * (pokered, pokecrystal). Numbers in these games are big-endian.
@@ -238,7 +238,7 @@ void pk_gb_hidden_power(const uint8_t dvs[5], uint8_t* type, uint8_t* power) {
 	}
 }
 
-/* ---------- Pokemon structures ---------- */
+/* ---------- creature structures ---------- */
 
 bool pk_gb_mon_decode(int generation, const uint8_t* mon, size_t monSize, const uint8_t* otName,
                       const uint8_t* nickname, uint8_t listSpecies, PKGBMon* out) {
@@ -760,7 +760,7 @@ bool pk_gb_blob_set_species(int generation, uint8_t* blob, size_t size, unsigned
 	return true;
 }
 
-/* ---------- Team and Pokedex ---------- */
+/* ---------- Team and dex ---------- */
 
 int pk_gb_party(const PKGBSave* save, uint8_t* out) {
 	if (!save || !out) return 0;
@@ -788,7 +788,7 @@ int pk_gb_party(const PKGBSave* save, uint8_t* out) {
 	return n;
 }
 
-bool pk_gb_pokedex(const PKGBSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]) {
+bool pk_gb_dex(const PKGBSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]) {
 	if (!save) return false;
 	memset(caught, 0, PK_DEX_FLAG_BYTES);
 	memset(seen, 0, PK_DEX_FLAG_BYTES);

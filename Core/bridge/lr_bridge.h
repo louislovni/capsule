@@ -129,11 +129,11 @@ int lr_scene(const LRCore* core, int32_t* out, int count);
  * the frame's own 0..1 and a kind (0 door, 1 window), 5 floats a light. Returns how many (at most max). */
 #define LR_LIGHTS_MAX 32
 
-/* BATTLE SPRITES: the player's Pokémon Black / White (2) cart whose animated pictures replace a GBA battle's (Emerald),
+/* BATTLE SPRITES: the player's Black / White (2) cart whose animated pictures replace a GBA battle's (Emerald),
  * or NULL to stop. Emulation thread. */
 void lr_battle_sprites(LRCore* core, const char* ndsPath);
 /* Capsule's companion (the assistant): the running game's team (IVs, EVs, nature, stats, moves), place and the place's
- * wild Pokemon with their odds, as JSON into out (cap bytes). Its length; more than cap - 1 = the size needed; -1 = none
+ * wild creature with their odds, as JSON into out (cap bytes). Its length; more than cap - 1 = the size needed; -1 = none
  * (a core without it, or no game read). On the emulation thread, between two frames. */
 int lr_assist(LRCore* core, char* out, int cap);
 /* The assistant's map: the region map with the player's head, 0xAARRGGBB pixels into out (cap of them), *w x *h.
@@ -141,7 +141,7 @@ int lr_assist(LRCore* core, char* out, int cap);
 int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h);
 /* PokeDaisy's own companion off: X, the HUD's parts and the quick menu's row ask for the app's assistant instead. */
 void lr_companion_off(LRCore* core, bool off);
-/* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild Pokemon, 2 the bag,
+/* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild creature, 2 the bag,
  * 3 the map. Emulation thread. */
 int lr_assist_request(LRCore* core, int* tab, int* slot);
 /* The core's own HUD hidden: the app draws its own (team, map, buttons). */
@@ -158,8 +158,8 @@ int lr_action(LRCore* core, int action);
 void lr_weather_cart(LRCore* core, const char* ndsPath);
 void lr_ambience(LRCore* core, bool dsWeather, int seasons);
 
-/* POKÉMON QUI SUIT: the party's lead walks behind the player in a GBA game, drawn from the player's HeartGold /
- * SoulSilver cart's following Pokémon ([ndsPath]), or NULL for none. Emulation thread. */
+/* MONSTER QUI SUIT: the party's lead walks behind the player in a GBA game, drawn from the player's HeartGold /
+ * SoulSilver cart's following creature ([ndsPath]), or NULL for none. Emulation thread. */
 void lr_follower(LRCore* core, const char* ndsPath);
 /* MÉTÉO DYNAMIQUE: weather that comes and goes on the game's fine days (needs the weather cart, lr_weather_cart). */
 void lr_dynamic_weather(LRCore* core, bool on);

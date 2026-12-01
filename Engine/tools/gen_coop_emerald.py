@@ -237,7 +237,7 @@ OFFSETS = [
     # The bit-field byte right after .language: isBadEgg (bit 0), hasSpecies (bit 1), isEgg (bit 2).
     ("OFF_BOX_MON_FLAGS", "offsetof(struct BoxPokemon, language) + 1"),
     ("OFF_BATTLE_MOVE_SIZE", "sizeof(struct BattleMove)"),
-    # Task 5: the second wild Pokemon (pk_coop.c coop_second_wild).
+    # Task 5: the second wild monster (pk_coop.c coop_second_wild).
     ("OFF_PLAYER_AVATAR_FLAGS", "offsetof(struct PlayerAvatar, flags)"),
     ("OFF_WILD_HEADER_SIZE", "sizeof(struct WildPokemonHeader)"),
     ("OFF_WILD_HEADER_LAND", "offsetof(struct WildPokemonHeader, landMonsInfo)"),
@@ -459,7 +459,7 @@ def find_arm_sites(rom, ranges, k, addr_of):
 
     # BattleIntroDrawTrainersOrMonsSprites: in a MULTI battle the battlers at B_POSITION_PLAYER_RIGHT and
     # B_POSITION_OPPONENT_RIGHT draw a trainer picture - in a wild battle a trainer would stand where the second wild
-    # Pokemon is. The `cmp r0, #B_POSITION_OPPONENT_RIGHT` after `cmp r0, #B_POSITION_PLAYER_RIGHT; beq` (the MULTI
+    # monster is. The `cmp r0, #B_POSITION_OPPONENT_RIGHT` after `cmp r0, #B_POSITION_PLAYER_RIGHT; beq` (the MULTI
     # test's, the first such pair) becomes `cmp r0, #0xFF`, a position no battler has.
     code = Thumb(rom, *ranges["BattleIntroDrawTrainersOrMonsSprites"])
     found = []
@@ -615,9 +615,9 @@ def find_link_rewards_sites(rom, ranges, k, addr_of):
         "HandleTurnActionSelectionState", old, old & ~(link | np),
         "HandleTurnActionSelectionState's no-items battle types (_NEW: the link and Frontier bits out)")
 
-    # Cmd_getexp case 2's traded-Pokemon branch: `if (INGAME_PARTNER && expGetterMonId >= 3) no boost else boost`, compiled as
+    # Cmd_getexp case 2's traded-monster branch: `if (INGAME_PARTNER && expGetterMonId >= 3) no boost else boost`, compiled as
     #   movs r1, #0x80; lsls r1, r1, #15; ands r0, r1; cmp r0, #0; beq BOOST; ldr r0, [r4]; ldrb r0, [r0, #16]; cmp r0, #2; bls BOOST
-    # The first beq becomes a nop: a Pokemon of slots 3-5 (the partner's, whose own game is not the master's) gets no boost.
+    # The first beq becomes a nop: a monster of slots 3-5 (the partner's, whose own game is not the master's) gets no boost.
     code = Thumb(rom, *ranges["Cmd_getexp"])
     found = [a + 8 for a in range(code.start, code.end - 20, 2)
              if code.hw(a) == 0x2180 and code.hw(a + 2) == 0x03C9 and code.hw(a + 4) == 0x4008 and code.hw(a + 6) == 0x2800

@@ -131,7 +131,7 @@ int pk_nds_gen5_battle_panel(const PkNdsFieldGame* game, uint32_t (*read32)(uint
  * Black's: its battle is all 3D (pk_nds_battle_3d) and the carried HP boxes streaked across the margins. */
 int pk_nds_battle_margins(const PkNdsFieldGame* game);
 
-/** [game]'s battle is all 3D - sky, ground, platforms and the Pokemon (Black) - so EXPAND draws its margins as it does
+/** [game]'s battle is all 3D - sky, ground, platforms and the monster (Black) - so EXPAND draws its margins as it does
  * the overworld's: the 3D past the screen, the 2D over it carried where it crosses the screen's edge. */
 int pk_nds_battle_3d(const PkNdsFieldGame* game);
 

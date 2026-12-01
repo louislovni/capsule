@@ -19,7 +19,7 @@ type gameCore interface {
 	// assist: the assistant's JSON (lr_assist) into buf; its length, -1 = none, > len(buf) - 1 = too small.
 	assist(buf []byte) int
 	// companionOff: PokeDaisy's companion off: X, the HUD's parts and the quick menu ask for Capsule's assistant
-	// (assistRequest: 1 = asked, tab 0 team (+ slot), 1 the place's wild Pokémon, 2 the bag, 3 the map).
+	// (assistRequest: 1 = asked, tab 0 team (+ slot), 1 the place's wild creature, 2 the bag, 3 the map).
 	companionOff()
 	assistRequest() (asked bool, tab, slot int)
 	saveState(path string) bool

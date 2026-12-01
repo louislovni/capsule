@@ -15,7 +15,7 @@
       <nav class="side" aria-label="Navigation">
         <div class="brand">Capsule</div>
         <button class="nav on" type="button" data-view="games">Jeux<span class="key">J</span></button>
-        <button class="nav" type="button" data-view="dex">Pokédex<span class="key">P</span></button>
+        <button class="nav" type="button" data-view="dex">Encyclopédie<span class="key">P</span></button>
         <button class="nav" type="button" data-view="bank">Banque<span class="key">B</span></button>
         <div class="grow"></div>
         <div class="update" id="update" hidden></div>
@@ -98,13 +98,13 @@
         </div>
       </section>
 
-      <!-- POKÉDEX: the list on the left, the Pokémon's page on the right (the PC mockup) -->
-      <section class="view dexview" id="view-dex" hidden aria-label="Pokédex">
-        <nav class="dexlist" aria-label="Liste du Pokédex">
-          <div class="dexlist-head"><h2>Pokédex</h2><span class="caps" id="dexCount"></span></div>
+      <!-- ENCYCLOPEDIA: the list on the left, the creature's page on the right (the PC mockup) -->
+      <section class="view dexview" id="view-dex" hidden aria-label="Encyclopédie">
+        <nav class="dexlist" aria-label="Liste de l'encyclopédie">
+          <div class="dexlist-head"><h2>Encyclopédie</h2><span class="caps" id="dexCount"></span></div>
           <label class="search dark">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#c9c2bb" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-            <span class="sr">Rechercher un Pokémon</span>
+            <span class="sr">Rechercher un monstre</span>
             <input id="dexSearch" placeholder="Nom ou numéro" autocomplete="off">
           </label>
           <div class="filters" id="dexFilters" role="group" aria-label="Filtre"></div>
@@ -114,7 +114,7 @@
         <div class="dexpage" id="dexPage"></div>
       </section>
 
-      <!-- BANQUE: the bank's Pokémon (the iPhone's, through the cloud) and the one picked -->
+      <!-- BANQUE: the bank's creatures (the iPhone's, through the cloud) and the one picked -->
       <section class="view bankview" id="view-bank" hidden aria-label="Banque">
         <div class="bankmain">
           <div class="bar">
@@ -134,7 +134,7 @@
           </div>
           <div class="bankgrid" id="bankGrid"></div>
         </div>
-        <aside class="bankside" id="bankSide" aria-label="Pokémon choisi"></aside>
+        <aside class="bankside" id="bankSide" aria-label="Monstre choisi"></aside>
       </section>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -6,7 +6,7 @@ struct LibraryView: View {
     @StateObject private var bank = BankStore()
     @StateObject private var account = AccountStore()
     @StateObject private var cloud = CloudSync()
-    @StateObject private var pokedex = PokedexStore()
+    @StateObject private var dexStore = DexStore()
     /// Held, not watched: only the cartridges redraw as the phone moves, not the whole screen.
     @State private var tilt = PhoneTilt()
     @Environment(\.scenePhase) private var scenePhase
@@ -36,7 +36,7 @@ struct LibraryView: View {
     }
 
     enum Route: Hashable {
-        case pokedex, bank, account, settings, gamepad, compat, coop
+        case dexStore, bank, account, settings, gamepad, compat, coop
     }
 
     var body: some View {
@@ -44,14 +44,14 @@ struct LibraryView: View {
             home
             .navigationDestination(for: Route.self) { route in
                 switch route {
-                case .pokedex:
-                    PokedexBrowser(pokedex: pokedex, games: library.games, refresh: refreshPokedex)
+                case .dexStore:
+                    DexBrowser(dexStore: dexStore, games: library.games, refresh: refreshDex)
                 case .bank:
                     BankView(bank: bank)
                 case .account:
                     AccountView(account: account, bank: bank, cloud: cloud, games: library.games, play: { launch($0) })
                 case .settings:
-                    PokeDaisySettingsView().capsuleScreen()
+                    EngineSettingsView().capsuleScreen()
                 case .gamepad:
                     GamepadSettingsView().capsuleScreen()
                 case .compat:
@@ -68,7 +68,7 @@ struct LibraryView: View {
                 Task {
                     await cloud.sync()
                     library.refresh()
-                    await refreshPokedex()
+                    await refreshDex()
                 }
             }) { game in
                 GameView(game: game)
@@ -168,7 +168,7 @@ struct LibraryView: View {
                 Social.shared.attach(account: account)
                 await cloud.sync()
                 library.refresh()
-                await refreshPokedex()
+                await refreshDex()
             }
             .onReceive(NotificationCenter.default.publisher(for: CloudSync.saveWritten)) { note in
                 // A save made in the game goes up a few seconds later (the game keeps running).
@@ -189,7 +189,7 @@ struct LibraryView: View {
 
     // MARK: Home
 
-    /// The games as cards in their colours, then the Pokédex, the bank, the trades and playing together as tiles.
+    /// The games as cards in their colours, then the dex, the bank, the trades and playing together as tiles.
     private var home: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -206,10 +206,10 @@ struct LibraryView: View {
                              delete: { pendingDelete = game })
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                    NavigationLink(value: Route.pokedex) {
-                        HomeTile(icon: "book.closed", title: "Pokédex",
-                                 detail: "\(pokedex.caught) / \(PokedexStore.maxDex)",
-                                 progress: Double(pokedex.caught) / Double(PokedexStore.maxDex))
+                    NavigationLink(value: Route.dexStore) {
+                        HomeTile(icon: "book.closed", title: "Encyclopédie",
+                                 detail: "\(dexStore.caught) / \(DexStore.maxDex)",
+                                 progress: Double(dexStore.caught) / Double(DexStore.maxDex))
                     }
                     NavigationLink(value: Route.bank) {
                         HomeTile(icon: "tray.full", title: "Banque", detail: bankSummary)
@@ -217,7 +217,7 @@ struct LibraryView: View {
                     NavigationLink(value: Route.account) {
                         HomeTile(icon: "person.2", title: "Échanges", detail: "Amis et échanges en ligne")
                     }
-                    // the fourth tile (the web Pokédex's place before): playing together
+                    // the fourth tile (the web dex's place before): playing together
                     NavigationLink(value: Route.coop) {
                         HomeTile(icon: "person.2.wave.2", title: "Jouer à deux", detail: "Près ou à distance")
                     }
@@ -350,7 +350,7 @@ struct LibraryView: View {
                     .font(.system(size: 44, weight: .heavy))
                     .tracking(-1.4)
                     .foregroundStyle(Color.capsuleCream)
-                Text("\(library.games.count) jeu\(library.games.count > 1 ? "x" : "") · \(pokedex.caught) espèces obtenues")
+                Text("\(library.games.count) jeu\(library.games.count > 1 ? "x" : "") · \(dexStore.caught) espèces obtenues")
                     .smallCaps(.capsuleCream, opacity: 0.55)
                 if cloud.enabled, account.user != nil {
                     Button {
@@ -424,7 +424,7 @@ struct LibraryView: View {
             Task {
                 await cloud.sync()
                 library.refresh()
-                await refreshPokedex()
+                await refreshDex()
             }
         } catch {
             message = "La sauvegarde n'a pas pu être supprimée : \(error.localizedDescription)"
@@ -434,8 +434,8 @@ struct LibraryView: View {
     private var bankSummary: String {
         switch bank.entries.count {
         case 0: return "La banque est vide"
-        case 1: return "1 Pokémon en banque"
-        default: return "\(bank.entries.count) Pokémon en banque"
+        case 1: return "1 monstre en banque"
+        default: return "\(bank.entries.count) monstres en banque"
         }
     }
 
@@ -459,10 +459,10 @@ struct LibraryView: View {
         )
     }
 
-    /// The Pokédex from the bank and the games' boxes, and its copy for the web page.
-    private func refreshPokedex() async {
-        await pokedex.refresh(bank: bank, games: library.games)
-        await pokedex.upload(account: account)
+    /// The dex from the bank and the games' boxes, and its copy for the web page.
+    private func refreshDex() async {
+        await dexStore.refresh(bank: bank, games: library.games)
+        await dexStore.upload(account: account)
     }
 
     private func handleImport(_ result: Result<[URL], Error>) {
@@ -494,7 +494,7 @@ struct LibraryView: View {
             for file in outcome.bankFiles {
                 do {
                     let added = try bank.merge(from: file)
-                    lines.append(added == 0 ? "Banque : rien de nouveau dans le fichier." : "Banque : \(added) Pokémon ajoutés.")
+                    lines.append(added == 0 ? "Banque : rien de nouveau dans le fichier." : "Banque : \(added) monstres ajoutés.")
                 } catch {
                     lines.append("Banque : fichier illisible.")
                 }
@@ -571,7 +571,7 @@ private struct GameCard: View {
                     )
                 }
                 .buttonStyle(SquishStyle())
-                if game.supportsPokemonTools {
+                if game.supportsMonTools {
                     Button(action: openBank) {
                         GlassCircle(icon: "archivebox")
                     }
@@ -620,7 +620,7 @@ private struct GameCard: View {
     }
 }
 
-/// The home screen's Pokédex, bank, trades and co-op tiles.
+/// The home screen's dex, bank, trades and co-op tiles.
 private struct HomeTile: View {
     let icon: String
     let title: String

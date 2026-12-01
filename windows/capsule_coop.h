@@ -1,5 +1,5 @@
 /* Capsule's co-op ("JOUER A DEUX") in PokeDaisy's desktop frontend (linux/main.c built with CAPSULE_COOP): PokeDaisy's
- * co-op link, so two players of Pokémon Emerald see each other on the map, on the same Wi-Fi as an iPhone or Android
+ * co-op link, so two players of Emerald see each other on the map, on the same Wi-Fi as an iPhone or Android
  * device. The protocol is Core/coop's; this adds the sockets, the LAN discovery (mDNS, `_pdcoop._tcp`) and a page of
  * the pause menu. Everything runs on the frontend's one thread: poll it every loop. */
 #ifndef CAPSULE_COOP_H

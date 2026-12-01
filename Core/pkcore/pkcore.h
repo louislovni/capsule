@@ -1,5 +1,5 @@
-/* pkcore: portable C helpers for Generation 3 Pokemon data.
- * Save files, Pokemon structures, text, live-memory lookups.
+/* pkcore: portable C helpers for Generation 3 creature data.
+ * Save files, creature structures, text, live-memory lookups.
  * No dependency on the emulator; unit-tested on Linux (Core/tests).
  *
  * Licensed under the GNU GPL v3 (see LICENSE).
@@ -27,7 +27,7 @@ extern "C" {
  * after maxLen bytes. Always NUL-terminates. Returns the UTF-8 length. */
 size_t pk_text_decode(const uint8_t* in, size_t maxLen, char* out, size_t outSize);
 
-/* ---------- Pokemon structure ---------- */
+/* ---------- creature structure ---------- */
 
 typedef struct {
 	bool valid; /* checksum matches and a species is present */
@@ -147,16 +147,16 @@ uint32_t pk_save_trainer_id(const PKSave* save);
 /* Hours in the high 16 bits, minutes in the low 16. */
 uint32_t pk_save_play_time(const PKSave* save);
 
-/* Pokedex flags of a save: bit (dex - 1) of caught[] / seen[] (seen includes caught). */
+/* dex flags of a save: bit (dex - 1) of caught[] / seen[] (seen includes caught). */
 #define PK_DEX_FLAG_BYTES 82 /* 649 species and some room */
 
 /* The team: up to 6 copies of 100-byte structures in out (600 bytes). Returns how many. */
 int pk_save_party(const PKSave* save, uint8_t* out);
-bool pk_save_pokedex(const PKSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]);
+bool pk_save_dex(const PKSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]);
 
 /* Pointer to the 80 bytes of a PC slot (inside the save object), or NULL. */
 const uint8_t* pk_save_box_mon(const PKSave* save, int box, int slot);
-/* Boxes the bank uses: 14, or 19 in CFRU's expanded PC (Pokémon Unbound: its boxes' Pokémon shown and taken as 80-byte
+/* Boxes the bank uses: 14, or 19 in CFRU's expanded PC (Unbound: its boxes' creature shown and taken as 80-byte
  * structures, converted; the other 6 boxes are left alone). */
 int pk_save_box_count(const PKSave* save);
 bool pk_save_is_cfru(const PKSave* save);
@@ -164,7 +164,7 @@ bool pk_save_is_cfru(const PKSave* save);
 void pk_save_cfru_rom(PKSave* save, const uint8_t* rom, size_t size);
 void pk_save_box_name(const PKSave* save, int box, char* out, size_t outSize);
 
-/* Writes a Pokemon into an empty PC slot. raw80 must decode cleanly. */
+/* Writes a creature into an empty PC slot. raw80 must decode cleanly. */
 int pk_save_put_box_mon(PKSave* save, int box, int slot, const uint8_t* raw80);
 /* Empties a PC slot. */
 int pk_save_clear_box_mon(PKSave* save, int box, int slot);
@@ -226,7 +226,7 @@ long pk_rom_find_national_dex(const uint8_t* rom, size_t size);
 long pk_rom_find_location_names(const uint8_t* rom, size_t size, int* kind, unsigned* count);
 
 bool pk_rom_base_stats(const uint8_t* rom, size_t size, long table, uint16_t species, PKBaseStats* out);
-/* National Pokedex number of an internal species index, 0 when unknown. */
+/* National dex number of an internal species index, 0 when unknown. */
 unsigned pk_rom_national_dex(const uint8_t* rom, size_t size, long table, uint16_t species);
 /* Name of a capture location (the met location byte). Empty when unknown. */
 void pk_rom_location_name(const uint8_t* rom, size_t size, long table, int kind, unsigned count,
@@ -247,7 +247,7 @@ enum { PK_GB_GEN1 = 1, PK_GB_GS = 2, PK_GB_CRYSTAL = 3 };
 #define PK_GB2_BOX_MON 32
 #define PK_GB2_PARTY_MON 48
 #define PK_GB_BOX_SLOTS 20
-/* What the bank keeps for a Game Boy Pokemon: the box structure, then the
+/* What the bank keeps for a Game Boy creature: the box structure, then the
  * trainer name and the nickname (stored apart in these games), then the byte
  * of the species list (0xFD for a generation 2 egg). */
 #define PK_GB1_BLOB 56 /* 33 + 11 + 11 + 1; a plain number so that Swift can import it */
@@ -294,13 +294,13 @@ bool pk_gb_mon_decode(int generation, const uint8_t* mon, size_t monSize, const 
 /* Decodes a bank blob (PK_GB1_BLOB / PK_GB2_BLOB bytes). */
 bool pk_gb_blob_decode(int generation, const uint8_t* blob, size_t size, PKGBMon* out);
 
-/* Changes the species (National Pokedex number) of a bank blob. heldItem < 0 keeps it
+/* Changes the species (National dex number) of a bank blob. heldItem < 0 keeps it
  * (generation 2 only). nickname, when not NULL, is written in the game's charset
  * (letters, digits, space, '-' and '.'); false when it can't be. */
 bool pk_gb_blob_set_species(int generation, uint8_t* blob, size_t size, unsigned dex, int heldItem,
                             const char* nickname);
 
-/* Base stats from the built-in tables, by National Pokedex number.
+/* Base stats from the built-in tables, by National dex number.
  * Order: HP, Atk, Def, Spe, SpA, SpD (generation 1: Special twice). */
 bool pk_gb_base_stats(int generation, unsigned dex, uint8_t stats[6], uint8_t* type1, uint8_t* type2,
                       uint8_t* genderRatio, uint8_t* growthRate);
@@ -344,12 +344,12 @@ uint16_t pk_gb_save_trainer_id(const PKGBSave* save);
 unsigned pk_gb_box_count(const PKGBSave* save);
 int pk_gb_current_box(const PKGBSave* save);
 /* False for boxes the game has not set up yet (Red/Blue/Yellow before the
- * first box change): they read as empty and cannot receive Pokemon. */
+ * first box change): they read as empty and cannot receive creature. */
 bool pk_gb_box_usable(const PKGBSave* save, int box);
 unsigned pk_gb_box_size(const PKGBSave* save, int box);
 void pk_gb_box_name(const PKGBSave* save, int box, char* out, size_t outSize);
 size_t pk_gb_blob_size(const PKGBSave* save);
-/* Copies the blob of one Pokemon; false when out of range. */
+/* Copies the blob of one creature; false when out of range. */
 bool pk_gb_box_mon(const PKGBSave* save, int box, int index, uint8_t* blob);
 int pk_gb_box_remove(PKGBSave* save, int box, int index);
 int pk_gb_box_append(PKGBSave* save, int box, const uint8_t* blob, size_t size);
@@ -358,14 +358,14 @@ bool pk_gb_first_free(const PKGBSave* save, int* box);
 size_t pk_gb_save_size(const PKGBSave* save);
 /* The team as bank blobs (6 * pk_gb_blob_size bytes in out). Returns how many. */
 int pk_gb_party(const PKGBSave* save, uint8_t* out);
-bool pk_gb_pokedex(const PKGBSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]);
+bool pk_gb_dex(const PKGBSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]);
 size_t pk_gb_save_write(const PKGBSave* save, uint8_t* out, size_t outSize);
 
 /* ---------- DS games: generations 4 and 5 ---------- */
 
 enum { PK_NDS_DP = 1, PK_NDS_PT = 2, PK_NDS_HGSS = 3, PK_NDS_BW = 4, PK_NDS_B2W2 = 5 };
 
-/* A boxed Pokemon of the DS games, as stored in the save (encrypted). The bank
+/* A boxed creature of the DS games, as stored in the save (encrypted). The bank
  * keeps exactly these bytes. */
 #define PK_NDS_MON_SIZE 136
 #define PK_NDS_SAVE_SIZE 0x80000
@@ -415,7 +415,7 @@ typedef struct {
 
 /* Decodes a 136-byte stored structure. generation is 4 or 5. */
 bool pk_nds_mon_decode(int generation, const uint8_t* raw, size_t size, PKNDSMon* out);
-/* True when the slot holds no Pokemon (any encryption of an empty structure). */
+/* True when the slot holds no creature (any encryption of an empty structure). */
 bool pk_nds_mon_is_empty(const uint8_t* raw136);
 /* Encrypts / decrypts a 136-byte structure in place (shuffled order kept as stored). */
 void pk_nds_crypt(uint8_t* raw136);
@@ -470,7 +470,7 @@ int pk_nds_save_game(const PKNDSSave* save); /* PK_NDS_* */
 int pk_nds_save_generation(const PKNDSSave* save); /* 4 or 5 */
 /* An hg-engine HeartGold hack's save (Chaos Purple, Heartfelt Gold): 30 boxes, species ids past 493. */
 bool pk_nds_save_hg_engine(const PKNDSSave* save);
-/* A generation 4 species id's National Pokedex number: an hg-engine hack's Dex numbers to ARCEUS, then its egg and
+/* A generation 4 species id's National dex number: an hg-engine hack's Dex numbers to ARCEUS, then its egg and
  * 48 forms, VICTINI at 544 (50 past its number); 0 for a form or an egg. */
 unsigned pk_nds_national(unsigned storedSpecies);
 void pk_nds_save_trainer_name(const PKNDSSave* save, char* out, size_t outSize);
@@ -481,7 +481,7 @@ int pk_nds_current_box(const PKNDSSave* save);
 void pk_nds_box_name(const PKNDSSave* save, int box, char* out, size_t outSize);
 /* Copies the stored 136 bytes; false when the slot is empty or out of range. */
 bool pk_nds_box_mon(const PKNDSSave* save, int box, int slot, uint8_t* raw136);
-/* Writes a Pokemon into an empty slot. raw must decode cleanly. */
+/* Writes a creature into an empty slot. raw must decode cleanly. */
 int pk_nds_put_box_mon(PKNDSSave* save, int box, int slot, const uint8_t* raw136);
 int pk_nds_clear_box_mon(PKNDSSave* save, int box, int slot);
 /* First empty slot, starting with the box selected in the game. */
@@ -489,7 +489,7 @@ bool pk_nds_first_empty(const PKNDSSave* save, int* box, int* slot);
 size_t pk_nds_save_size(const PKNDSSave* save);
 /* The team: up to 6 stored 136-byte structures in out (816 bytes). Returns how many. */
 int pk_nds_party(const PKNDSSave* save, uint8_t* out);
-bool pk_nds_pokedex(const PKNDSSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]);
+bool pk_nds_dex(const PKNDSSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]);
 /* Writes the save with fresh checksums. Returns the bytes written, 0 if out is too small. */
 size_t pk_nds_save_write(const PKNDSSave* save, uint8_t* out, size_t outSize);
 

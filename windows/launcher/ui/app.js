@@ -244,7 +244,7 @@ function drawFriends() {
 function draw() {
   if (!state) return;
   drawSync();
-  if (window.capsuleView && window.capsuleView !== "games") return; // the Pokédex or the bank is up (views.js)
+  if (window.capsuleView && window.capsuleView !== "games") return; // the dex or the bank is up (views.js)
   drawHero();
   drawGrid();
   drawFriends();
@@ -304,7 +304,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// The team of each game, from the Pokédex summary the phone sends (the games by their save's name).
+// The team of each game, from the dex summary the phone sends (the games by their save's name).
 let teams = {};
 async function loadTeams() {
   try {

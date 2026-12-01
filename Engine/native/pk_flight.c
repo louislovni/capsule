@@ -987,7 +987,7 @@ static int flMarked(struct mCore* core, uint32_t obj) {
            (core->busRead8(core, obj + FL_OBJ_FLAGS2) & FL_IS_PLAYER);
 }
 
-/** The following Pokemon back by the player (pokeemerald-expansion's UpdateFollowingPokemon: spawned hidden on the player's
+/** The following monster back by the player (pokeemerald-expansion's UpdateFollowingPokemon: spawned hidden on the player's
  * tile, out of its ball at the next step), where the record has one. */
 static void flFollowerBack(struct mCore* core) {
     if (flCfg[PK_FLIGHT_FOLLOWER_UPDATE]) flCall(core, flCfg[PK_FLIGHT_FOLLOWER_UPDATE], 0, 0, 0, 0, NULL);
@@ -1065,7 +1065,7 @@ int pk_flight_take_off(struct mCore* core) {
         return PK_FLIGHT_NOT_NOW;
     }
     flCall(core, flCfg[PK_FLIGHT_LOCK_CONTROLS], 0, 0, 0, 0, NULL);
-    // A following Pokemon goes, as for the game's FLY: left on the ground it was lost on the next map (Heart and Soul).
+    // A following monster goes, as for the game's FLY: left on the ground it was lost on the next map (Heart and Soul).
     if (flCfg[PK_FLIGHT_FOLLOWER_REMOVE]) flCall(core, flCfg[PK_FLIGHT_FOLLOWER_REMOVE], 0, 0, 0, 0, NULL);
     flBird = (int) spriteId;
     uint32_t spr = flSpriteAddr(flBird);

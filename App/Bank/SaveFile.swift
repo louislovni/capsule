@@ -6,12 +6,12 @@ struct SaveFileError: LocalizedError {
 
     var errorDescription: String? {
         switch code {
-        case 1: return "Ce fichier n'est pas une sauvegarde de Pokémon GBA (taille inattendue)."
+        case 1: return "Ce fichier n'est pas une sauvegarde GBA compatible (taille inattendue)."
         case 2: return "Aucune partie enregistrée dans ce fichier. Lance le jeu et sauvegarde une fois depuis son menu."
         case 3: return "Le PC de cette sauvegarde n'a pas le format attendu (jeu modifié ou fichier abîmé). Par prudence, la banque n'y touche pas."
         case 4: return "Mémoire insuffisante."
         case 5: return "Emplacement de boîte invalide."
-        case 6: return "Ce Pokémon est illisible et ne peut pas être transféré."
+        case 6: return "Ce monstre est illisible et ne peut pas être transféré."
         case 7: return "Cet emplacement est déjà occupé."
         default: return "Erreur inconnue (\(code))."
         }
@@ -79,7 +79,7 @@ final class SaveFile: PCStorage {
         let summary: MonSummary
     }
 
-    /// Every Pokémon stored in the given box.
+    /// Every creature stored in the given box.
     func mons(inBox box: Int) -> [Slot] {
         var result: [Slot] = []
         for slot in 0..<Self.slotsPerBox where box < boxCount {
@@ -98,7 +98,7 @@ final class SaveFile: PCStorage {
         pk_save_first_empty(handle, nil, nil)
     }
 
-    /// Puts a Pokémon in the first free PC slot. Returns where it went.
+    /// Puts a creature in the first free PC slot. Returns where it went.
     func deposit(_ raw: Data) throws -> (box: Int, slot: Int) {
         guard raw.count == Self.monSize else {
             throw SaveFileError(code: 6)
@@ -115,7 +115,7 @@ final class SaveFile: PCStorage {
             }
         } else if decoded {
             if mon.species > 411 {
-                throw GameLacksError(reason: "Ce Pokémon n'existe pas dans ce jeu.")
+                throw GameLacksError(reason: "Ce monstre n'existe pas dans ce jeu.")
             }
             if let move = [mon.moves.0, mon.moves.1, mon.moves.2, mon.moves.3].first(where: { $0 > 354 }) {
                 throw GameLacksError(reason: "Il connaît une capacité (n° \(move)) qui n'existe pas dans ce jeu.")
@@ -173,7 +173,7 @@ final class SaveFile: PCStorage {
 
     var generation: Int { 3 }
     var boxCount: Int { Int(pk_save_box_count(handle)) }
-    /// CFRU's expanded PC (Pokémon Unbound): 19 of its 25 boxes, its Pokémon converted both ways.
+    /// CFRU's expanded PC (Unbound): 19 of its 25 boxes, its creature converted both ways.
     var isCFRU: Bool { pk_save_is_cfru(handle) }
     var summaryLine: String { "Dresseur \(trainerName) · \(playTime)" }
     var footnote: String? {
@@ -183,7 +183,7 @@ final class SaveFile: PCStorage {
     func listMons(inBox box: Int) -> [BoxedMon] {
         mons(inBox: box).map { item in
             let summary = item.summary
-            let speciesName = rom?.speciesName(summary.species) ?? "Pokémon n°\(summary.species)"
+            let speciesName = rom?.speciesName(summary.species) ?? "Monstre n°\(summary.species)"
             return BoxedMon(box: item.box, slot: item.slot, raw: item.raw, species: summary.species,
                             speciesName: speciesName, nickname: summary.nickname, trainer: summary.trainerName,
                             isShiny: summary.isShiny, isEgg: summary.isEgg)
@@ -242,11 +242,11 @@ extension SaveFile {
         }
     }
 
-    /// The game's own Pokédex: National numbers caught and seen.
-    func pokedexFlags() -> (caught: Set<Int>, seen: Set<Int>)? {
+    /// The game's own dex: National numbers caught and seen.
+    func dexFlags() -> (caught: Set<Int>, seen: Set<Int>)? {
         var caught = [UInt8](repeating: 0, count: Int(PK_DEX_FLAG_BYTES))
         var seen = caught
-        guard pk_save_pokedex(handle, &caught, &seen) else { return nil }
+        guard pk_save_dex(handle, &caught, &seen) else { return nil }
         func numbers(_ bits: [UInt8]) -> Set<Int> {
             var out = Set<Int>()
             for index in 0..<(bits.count * 8) where bits[index / 8] & (1 << (index % 8)) != 0 {

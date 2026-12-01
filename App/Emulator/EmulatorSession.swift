@@ -484,7 +484,7 @@ final class EmulatorSession: ObservableObject {
         lock.unlock()
     }
 
-    /// POKÉMON QUI SUIT switched in the menu.
+    /// MONSTER QUI SUIT switched in the menu.
     func setFollower(_ on: Bool) {
         guard !game.isDS else { return }
         let path = on ? DSWeather.cartURL()?.path : nil

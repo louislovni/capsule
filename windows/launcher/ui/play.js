@@ -1,10 +1,10 @@
 // Capsule for Windows, "En jeu": while a game runs (inside this window, or in its own), its team, its place and the assistant - what the
-// phone's assistant shows (IVs, EVs, the next steps, the place's Pokémon and items, the bag) - from the game's own data
+// phone's assistant shows (IVs, EVs, the next steps, the place's creature and items, the bag) - from the game's own data
 // twice a second (app.go's /api/assist). The PC mockup's layout; names from the game only ever go in as text.
 "use strict";
 
 const live = { data: null, tab: 0, mon: 0, last: "", was: false };
-const PLAY_TABS = ["Pokémon", "Zone", "Objets", "Sac"];
+const PLAY_TABS = ["Équipe", "Zone", "Objets", "Sac"];
 const ORDER6 = [0, 1, 2, 4, 5, 3]; // the JSON's HP, Atk, Def, Spe, SpA, SpD shown as the summary has them
 const LABELS6 = ["PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé."];
 const METHODS = { 0: "Herbes / grotte", 1: "Surf", 2: "Éclate-Roc", 3: "Canne", 4: "Super Canne", 5: "Méga Canne", 6: "Coup d'Boule", 7: "Arbres rares" };
@@ -21,7 +21,7 @@ function sprImg(n, shiny, cls) {
 
 function hpColor(f) { return f > 0.5 ? "#2f8f5b" : f > 0.2 ? "#c98a1c" : "#d4602e"; }
 
-// The Pokémon shown in the assistant: the team's picked one, or the foe (-1) in a battle.
+// The creature shown in the assistant: the team's picked one, or the foe (-1) in a battle.
 function shownMon(d) {
   if (live.mon === -1 && d.foe) return d.foe;
   return d.team[Math.min(live.mon, d.team.length - 1)] || d.foe || null;
@@ -133,7 +133,7 @@ function drawPlay() {
 
 function paneMon(pane, d) {
   const m = shownMon(d);
-  if (!m) { pane.append(el("div", "muted", "Pas de Pokémon.")); return; }
+  if (!m) { pane.append(el("div", "muted", "Pas de monstre.")); return; }
   const who = el("div", "who");
   who.style.display = "flex";
   who.style.alignItems = "center";
@@ -197,9 +197,9 @@ function paneMon(pane, d) {
 }
 
 function paneZone(pane, d) {
-  if (!d.wild || !d.wild.length) { pane.append(el("div", "muted", "Pas de Pokémon sauvage ici.")); return; }
+  if (!d.wild || !d.wild.length) { pane.append(el("div", "muted", "Pas de monstre sauvage ici.")); return; }
   const left = d.missing || 0;
-  pane.append(el("div", "lead " + (left ? "todo" : "done"), left === 0 ? "Tout est attrapé ici !" : left === 1 ? "1 Pokémon pas encore attrapé ici" : left + " Pokémon pas encore attrapés ici"));
+  pane.append(el("div", "lead " + (left ? "todo" : "done"), left === 0 ? "Tout est attrapé ici !" : left === 1 ? "1 monstre pas encore attrapé ici" : left + " monstres pas encore attrapés ici"));
   for (const m of d.wild) {
     pane.append(el("div", "caps", m.methodId >= 100 ? m.method || "Autre" : METHODS[m.methodId] || m.method || "Autre"));
     const list = el("div", "list");
@@ -382,7 +382,7 @@ const game = (() => {
     ws.onclose = () => { ws = null; };
   }
   // what the game says: "r <tab> <slot>" - X, the HUD or the quick menu asked for the assistant (its tab: 0 the team
-  // and that Pokémon, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
+  // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
     const f = m.split(" ");

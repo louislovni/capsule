@@ -163,7 +163,7 @@ button.nav:hover:not(.on) { background: rgba(255,255,255,0.25); }
 .loading { padding: 40px; font-size: 15px; color: var(--soft); }
 .sprite { image-rendering: pixelated; }
 
-/* Pokédex */
+/* dex */
 .dexview { flex: 1; min-width: 0; display: flex; gap: 6px; padding: 0 6px 6px 0; }
 .dexlist { width: 330px; flex: none; margin: 6px 0 0; border-radius: 22px; background: #161412; color: var(--cream); display: flex; flex-direction: column; gap: 10px; padding: 18px 12px 12px; min-height: 0; }
 .dexlist-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 6px; }

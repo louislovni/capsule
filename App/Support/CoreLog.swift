@@ -1,7 +1,7 @@
 import Foundation
 
 /// The cores write what they make of a game to the standard error stream
-/// ("pokedaisy: Pokémon Unbound, sha1 … ", "PokeDaisy DS: companion enabled…").
+/// ("pokedaisy: Unbound, sha1 … ", "PokeDaisy DS: companion enabled…").
 /// The app sends that stream to Documents/PokeDaisy/journal.txt (visible in
 /// the Files app), and reads back what a core said about the game it just loaded.
 enum CoreLog {

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The full sheet of one Pokémon.
+/// The full sheet of one creature.
 struct MonDetailView: View {
     let details: MonDetails
-    /// When the Pokémon entered the bank, if it is there.
+    /// When the creature entered the bank, if it is there.
     var bankDate: Date?
 
     var body: some View {
@@ -277,7 +277,7 @@ struct MonDetailView: View {
     }
 }
 
-/// Opens a detail sheet for Pokémon whose details must be worked out first
+/// Opens a detail sheet for creature whose details must be worked out first
 /// (reading the ROM takes a moment).
 struct MonDetailLoader: View {
     let load: () -> MonDetails?
@@ -291,7 +291,7 @@ struct MonDetailLoader: View {
             if let details = details {
                 MonDetailView(details: details, bankDate: bankDate)
             } else if failed {
-                Text("Ce Pokémon n'a pas pu être lu.")
+                Text("Ce monstre n'a pas pu être lu.")
                     .foregroundStyle(.secondary)
             } else {
                 ProgressView()

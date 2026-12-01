@@ -14,11 +14,11 @@ namespace melonDS { class NDS; }
 
 /** What a job is for; each builds its own ops (pk_nds_call.cpp). */
 enum PkNdsAction {
-    PK_NDS_ACTION_PC = 1,   // the Pokémon Storage System's menu, as a Pokémon Center PC opens it
+    PK_NDS_ACTION_PC = 1,   // the monster Storage System's menu, as a monster Center PC opens it
     /** FLY's checks, the party menu's own: result 1 = FieldMoves_CheckFly's error (0 = may fly from here), results
      * 2 .. 1 + arg0 = whether fly spot 1 .. arg0 is unlocked (CheckFlyLocationUnlocked). */
     PK_NDS_ACTION_FLY_CHECK = 2,
-    /** FLY: arg0 = the party slot of the Pokémon that flies, arg1 = the destination's map header, arg2 / arg3 = its
+    /** FLY: arg0 = the party slot of the monster that flies, arg1 = the destination's map header, arg2 / arg3 = its
      * x / z (the spawn's fly tile: GetSpawnIdByMapAndCoords finds it again). The game's own FieldMoves_FlyTask from
      * there: the cut-in, the flight, the landing; and the journal's "flew to" line. */
     PK_NDS_ACTION_FLY = 3,

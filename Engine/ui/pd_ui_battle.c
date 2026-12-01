@@ -32,7 +32,7 @@
 #define VERDICT_GREY 0x8C8C94
 #define OUT_GREEN 0x48A858
 
-// What a card shows: a battler (types from the battle) or a party Pokémon.
+// What a card shows: a battler (types from the battle) or a party monster.
 struct mon_view {
     int species, level, hp, maxHp;
     int type1, type2;
@@ -386,7 +386,7 @@ static void foe_strip(struct pd_ui* ui, struct pd_canvas* c, const struct battle
 }
 
 // The foe the panes are about: the tapped one, else the one about to come
-// in, else the one out (CompanionScreen's shownFoe). A party Pokémon only
+// in, else the one out (CompanionScreen's shownFoe). A party monster only
 // when it isn't the one out - that one is the battler, with its live types.
 static const struct pd_mon* shown_foe(struct pd_ui* ui, const struct pd_snapshot* s, const char** state) {
     int shown = ui->foeSelected >= 0 ? ui->foeSelected : s->foeNext >= 0 ? s->foeNext : s->foeActive;
@@ -408,7 +408,7 @@ struct pick {
     int move, pp, pct, score;
 };
 
-// Whether party Pokémon m is one of yours on the field (isOut: battlers
+// Whether party monster m is one of yours on the field (isOut: battlers
 // carry no personality to match on).
 static bool is_out(const struct pd_mon* m, const struct pd_snapshot* s) {
     for (int p = 0; p < 4; p += 2) {
@@ -424,7 +424,7 @@ static int by_score(const void* a, const void* b) {
     return (int) (x->mon - y->mon); // stable: party order on ties
 }
 
-// rankSuggestions: every living party Pokémon with a usable damaging move,
+// rankSuggestions: every living party monster with a usable damaging move,
 // by (its best move's power x multiplier on the foe) minus the worst the
 // foe's own types do to it.
 static int rank(const struct battle_data* d, const struct pd_snapshot* s, const struct mon_view* foe, struct pick* out) {
@@ -486,7 +486,7 @@ static void suggestions(struct pd_canvas* c, const struct battle_data* d, const 
         }
         const struct pick* p = &picks[i];
         int ry = y + (rowH - ROW) / 2;
-        // The Pokémon: rank and name, then its level, HP and OUT when it's in battle.
+        // The monster: rank and name, then its level, HP and OUT when it's in battle.
         char buf[40];
         icon(c, d, p->mon->species, p->mon->shiny, ix, ry, false);
         int tx = ix + PD_ICON + 8, right = ix + half;

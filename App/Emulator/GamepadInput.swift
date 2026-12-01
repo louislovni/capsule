@@ -119,7 +119,7 @@ struct GamepadSettingsView: View {
 
             Section {
                 Picker("Bouton A", selection: $gamepad.aButtonBottom) {
-                    Text("À droite, comme sur Nintendo").tag(false)
+                    Text("Disposition d'origine (A à droite)").tag(false)
                     Text("En bas (Xbox A, PlayStation ✕)").tag(true)
                 }
                 .pickerStyle(.inline)
@@ -129,7 +129,7 @@ struct GamepadSettingsView: View {
             } footer: {
                 Text(gamepad.aButtonBottom
                      ? "A en bas, B à droite, X en haut, Y à gauche."
-                     : "A à droite, B en bas, X en haut, Y à gauche : les boutons sont à la même place que sur une console Nintendo.")
+                     : "A à droite, B en bas, X en haut, Y à gauche : les boutons sont à la même place que sur la console d'origine.")
             }
 
             Section("Les autres boutons") {

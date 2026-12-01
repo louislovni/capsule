@@ -2,13 +2,13 @@ import SwiftUI
 import UIKit
 
 /// Capsule's look everywhere: warm black around, soft pastel cards, glass round buttons, small capitals for facts and
-/// large heavy titles (the controller's and the Pokédex's).
+/// large heavy titles (the controller's and the dex's).
 extension Color {
     static let capsuleBlack = Color(red: 0.043, green: 0.039, blue: 0.035)
     static let capsulePanel = Color(red: 0.09, green: 0.082, blue: 0.075)
     static let capsuleCream = Color(red: 0.957, green: 0.937, blue: 0.914)
     static let capsuleInk = Color(red: 0.094, green: 0.141, blue: 0.114)
-    /// Buttons and links: the Pokédex's arrows' orange.
+    /// Buttons and links: the dex's arrows' orange.
     static let capsuleAccent = Color(red: 0.96, green: 0.52, blue: 0.27)
 }
 

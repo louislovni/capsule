@@ -25,7 +25,7 @@ var (
 )
 
 // cstr: a C string for the bridge, in Windows' ANSI code page (its fopen and LoadLibraryA read paths so, as
-// pokedaisy.exe's argv came: "Pokémon" is fine, Go's UTF-8 isn't); a name the code page can't hold goes by its short
+// pokedaisy.exe's argv came: "creature" is fine, Go's UTF-8 isn't); a name the code page can't hold goes by its short
 // (8.3) name when it has one. Keep it (runtime.KeepAlive) until the call that takes its address returned.
 func cstr(s string) *byte {
 	if b, ok := ansi(s); ok {

@@ -16,7 +16,7 @@ repo = "https://raw.githubusercontent.com/louislovni/capsule/main"
 source = {
     "name": "Capsule",
     "identifier": "app.capsule.source",
-    "subtitle": "GBA, Game Boy et DS, avec PokeDaisy et une banque Pokémon.",
+    "subtitle": "GBA, Game Boy et DS, avec le moteur de PokeDaisy et une banque de sauvegardes.",
     "description": "Les versions de Capsule, compilées par GitHub Actions depuis github.com/louislovni/capsule.",
     "iconURL": f"{repo}/assets/icon.png",
     "website": "https://github.com/louislovni/capsule",
@@ -26,8 +26,8 @@ source = {
             "name": "Capsule",
             "bundleIdentifier": "app.capsule.gba",
             "developerName": "louislovni",
-            "subtitle": "Émulateur Pokémon avec PokeDaisy et une banque.",
-            "localizedDescription": "GBA, Game Boy (Color) et DS, avec le compagnon PokeDaisy, une banque Pokémon "
+            "subtitle": "Émulateur avec assistant et banque de sauvegardes.",
+            "localizedDescription": "GBA, Game Boy (Color) et DS, avec un assistant, une banque de sauvegardes "
                                     "pour toutes les générations, des échanges et la sauvegarde dans le cloud.",
             "iconURL": f"{repo}/assets/icon.png",
             "tintColor": "#5B2E9E",
@@ -49,7 +49,7 @@ source = {
                 "entitlements": ["get-task-allow"],
                 "privacy": {
                     "NSLocalNetworkUsageDescription":
-                        "Capsule cherche les iPhones proches pour échanger des Pokémon entre banques.",
+                        "Capsule cherche les iPhones proches pour échanger des monstres entre banques.",
                 },
             },
         }

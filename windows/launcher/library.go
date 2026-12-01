@@ -17,7 +17,7 @@ import (
 type libGame struct {
 	File      string `json:"file"`
 	Title     string `json:"title"`     // "Émeraude", "Unbound"
-	FullTitle string `json:"fullTitle"` // "Pokémon Émeraude"
+	FullTitle string `json:"fullTitle"` // "Émeraude"
 	Console   string `json:"console"`   // GBA, GB, DS
 	Kind      string `json:"kind"`      // "Jeu GBA", "Hack GBA", "Jeu inconnu"
 	Companion bool   `json:"companion"`
@@ -36,7 +36,7 @@ var frenchTitles = []struct{ en, fr string }{
 	{"Diamond", "Diamant"}, {"Pearl", "Perle"}, {"Platinum", "Platine"}, {"Black", "Noire"}, {"White", "Blanche"},
 }
 
-// shortTitle: "Pokémon Emerald" -> "Émeraude", "Pokémon Unbound" -> "Unbound"; a title without "Pokémon" stays.
+// shortTitle: "Emerald" -> "Émeraude", "Unbound" -> "Unbound"; a title without "creature" stays.
 func shortTitle(title string) string {
 	t := strings.TrimSpace(title)
 	for _, p := range []string{"Pokémon ", "Pokemon ", "POKéMON ", "POKEMON "} {
@@ -55,7 +55,7 @@ func shortTitle(title string) string {
 
 var fileNoise = regexp.MustCompile(`\s*[\(\[][^\)\]]*[\)\]]`)
 
-// fileTitle: a ROM's file name tidied ("Pokemon - Version Emeraude (France).gba" -> "Version Emeraude").
+// fileTitle: a ROM's file name tidied ("Game - Version Emeraude (France).gba" -> "Version Emeraude").
 func fileTitle(file string) string {
 	t := strings.TrimSuffix(file, filepath.Ext(file))
 	t = fileNoise.ReplaceAllString(t, "")

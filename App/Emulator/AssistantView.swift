@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Capsule's own companion, the assistant: what the core reads of the running game (lr_assist's JSON, the same on
-/// Android and PC) - the team with IVs / EVs / nature / stats, and the place's wild Pokémon with their odds.
+/// Android and PC) - the team with IVs / EVs / nature / stats, and the place's wild creature with their odds.
 struct AssistData: Decodable, Equatable {
     struct Move: Decodable, Equatable {
         let name: String
@@ -84,7 +84,7 @@ struct AssistData: Decodable, Equatable {
     let bag: [Pocket]?
     /// The place's wild species not caught yet.
     let missing: Int?
-    /// The game's PC can be opened from here; the REPEL's steps left; the Poké Balls in the bag.
+    /// The game's PC can be opened from here; the REPEL's steps left; the balls in the bag.
     let pc: Bool?
     let repel: Int?
     let balls: Int?
@@ -139,7 +139,7 @@ struct TeamStrip: View {
                     open(0)
                 } label: {
                     VStack(spacing: 0) {
-                        PokedexSprite(dex: foe.national, shiny: foe.shiny).frame(width: p * 15, height: p * 15)
+                        DexSprite(dex: foe.national, shiny: foe.shiny).frame(width: p * 15, height: p * 15)
                         Text(foe.ivTotal.map { "IV\($0)" } ?? "IV?")
                             .font(.system(size: 4.5 * p, weight: .heavy, design: .monospaced))
                             .foregroundStyle(Pixel.ink)
@@ -162,7 +162,7 @@ struct TeamStrip: View {
                                 if mon.egg || mon.national <= 0 {
                                     Text("🥚").font(.system(size: 7.5 * p))
                                 } else {
-                                    PokedexSprite(dex: mon.national, shiny: mon.shiny)
+                                    DexSprite(dex: mon.national, shiny: mon.shiny)
                                 }
                             }
                             .frame(width: p * 15, height: p * 15)
@@ -204,7 +204,7 @@ struct PixelHPBar: View {
     }
 }
 
-/// The assistant: ÉQUIPE (each member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild Pokémon and odds).
+/// The assistant: ÉQUIPE (each member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild creature and odds).
 struct AssistantView: View {
     let data: AssistData?
     let map: CGImage?
@@ -245,12 +245,12 @@ struct AssistantView: View {
     @ViewBuilder private func team(_ data: AssistData) -> some View {
         if let foe = data.foe {
             // In a battle the foe comes first: a wild one's IVs say if it's worth catching.
-            Text(data.wildBattle == true ? "Pokémon sauvage" : "Adversaire").smallCaps(.capsuleCream)
+            Text(data.wildBattle == true ? "Sauvage" : "Adversaire").smallCaps(.capsuleCream)
             MonCard(mon: foe)
             Text("Ton équipe").smallCaps(.capsuleCream).padding(.top, 4)
         }
         if data.team.isEmpty {
-            Text("Pas encore de Pokémon dans l'équipe.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+            Text("Pas encore de monstre dans l'équipe.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         } else {
             let index = max(0, min(picked, data.team.count - 1))
             HStack(spacing: 6) {
@@ -259,7 +259,7 @@ struct AssistantView: View {
                         picked = k
                     } label: {
                         Group {
-                            if mon.egg || mon.national <= 0 { Text("🥚") } else { PokedexSprite(dex: mon.national, shiny: mon.shiny) }
+                            if mon.egg || mon.national <= 0 { Text("🥚") } else { DexSprite(dex: mon.national, shiny: mon.shiny) }
                         }
                         .frame(width: 46, height: 46)
                         .background(k == index ? Color.capsuleAccent.opacity(0.35) : Color.capsulePanel,
@@ -337,18 +337,18 @@ struct AssistantView: View {
 
     @ViewBuilder private func zone(_ data: AssistData) -> some View {
         if let missing = data.missing, !data.wild.isEmpty {
-            Text(missing == 0 ? "Tout est attrapé ici !" : missing == 1 ? "1 Pokémon pas encore attrapé ici" : "\(missing) Pokémon pas encore attrapés ici")
+            Text(missing == 0 ? "Tout est attrapé ici !" : missing == 1 ? "1 monstre pas encore attrapé ici" : "\(missing) monstres pas encore attrapés ici")
                 .font(.system(size: 16, weight: .heavy))
                 .foregroundStyle(missing == 0 ? Color(red: 0.5, green: 0.85, blue: 0.5) : Color.capsuleAccent)
         }
         if data.wild.isEmpty {
-            Text("Pas de Pokémon sauvages ici.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+            Text("Pas de monstres sauvages ici.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         } else {
             ForEach(data.wild, id: \.methodId) { method in
                 Text(AssistData.methodName(method)).smallCaps(.capsuleCream).padding(.top, 6)
                 ForEach(Array(method.mons.enumerated()), id: \.offset) { _, wild in
                     HStack(spacing: 10) {
-                        PokedexSprite(dex: wild.national).frame(width: 48, height: 48)
+                        DexSprite(dex: wild.national).frame(width: 48, height: 48)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(wild.name + (wild.caught ? "  ●" : ""))
                                 .font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.capsuleCream)
@@ -380,7 +380,7 @@ private struct MonCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 if !mon.egg && mon.national > 0 {
-                    PokedexSprite(dex: mon.national, shiny: mon.shiny).frame(width: 72, height: 72)
+                    DexSprite(dex: mon.national, shiny: mon.shiny).frame(width: 72, height: 72)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(mon.title + (mon.shiny ? " ✦" : "")).font(.system(size: 20, weight: .heavy)).foregroundStyle(Color.capsuleCream)
@@ -442,7 +442,7 @@ private struct MonCard: View {
                         Text(step.when).font(.caption.weight(.bold)).foregroundStyle(Color.capsuleCream.opacity(0.6))
                             .frame(width: 48, alignment: .leading)
                         if let dex = step.dex {
-                            PokedexSprite(dex: dex).frame(width: 28, height: 28)
+                            DexSprite(dex: dex).frame(width: 28, height: 28)
                         }
                         Text(step.what).font(.footnote.weight(step.dex == nil ? .regular : .bold))
                             .foregroundStyle(step.dex == nil ? Color.capsuleCream : Color.capsuleAccent).lineLimit(1)
@@ -527,7 +527,7 @@ enum HudPrefs {
 }
 
 /// Capsule's HUD: the region map with the player (a tap: the assistant's map), small round buttons - the game's PC, the
-/// bag (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps. Minimal: icons,
+/// bag (its balls), the place's wild creature (how many are left to catch) - and the REPEL's steps. Minimal: icons,
 /// a number where there's one. Each part, the size, the opacity and the corner are the player's (HudSettingsView).
 struct CapsuleHud: View {
     let data: AssistData
@@ -775,7 +775,7 @@ struct HudSettingsView: View {
                     Toggle(isOn: $teamStrip) { Label("Équipe", systemImage: "person.3") }
                     Toggle(isOn: $showMap) { Label("Carte", systemImage: "map") }
                     Toggle(isOn: $showPC) { Label("PC", systemImage: "desktopcomputer") }
-                    Toggle(isOn: $showBag) { Label("Sac (Poké Balls)", systemImage: "bag") }
+                    Toggle(isOn: $showBag) { Label("Sac (Balls)", systemImage: "bag") }
                     Toggle(isOn: $showZone) { Label("Zone (à attraper)", systemImage: "leaf") }
                     Toggle(isOn: $showRepel) { Label("Repousse", systemImage: "drop") }
                 }

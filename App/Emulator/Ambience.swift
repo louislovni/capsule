@@ -1,6 +1,6 @@
 import Foundation
 
-/// MÉTÉO DS: a GBA game's rain, storms, snow and sandstorms drawn by the core with Pokémon HeartGold / SoulSilver's own
+/// MÉTÉO DS: a GBA game's rain, storms, snow and sandstorms drawn by the core with HeartGold / SoulSilver's own
 /// sprites, read from the player's cart in the library (nothing bundled; without one, the game keeps its weather).
 enum DSWeather {
     static let key = "dsWeather"
@@ -26,8 +26,8 @@ enum DSWeather {
     }
 }
 
-/// POKÉMON QUI SUIT: the party's lead walking behind the player in a GBA game, as HeartGold / SoulSilver's following
-/// Pokémon, drawn from the player's own cart (the same one MÉTÉO DS reads).
+/// MONSTER QUI SUIT: the party's lead walking behind the player in a GBA game, as HeartGold / SoulSilver's following
+/// creature, drawn from the player's own cart (the same one MÉTÉO DS reads).
 /// SON EN ACCÉLÉRÉ: in fast-forward, a Gen 3 game's music and sounds (moves, menus, cries) heard at their normal speed,
 /// a DS game's music, from a copy of the game the core keeps playing at 1x; off = silent fast-forward, as before.
 enum FFSound {

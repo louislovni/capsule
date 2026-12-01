@@ -1,15 +1,15 @@
 import Foundation
 
-/// Evolution by trade: what happens to a Pokémon received from a friend, as in the games.
+/// Evolution by trade: what happens to a creature received from a friend, as in the games.
 /// Held item rules: the item is used up; an Everstone stops any evolution.
 enum TradeEvolution {
     private struct Rule {
-        /// National Pokédex numbers.
+        /// National dex numbers.
         let from: Int
         let to: Int
         /// Held item it needs, as National item numbers of generation 4 and 5 (mapped for older games).
         var item: Item? = nil
-        /// The Pokémon it must be traded for (Karrablast and Shelmet).
+        /// The creature it must be traded for (Karrablast and Shelmet).
         var partner: Int? = nil
         /// Generation 4 and 5 store the ability: old ability number → new one, when it changes.
         var abilities: [Int: Int] = [:]
@@ -107,7 +107,7 @@ enum TradeEvolution {
         gen3Index.first(where: { $0.value == index })?.key ?? index
     }
 
-    /// National Pokédex number of a bank entry (nil when unknown).
+    /// National dex number of a bank entry (nil when unknown).
     static func nationalDex(of entry: BankEntry) -> Int? {
         if let dex = entry.details?.nationalDex { return dex }
         switch entry.effectiveGeneration {
@@ -138,8 +138,8 @@ enum TradeEvolution {
         return pk_nds_mon_decode(Int32(entry.effectiveGeneration), &raw, raw.count, &mon) ? Int(mon.ability) : nil
     }
 
-    /// The received Pokémon after the trade: evolved when it should, otherwise unchanged.
-    /// `partnerDex`: National Pokédex number of the Pokémon given for it.
+    /// The received creature after the trade: evolved when it should, otherwise unchanged.
+    /// `partnerDex`: National dex number of the creature given for it.
     static func apply(to entry: BankEntry, partnerDex: Int?) -> BankEntry {
         let generation = entry.effectiveGeneration
         guard !entry.isEgg, let dex = nationalDex(of: entry), let item = heldItem(of: entry) else { return entry }
@@ -191,7 +191,7 @@ enum TradeEvolution {
             result.data = Data(raw)
             result.species = index
             let ndsName = pk_nds_species_name(UInt32(rule.to)).map { String(cString: $0) }
-            result.speciesName = rom?.speciesName(index) ?? ndsName ?? "Pokémon n°\(rule.to)"
+            result.speciesName = rom?.speciesName(index) ?? ndsName ?? "Monstre n°\(rule.to)"
             if unnamed, rom != nil { result.nickname = result.speciesName }
             result.details = MonDetails.make(raw: result.data, rom: rom)
 

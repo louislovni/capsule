@@ -477,7 +477,7 @@ static void tile(struct pd_library* l, struct pd_canvas* c, const struct pd_libr
     else lib_cartridge(c, x + (w - 32) / 2, y + f + 4, 2, g->console, g->hack);
     tag(c, x + f + 2, y + f + 2, lib_console_tag(g), console_color(g));
     if (g->hack) tag(c, x + w - f - 2 - pd_text_width("HACK") - 6, y + f + 2, "HACK", 0xD83838);
-    // The name without the "Pokémon" every game shares (the tile is narrow).
+    // The name without the "monster" every game shares (the tile is narrow).
     const char* title = !strncmp(g->title, "Pokémon ", strlen("Pokémon ")) ? g->title + strlen("Pokémon ") : g->title;
     int tw = pd_text_width(title);
     int tx = tw < w - 2 * f - 4 ? x + (w - tw) / 2 : x + f + 2;

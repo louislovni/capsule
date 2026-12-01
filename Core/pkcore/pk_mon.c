@@ -1,4 +1,4 @@
-/* Generation 3 Pokemon structure (80 bytes boxed, 100 bytes in the party). GPL v3. */
+/* Generation 3 creature structure (80 bytes boxed, 100 bytes in the party). GPL v3. */
 #include "pkcore.h"
 
 #include <string.h>

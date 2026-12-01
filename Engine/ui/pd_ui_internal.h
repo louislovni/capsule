@@ -258,7 +258,7 @@ bool ui_battle_controls_act(struct pd_ui* ui, int id, const struct pd_snapshot* 
 // The party's slot SUGGESTIONS would send in (not one already out), or -1; a bit per party slot on the field.
 int ui_recommended_switch(const struct pd_snapshot* s);
 int ui_out_slots(const struct pd_snapshot* s);
-// PARTY's grid in the canvas; with [out] / [best] its picker: those slots tagged, tapping sends a Pokémon in.
+// PARTY's grid in the canvas; with [out] / [best] its picker: those slots tagged, tapping sends a monster in.
 void ui_party_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, int best, int out);
 // A beveled colour button (PlatinumButton), id < 0 = not tappable.
 // What a move does to the foe, as a chip (MultiplierChip): returns its width (c NULL: just measures).

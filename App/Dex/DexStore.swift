@@ -1,9 +1,9 @@
 import Foundation
 
-/// The National Pokédex (1-649) as Capsule sees it: every species in the bank or in a PC box
+/// The National dex (1-649) as Capsule sees it: every species in the bank or in a PC box
 /// of one of the games. Shared with the web page through the account (users/UID/meta/pokedex).
 @MainActor
-final class PokedexStore: ObservableObject {
+final class DexStore: ObservableObject {
     static let maxDex = 649
     static let regions: [(name: String, range: ClosedRange<Int>)] = [
         ("Kanto", 1...151), ("Johto", 152...251), ("Hoenn", 252...386), ("Sinnoh", 387...493), ("Unys", 494...649),
@@ -17,12 +17,12 @@ final class PokedexStore: ObservableObject {
         /// Games where it is in the team.
         var team: Set<String> = []
         var gameShiny = false
-        /// Games whose own Pokédex says caught / seen.
+        /// Games whose own dex says caught / seen.
         var dexCaught: Set<String> = []
         var dexSeen: Set<String> = []
 
         var shiny: Bool { bankShiny || gameShiny }
-        /// Caught: in the bank, in a game, or caught once according to a game's Pokédex.
+        /// Caught: in the bank, in a game, or caught once according to a game's dex.
         var owned: Bool { bank > 0 || !games.isEmpty || !dexCaught.isEmpty }
     }
 
@@ -56,7 +56,7 @@ final class PokedexStore: ObservableObject {
         scanning = true
         defer { scanning = false }
         var newScans: [String: GameScan] = [:]
-        for game in games where game.supportsPokemonTools && game.hasSave {
+        for game in games where game.supportsMonTools && game.hasSave {
             let date = (try? game.saveURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             if let known = scans[game.name], known.saveDate == date {
                 newScans[game.name] = known
@@ -95,7 +95,7 @@ final class PokedexStore: ObservableObject {
         }
     }
 
-    /// A game's boxes, team and own Pokédex.
+    /// A game's boxes, team and own dex.
     nonisolated private static func scan(_ game: Game, date: Date) -> GameScan {
         var result = GameScan(saveDate: date, mons: [], caught: [], seen: [])
         var mons: [(species: Int, shiny: Bool, team: Bool)] = []
@@ -105,17 +105,17 @@ final class PokedexStore: ObservableObject {
         if game.isDS, let save = try? NDSSaveFile(url: game.saveURL, sourceGame: game.name) {
             storage = save
             mons += save.teamSpecies().map { ($0.species, $0.shiny, true) }
-            flags = save.pokedexFlags()
+            flags = save.dexFlags()
         } else if game.romURL.pathExtension.lowercased() == "gba", let save = try? SaveFile(url: game.saveURL) {
             rom = RomData.load(game.romURL)
             save.rom = rom
             storage = save
             mons += save.teamSpecies().map { ($0.species, $0.shiny, true) }
-            flags = save.pokedexFlags()
+            flags = save.dexFlags()
         } else if !game.isDS, let save = try? GBSaveFile(url: game.saveURL, sourceGame: game.name) {
             storage = save
             mons += save.teamSpecies().map { ($0.species, $0.shiny, true) }
-            flags = save.pokedexFlags()
+            flags = save.dexFlags()
         }
         guard let storage = storage else { return result }
         for box in 0..<storage.boxCount {
@@ -124,7 +124,7 @@ final class PokedexStore: ObservableObject {
             }
         }
         // A hack's form (Unbound's Alolan Sandshrew...): a species past the games' 411 whose National number an earlier one
-        // has. It isn't that Pokémon: the Pokédex leaves it out.
+        // has. It isn't that creature: the dex leaves it out.
         var firstOf: [Int: Int] = [:]
         if storage.generation == 3, let rom = rom, mons.contains(where: { $0.species > 411 }) {
             for species in 1..<2048 {
@@ -152,7 +152,7 @@ final class PokedexStore: ObservableObject {
 
     // MARK: - Names and data (pkcore's tables)
 
-    /// "Pokemon - Version Emeraude (FR)" → "Emeraude".
+    /// "Game - Version Emeraude (FR)" → "Emeraude".
     static func gameTitle(_ name: String) -> String {
         var text = name.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"^[Pp]ok[eé]mon\s*[-:–]?\s*([Vv]ersion\s+)?"#, with: "", options: .regularExpression)
@@ -182,7 +182,7 @@ final class PokedexStore: ObservableObject {
     // MARK: - Cloud
 
     /// The page reads this (it reads the bank itself): {"games": [...], "dex": {"25": {"g": [[game, count]]
-    /// (boxes and team), "t": [games with it in the team], "s": 1 (shiny), "d": [games whose Pokédex has it
+    /// (boxes and team), "t": [games with it in the team], "s": 1 (shiny), "d": [games whose dex has it
     /// caught], "v": [... seen only]}}}, games as indexes into "games".
     private func cloudJSON() -> String {
         let names = Array(Set(records.values.flatMap { Array($0.games.keys) + Array($0.dexCaught) + Array($0.dexSeen) })).sorted()

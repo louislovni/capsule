@@ -81,7 +81,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     fun reset() = perform { Native.reset(it) }
 
     /** The menu's look-and-feel settings, as the iPhone app gives them to the core (EmulatorSession.swift): the battle
-     * sprites' cart, MÉTÉO DS / DYNAMIQUE / NATURE VIVANTE / SAISONS / POKÉMON QUI SUIT. Emulation thread. */
+     * sprites' cart, MÉTÉO DS / DYNAMIQUE / NATURE VIVANTE / SAISONS / MONSTER QUI SUIT. Emulation thread. */
     private fun applyAmbience(c: Long) {
         val s = Settings(context)
         Native.battleSprites(c, if (s.battleSprites) Carts.blackWhite(library)?.path else null)

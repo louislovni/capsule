@@ -141,7 +141,7 @@ _Static_assert(sizeof(struct pk_coop_link_ram) <= 0x30, "the malformed counter s
 // is the source line of its `return LBAD` (sLinkWhy), 0 when a check without one did. Cleared by the next begin only, never by a reset.
 // BATTLE_TYPE_TOWER_LINK_MULTI (1 << 23): the Frontier's link multi against two AI trainers, which is what this battle is. Without it HasNoMonsToSwitch /
 // checkteamslost look at the wrong half of gEnemyParty for the foes (battler 1 reads slots 3-5, the AI's own loops read 0-2), so a foe whose
-// own Pokemon were all down was sent a replacement from the other foe's half ("sent out ???" with party slot 6) and the battle hung.
+// own monster were all down was sent a replacement from the other foe's half ("sent out ???" with party slot 6) and the battle hung.
 #define LINK_TOWER_LINK_MULTI 0x00800000u
 
 #define LINK_BAD_N 4
@@ -382,14 +382,14 @@ static uint32_t link_call(struct mCore* core, uint32_t fn, uint32_t a, uint32_t 
     return sLink.call ? sLink.call(core, fn, args) : 0xFFFFFFFFu;
 }
 
-// A Pokémon the battle can send out: a species, not an egg, HP left (the box flags and the HP are plaintext in the struct).
+// A monster the battle can send out: a species, not an egg, HP left (the box flags and the HP are plaintext in the struct).
 static int link_able(struct mCore* core, uint32_t mon) {
     int flags = core->busRead8(core, mon + COOP_EM_OFF_BOX_MON_FLAGS);
     int hp = (int) link_read(core, mon + COOP_EM_OFF_MON_HP, 2);
     return (flags & 0x02) && !(flags & 0x04) && !(flags & 0x01) && hp > 0;
 }
 
-// The party the link battle sends: the first three able Pokémon (backed up; reset puts the whole party back).
+// The party the link battle sends: the first three able monster (backed up; reset puts the whole party back).
 static int link_trim_party(struct mCore* core, const uint8_t* picks) {
     uint8_t mons[LINK_PARTY_BYTES];
     int count = core->busRead8(core, COOP_EM_gPlayerPartyCount);
@@ -429,10 +429,10 @@ static int link_trim_party(struct mCore* core, const uint8_t* picks) {
 }
 
 // task 5: the party back, as a MERGE. The battle's party (host slots 0-2, partner 3-5 on both games, reordered by switches) holds what
-// the battle did to the player's own Pokemon (HP, status, PP, EXP, level, moves, a new species by evolution): each pre-battle Pokemon
+// the battle did to the player's own monster (HP, status, PP, EXP, level, moves, a new species by evolution): each pre-battle monster
 // (the backup, in its own order) is found in the battle's party by (personality, OT id) and replaced by the battle's 100 bytes; one
 // the battle's party doesn't hold (the set-aside reserves, in the backup only) comes back byte for byte, and the other player's
-// Pokemon (in the battle's party only) go. Idempotent (backupValid goes 0): the second call changes nothing. `out` (optional): which
+// monster (in the battle's party only) go. Idempotent (backupValid goes 0): the second call changes nothing. `out` (optional): which
 // original slots the battle took a level in (bit i), whether any restored slot can fight, and how many came out of the battle.
 static void link_restore_party(struct mCore* core, struct pk_coop_link_merge* out) {
     if (out) {
@@ -452,13 +452,13 @@ static void link_restore_party(struct mCore* core, struct pk_coop_link_merge* ou
     int used[6] = { 0, 0, 0, 0, 0, 0 };
     for (int i = 0; i < count; i++) {
         for (int j = 0; j < 6; j++) {
-            // personality + OT id (the first 8 bytes of a struct Pokemon); a slot the battle left empty has neither
+            // personality + OT id (the first 8 bytes of a struct monster); a slot the battle left empty has neither
             if (!used[j] && !memcmp(backup + i * 100, battle + j * 100, 8) && (battle[j * 100 + COOP_EM_OFF_BOX_MON_FLAGS] & 0x02)) {
                 used[j] = 1;
                 memcpy(merged + i * 100, battle + j * 100, 100);
                 if (out) {
                     out->matched++;
-                    if (battle[j * 100 + 0x54] > backup[i * 100 + 0x54]) {   // struct Pokemon.level
+                    if (battle[j * 100 + 0x54] > backup[i * 100 + 0x54]) {   // struct monster.level
                         out->leveled |= (uint8_t) (1u << i);
                     }
                 }
@@ -564,7 +564,7 @@ int pk_coop_link_begin(struct mCore* core, const struct pk_coop_link_setup* setu
         sLink.refused = "no safe frame";
         return 0;
     }
-    {   // at least one Pokemon that can fight, else the battle has nobody to send out (nothing changed so far)
+    {   // at least one monster that can fight, else the battle has nobody to send out (nothing changed so far)
         int count = core->busRead8(core, COOP_EM_gPlayerPartyCount), able = 0;
         for (int i = 0; i < count && i < 6; i++) able += link_able(core, COOP_EM_gPlayerParty + (uint32_t) i * COOP_EM_OFF_MON_SIZE);
         if (!able) {
@@ -641,17 +641,17 @@ int pk_coop_link_begin(struct mCore* core, const struct pk_coop_link_setup* setu
         }
     }
     link_write(core, COOP_EM_gBattleTypeFlags, flags, 4);   // the tower flag comes after the parties: CreateNPCTrainerParty makes none for a Frontier battle
-    if (setup->master && setup->kind == PK_COOP_LINK_WILD) {   // task 3: the two wild Pokemon, slots 0 and 3
+    if (setup->master && setup->kind == PK_COOP_LINK_WILD) {   // task 3: the two wild monster, slots 0 and 3
         if (!pk_coop_link_wild_roll(core, sLink.call)) {
             sLink.refused = "no wild Pokemon here";
             goto fail;
         }
-    } else if (setup->master && setup->kind == PK_COOP_LINK_SINGLE) {   // task 2: one trainer's Pokemon shared out between the two foes
+    } else if (setup->master && setup->kind == PK_COOP_LINK_SINGLE) {   // task 2: one trainer's monster shared out between the two foes
         if (!pk_coop_link_start_single_party(core, sLink.call, setup->trainerA)) {
             goto fail;
         }
     } else if (setup->master) {
-        // task 2: TWO_OPPONENTS only around the two calls: it makes each trainer's party stop at 3 (else a 4+ Pokemon trainer
+        // task 2: TWO_OPPONENTS only around the two calls: it makes each trainer's party stop at 3 (else a 4+ monster trainer
         // runs into the other's half), and it is off again before anything else reads the flags (AI, text, money)
         link_write(core, COOP_EM_gBattleTypeFlags, flags | COOP_EM_BATTLE_TYPE_TWO_OPPONENTS, 4);
         int built = link_call(core, COOP_EM_CreateNPCTrainerParty, COOP_EM_gEnemyParty, setup->trainerA, 1) != 0xFFFFFFFFu
@@ -765,7 +765,7 @@ int pk_coop_link_take(struct mCore* core, uint8_t* out, int cap) {
         core->busWrite8(core, LRAM(tail), (uint8_t) ((tail + 1) & 15));
         if (kind == PK_COOP_LINKB_BUFFER && core->busRead8(core, LRAM(myId)) != 0
             && core->busRead8(core, entry + 8u) == COOP_EM_B_COMM_TO_CONTROLLER) {
-            // task 4: a command the PARTNER's own game made for its own controller (a medicine used in its bag asks its Pokemon's
+            // task 4: a command the PARTNER's own game made for its own controller (a medicine used in its bag asks its monster's
             // controller for the battle data, as the engine would): it ran here through the own-slot copy of SendBlock and is
             // nobody else's - only the master commands the partner's controller, the master's game never takes one from the partner
             continue;
@@ -790,10 +790,10 @@ int pk_coop_link_take(struct mCore* core, uint8_t* out, int cap) {
     }
 }
 
-// A struct Pokemon on the wire: all zero (an empty slot), or one that decrypts to something the game could hold: the substructures'
+// A struct monster on the wire: all zero (an empty slot), or one that decrypts to something the game could hold: the substructures'
 // checksum matches, a real species (never an egg: the party blocks carry battlers), moves and a held item that exist, each move's PP
 // within what its move allows (base PP + the PP Up bonuses), a status the game can set, level and HP sane. The game's own link code
-// checks none of this, so it is ours: a forged Pokemon could otherwise index the species, move and item tables out of bounds.
+// checks none of this, so it is ours: a forged monster could otherwise index the species, move and item tables out of bounds.
 static const uint8_t sSubstructOrder[24][4] = {   // pokemon.c's GetSubstruct cases: for personality % 24, the position of Growth, Attacks, EVs, Misc
     {0,1,2,3}, {0,1,3,2}, {0,2,1,3}, {0,3,1,2}, {0,2,3,1}, {0,3,2,1}, {1,0,2,3}, {1,0,3,2}, {2,0,1,3}, {3,0,1,2}, {2,0,3,1}, {3,0,2,1},
     {1,2,0,3}, {1,3,0,2}, {2,1,0,3}, {3,1,0,2}, {2,3,0,1}, {3,2,0,1}, {1,2,3,0}, {1,3,2,0}, {2,1,3,0}, {3,1,2,0}, {2,3,1,0}, {3,2,1,0},
@@ -822,7 +822,7 @@ static int link_mon_ok(struct mCore* core, const uint8_t* m) {
     int flags = m[COOP_EM_OFF_BOX_MON_FLAGS];
     if (!(flags & 0x03)) {
         // An empty slot the game cleared field by field (no species, not a bad egg, no level, no HP, no ailment): bytes of a
-        // cleared Pokemon are left over, which is not a forged one.
+        // cleared monster are left over, which is not a forged one.
         return (sum & 0xFFFF) == (uint32_t) (m[0x1C] | m[0x1D] << 8) && !level && !hp && !maxHp && !status;
     }
     if ((sum & 0xFFFF) != (uint32_t) (m[0x1C] | m[0x1D] << 8) || level < 1 || level > 100 || hp > maxHp || maxHp > 999
@@ -851,7 +851,7 @@ static int link_mon_ok(struct mCore* core, const uint8_t* m) {
     return 1;
 }
 
-// task 5: the held item of the struct Pokemon at `mon` (its Growth substruct decrypted in place of a GetMonData call: no safe frame needed).
+// task 5: the held item of the struct monster at `mon` (its Growth substruct decrypted in place of a GetMonData call: no safe frame needed).
 int pk_coop_link_mon_item(struct mCore* core, uint32_t mon) {
     uint32_t pid = (uint32_t) core->busRead32(core, mon), ot = (uint32_t) core->busRead32(core, mon + 4);
     uint32_t at = mon + 0x20 + 12u * sSubstructOrder[pid % 24][0];
@@ -861,7 +861,7 @@ int pk_coop_link_mon_item(struct mCore* core, uint32_t mon) {
 static int link_u16(const uint8_t* p);
 static int link_status_ok(const uint8_t* p);
 // A struct BattlePokemon, as a controller's reply to REQUEST_ALL_BATTLE carries it (88 bytes; the master loads it into gBattleMons[2]):
-// every field CopyPlayerMonData really fills, against what the game itself could have made of that Pokemon. Offsets: battle.h's struct
+// every field CopyPlayerMonData really fills, against what the game itself could have made of that monster. Offsets: battle.h's struct
 // BattlePokemon (species 0, moves 0x0C, the egg bit and ability slot at 0x17, pp 0x24, hp 0x28, level 0x2A, maxHP 0x2C, item 0x2E,
 // ppBonuses 0x3B, status1 0x4C). The fields it does NOT fill - ability, types, stat stages, status2 - are stack junk in a real reply;
 // link_battle_mon_fix puts the species' own values there (what the engine sets again at switch-in), so no junk and no forged value
@@ -900,7 +900,7 @@ static void link_battle_mon_fix(struct mCore* core, uint8_t* m) {
     for (int i = 0; i < 4; i++) m[0x50 + i] = 0;
 }
 
-// A Pokemon that can fight: a species, not an egg, HP left (the box flags and the HP are plaintext in the struct).
+// A monster that can fight: a species, not an egg, HP left (the box flags and the HP are plaintext in the struct).
 static int link_able(struct mCore* core, uint32_t mon);
 
 // --- what the master may send to a controller ---------------------------------------------------------------------------------
@@ -935,7 +935,7 @@ static int link_u16(const uint8_t* p) {
     return p[0] | p[1] << 8;
 }
 
-// A status word the game can hold in a battler / a party Pokemon: sleep turns, the ailments, the toxic counter.
+// A status word the game can hold in a battler / a party monster: sleep turns, the ailments, the toxic counter.
 static int link_status_ok(const uint8_t* p) {
     return !(((uint32_t) (p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24)) & ~0xFFFu);
 }
@@ -1001,7 +1001,7 @@ static int link_msg_data_ok(const uint8_t* m) {
 static int link_command_ok(const uint8_t* d, int dataSize) {
     const uint8_t* p = d + 8;
     switch (p[0]) {
-    case LCMD_GETMONDATA:   // [request][which Pokemon, a bit mask]
+    case LCMD_GETMONDATA:   // [request][which monster, a bit mask]
         return dataSize == 8;
     case LCMD_SETMONDATA: {   // [request][which, a bit mask][the value]
         int req = p[1], bytes;
@@ -1115,7 +1115,7 @@ static int link_buffer_ok(struct mCore* core, const uint8_t* d, int size, int fr
         return LBAD;
     }
     // A partner answers a question only for its own battler (2); the data replies (every controller of its game answers a request for a
-    // Pokemon's data, whoever owns the battler) are checked by what they hold.
+    // monster's data, whoever owns the battler) are checked by what they hold.
     if (fromPartner && id != COOP_EM_CONTROLLER_DATATRANSFER && d[1] != COOP_EM_B_POSITION_PLAYER_RIGHT) {
         return LBAD;
     }
@@ -1124,7 +1124,7 @@ static int link_buffer_ok(struct mCore* core, const uint8_t* d, int size, int fr
     case COOP_EM_CONTROLLER_TWORETURNVALUES:
         if (dataSize != 8) return LBAD;
         if (!fromPartner) return 1;   // the master's own controllers' answers (the AI's too) are the master's to make
-        // task 4: the partner's controller says its Pokémon's EXP update made a level (the leftover EXP in ret16) - only while the
+        // task 4: the partner's controller says its monster's EXP update made a level (the leftover EXP in ret16) - only while the
         // game waits for that (getexp's case 4)
         if (p[1] == COOP_EM_RET_VALUE_LEVELED_UP && core->busRead8(core, COOP_EM_gBattleScripting + COOP_EM_OFF_BATTLE_SCRIPTING_GETEXP_STATE) == 4) {
             return ret16 <= 0x7FFF;   // (the leftover is a positive s16)
@@ -1147,7 +1147,7 @@ static int link_buffer_ok(struct mCore* core, const uint8_t* d, int size, int fr
         for (int i = 0; i < 3; i++) {
             if ((p[2 + i] & 0xF) > 5 || (p[2 + i] >> 4) > 5) return LBAD;   // the party order's nibbles index the party
         }
-        // the partner's own Pokemon are slots 3-5 of the battle party, and a Pokemon that can fight
+        // the partner's own monster are slots 3-5 of the battle party, and a monster that can fight
         return p[1] >= 3 && p[1] < COOP_EM_PARTY_SIZE && link_able(core, COOP_EM_gPlayerParty + (uint32_t) p[1] * COOP_EM_OFF_MON_SIZE);
     }
     case COOP_EM_CONTROLLER_ONERETURNVALUE:
@@ -1156,10 +1156,10 @@ static int link_buffer_ok(struct mCore* core, const uint8_t* d, int size, int fr
     case COOP_EM_CONTROLLER_DATATRANSFER: {
         int n = ret16;   // BtlController_EmitDataTransfer: [id][id][u16 size][bytes]; the block's data is aligned up from size + 4
         if (p[1] != id || n > 100 || dataSize != (n + 4) - (n + 4) % 4 + 4) return LBAD;
-        // A request whose mask names no Pokemon (a foe's controller asked for a dead or absent battler's data, e.g. when a foe faints) is
+        // A request whose mask names no monster (a foe's controller asked for a dead or absent battler's data, e.g. when a foe faints) is
         // answered with no bytes at all: nothing in it to check, nothing the engine reads.
         if (n == 0) return 1;
-        // The only data the game asks a controller for is REQUEST_ALL_BATTLE of one Pokemon: exactly one struct BattlePokemon.
+        // The only data the game asks a controller for is REQUEST_ALL_BATTLE of one monster: exactly one struct BattlePokemon.
         return n == COOP_EM_OFF_BATTLE_MON_SIZE && link_battle_mon_ok(core, p + 4);
     }
     default:
@@ -1281,7 +1281,7 @@ int pk_coop_link_give(struct mCore* core, const uint8_t* block, int size) {
     uint8_t out[PK_COOP_LINK_BLOCK_MAX];
     memcpy(out, block + PK_COOP_LINK_WIRE_HEADER, (size_t) len);
     if (kind == PK_COOP_LINKB_BUFFER && out[0] == COOP_EM_B_COMM_TO_ENGINE && out[8] == COOP_EM_CONTROLLER_DATATRANSFER) {
-        link_battle_mon_fix(core, out + 12);   // a Pokemon's data reply: the fields it leaves as junk are the species' own now
+        link_battle_mon_fix(core, out + 12);   // a monster's data reply: the fields it leaves as junk are the species' own now
     }
     for (int b = 0; b < len; b++) core->busWrite8(core, dst + (uint32_t) b, out[b]);
     core->busWrite8(core, COOP_EM_gBlockReceivedStatus + (uint32_t) other, 1);

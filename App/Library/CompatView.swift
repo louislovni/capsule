@@ -182,7 +182,7 @@ struct CompatView: View {
         switch console {
         case "GBA": return "Game Boy Advance"
         case "GB": return "Game Boy / Color"
-        default: return "Nintendo DS"
+        default: return "DS"
         }
     }
 
@@ -191,7 +191,7 @@ struct CompatView: View {
             Label("Se joue : tous les jeux de la liste, et les autres aussi", systemImage: "play.circle")
             Label("iPhone / PC : le compagnon de Capsule (équipe, combats, carte, guide pendant le jeu)", systemImage: "iphone")
             Label("Assistant : le jeu est reconnu (HUD, assistant)", systemImage: "sparkles")
-            Label("Banque : boîtes, banque, Pokédex et échanges", systemImage: "archivebox")
+            Label("Banque : boîtes, banque, encyclopédie et échanges", systemImage: "archivebox")
             HStack(spacing: 12) {
                 CompatBadge(state: .yes, text: "oui")
                 CompatBadge(state: .likely, text: "probable")
@@ -205,7 +205,7 @@ struct CompatView: View {
     @ViewBuilder private func myGameRow(_ game: Game) -> some View {
         let result = mine[game.id]
         VStack(alignment: .leading, spacing: 4) {
-            Text(PokedexStore.gameTitle(game.name)).font(.headline)
+            Text(DexStore.gameTitle(game.name)).font(.headline)
             if let result = result {
                 if let match = result.0 {
                     Text("Reconnu : \(match.title)\(match.version.map { $0.isEmpty ? "" : " (\($0))" } ?? "")")

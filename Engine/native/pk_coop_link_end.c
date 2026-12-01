@@ -56,7 +56,7 @@ static void lend_snapshot(struct mCore* core, const struct pk_coop_link_setup* s
     struct pk_coop_link_merge m;
     memset(&sEnd, 0, sizeof(sEnd));
     sEnd.stage = 1;
-    // The Amulet Coin: the game doubles the prize when a Pokemon of the player's side holding one is switched in (the two first sent out
+    // The Amulet Coin: the game doubles the prize when a monster of the player's side holding one is switched in (the two first sent out
     // here: the battle party's slots 0 and 3, read before the merge).
     const int mult = (pk_coop_link_mon_item(core, COOP_EM_gPlayerParty) == COOP_EM_ITEM_AMULET_COIN
                       || pk_coop_link_mon_item(core, COOP_EM_gPlayerParty + 3u * COOP_EM_OFF_MON_SIZE) == COOP_EM_ITEM_AMULET_COIN) ? 2 : 1;
@@ -78,7 +78,7 @@ static void lend_snapshot(struct mCore* core, const struct pk_coop_link_setup* s
     }
     if (lost) {
         if (m.able) {
-            // The game's CB2_EndWildBattle would white out on LOST / DREW; with an able Pokemon anywhere in the whole party the player
+            // The game's CB2_EndWildBattle would white out on LOST / DREW; with an able monster anywhere in the whole party the player
             // doesn't black out, so the game is told the battle was a run: no white-out, the field again.
             core->busWrite8(core, COOP_EM_gBattleOutcome, LEND_OUTCOME_RAN);
             // ...and a trainer's CB2_EndTrainerBattle (a later task's savedCallback for the host) would take RAN for a win: register the

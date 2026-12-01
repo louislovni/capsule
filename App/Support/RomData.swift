@@ -1,7 +1,7 @@
 import Foundation
 
 /// The tables of one ROM that Capsule reads: names of species, moves, abilities,
-/// items and places, base stats and Pokédex numbers. Located by content, so it
+/// items and places, base stats and dex numbers. Located by content, so it
 /// works whatever the language. Loading scans the whole ROM: do it off the main thread.
 final class RomData {
     let url: URL
@@ -35,7 +35,7 @@ final class RomData {
     }
 
     /// A ROM to read names from when no particular game is at hand: the one the
-    /// Pokémon came from if it is still in the library, otherwise any of them.
+    /// creature came from if it is still in the library, otherwise any of them.
     static func anyROM(preferring name: String?) -> RomData? {
         let manager = FileManager.default
         if let name = name {

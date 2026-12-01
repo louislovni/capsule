@@ -5,7 +5,7 @@
 #include "pd_gb.h"
 
 #define PARTY_MENU_SLOT_ID 9   // struct PartyMenu.slotId, both games
-#define PARTY_MENU_CANCEL 7    // slotId on CANCEL (after the last Pokémon), both games
+#define PARTY_MENU_CANCEL 7    // slotId on CANCEL (after the last monster), both games
 #define MENU_TIMEOUT_FRAMES 240 // the menu's fade-in drops presses for ~50 frames (headless, both games)
 #define CURSOR_FRAMES 3         // after each press, before reading the cursor again (it moves every 3)
 #define MAX_PICK_PRESSES 8      // a 2x2 grid needs two; the rest re-press dropped ones
@@ -171,7 +171,7 @@ static void end_switch(struct pd_binput* b) {
 }
 
 // gPlayerParty's slot holding the personality (the party menu's slot while it's open: OpenPartyMenuInBattle reorders
-// it to battle order), or -1; *count = the slots holding a Pokémon.
+// it to battle order), or -1; *count = the slots holding a monster.
 static int slot_of(struct pd_binput* b, uint32_t personality, int* count) {
     int found = -1, n = 0;
     for (int i = 0; i < PD_PARTY_SIZE; i++) {
@@ -184,7 +184,7 @@ static int slot_of(struct pd_binput* b, uint32_t personality, int* count) {
     return found;
 }
 
-// DOWN or UP, the shorter way from slot to want round a wrapping list of count Pokémon, then CANCEL.
+// DOWN or UP, the shorter way from slot to want round a wrapping list of count monster, then CANCEL.
 static int list_key(int slot, int want, int count) {
     int ring[PD_PARTY_SIZE + 1], size = 0;
     for (int i = 0; i < count; i++) ring[size++] = i;
@@ -236,7 +236,7 @@ static void drive_switch(struct pd_binput* b) {
             b->switchLastSlot = slot;
         }
         if (slot == want) {
-            press(b, PD_KEY_A); // the Pokémon -> its SHIFT / SUMMARY / CANCEL menu
+            press(b, PD_KEY_A); // the monster -> its SHIFT / SUMMARY / CANCEL menu
             enqueue(b, 0, SUBMENU_FRAMES);
             b->switchPhase = SWITCH_CONFIRM;
         } else if (b->switchPresses > MAX_CURSOR_PRESSES || b->switchFrames > MENU_TIMEOUT_FRAMES) {
@@ -344,7 +344,7 @@ static void drive_gb_pick(struct pd_binput* b) {
     enqueue(b, 0, GB_PICK_SETTLE_FRAMES);
 }
 
-// Why the Pokémon keyed [key] can't go in (not in the party, fainted, already out).
+// Why the monster keyed [key] can't go in (not in the party, fainted, already out).
 static bool gb_refused(struct pd_binput* b, uint32_t key) {
     struct pd_gb_party_mon party[PD_PARTY_SIZE];
     int n = pd_gb_party(b->gb, b->read, b->ctx, party);
@@ -396,7 +396,7 @@ static void drive_gb_switch(struct pd_binput* b) {
             b->switchLastSlot = menu.cursor;
         }
         if (menu.cursor == want) {
-            press_gb(b, PD_KEY_A); // the Pokémon: SWITCH / STATS / CANCEL, or out after a faint
+            press_gb(b, PD_KEY_A); // the monster: SWITCH / STATS / CANCEL, or out after a faint
             enqueue(b, 0, GB_SETTLE_FRAMES);
             b->gbForced = menu.forced;
             b->gbLastA = 0;
@@ -436,7 +436,7 @@ static void drive_gb_switch(struct pd_binput* b) {
         } else if (b->gbSwitchPressed) {
             end_switch(b); // back on the list after SWITCH: the game said no
         } else if (b->switchFrames >= GB_REPRESS_FRAMES) {
-            b->switchPhase = SWITCH_NAVIGATE; // still on the list: the A on the Pokémon was dropped
+            b->switchPhase = SWITCH_NAVIGATE; // still on the list: the A on the monster was dropped
             b->switchFrames = 0;
             b->switchLastSlot = -1;
         }

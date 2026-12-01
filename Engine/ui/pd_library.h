@@ -1,6 +1,6 @@
 // The library (LibraryActivity on a 3DS): a rail of pages down the touch screen's left - GAMES, SAVE EDITOR, TRADE SAVES,
 // SETTINGS, each an icon (the app's ToolIcons) - and the page beside it; the top screen shows what the cursor is on (a
-// game's save at a glance, a Pokémon in the editor, both sides of a trade). Immediate mode like the companion: the host
+// game's save at a glance, a monster in the editor, both sides of a trade). Immediate mode like the companion: the host
 // feeds keys and the stylus, the library draws both screens and says when a game was picked.
 //
 // pd_library.c: the games, their names and tags, the pages' input. pd_library_draw.c: the touch screen. pd_library_top.c:

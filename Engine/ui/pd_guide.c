@@ -476,7 +476,7 @@ static bool crystal_wild_here(const struct pd_game* g, const struct pd_snapshot*
         for (int r = 0; r < 3; r++)
             for (int i = 0; i < f->count[r]; i++) {
                 int sp = f->rows[r][i][1], lv = f->rows[r][i][2];
-                if (!sp) {  // a time-of-day slot: its group's day or night Pokémon
+                if (!sp) {  // a time-of-day slot: its group's day or night monster
                     if (lv >= timeFishCount) continue;
                     const uint8_t* tf = timeFish[lv];
                     sp = tod == 2 ? tf[2] : tf[0];

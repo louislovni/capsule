@@ -257,7 +257,7 @@ static uint32_t ghostInfo(uint32_t sb1, int gfx) {
         if (table == 0 || !tables) {
             bool isVar = id >= from && id < from + 16;
             int count = C[PK_WIDE_OBJ_GFX_COUNT] ? C[PK_WIDE_OBJ_GFX_COUNT] : from + 16;
-            if (!isVar && id >= count) return 0;   // past the table (expansion's overworld Pokémon: their own graphics)
+            if (!isVar && id >= count) return 0;   // past the table (expansion's overworld monster: their own graphics)
             if (isVar) {
                 if (hop) return 0;
                 gfx = varGet(sb1, 0x4010 + id - from);   // VAR_OBJ_GFX_ID_*
@@ -851,7 +851,7 @@ static inline uint16_t tint555(uint16_t c) {
 
 // SEASONS (Capsule's build, pk_season_set): the map's greens in the season's colours - autumn's orange and red, winter's
 // frost, spring's fresher green, summer's deeper one - mixed in by [seasonK] (0..256), BG palettes 0-12 only (people and
-// Pokémon keep theirs), before DAY AND NIGHT's tint. Water, roofs and paths aren't green, so they stay.
+// monster keep theirs), before DAY AND NIGHT's tint. Water, roofs and paths aren't green, so they stay.
 static int seasonKind = -1, seasonK;
 static uint16_t whPalettes;   // DS WEATHER's hidden OBJ palettes (weatherHideBegin)
 
@@ -907,7 +907,7 @@ void pk_season_set(int kind, int strength) {
     seasonK = strength < 0 ? 0 : strength > 256 ? 256 : strength;
 }
 
-// FOLLOWER (companion/data/Follower.kt): a Pokémon walking a tile behind the player, drawn as one more hardware sprite -
+// FOLLOWER (companion/data/Follower.kt): a monster walking a tile behind the player, drawn as one more hardware sprite -
 // a hidden OAM entry, the last 16 OBJ tiles and an OBJ palette slot no shown sprite uses - written as each frame starts
 // drawing and the game's own bytes put back after its last line, so the game, its save and its states never hold it
 // (a tile the game writes in the meantime keeps the game's). Where it stands is an offset from the player's tile (map
@@ -2407,7 +2407,7 @@ static bool battleEdgeBroken(int side) {
  * above the text box (retail's intro grass, an animation's backdrop), or stops short of the edge (the intro's rocks).
  * The banner's rows don't count as going on: sliding in or out it has tiles past the edge for a moment, and read as
  * scenery the strip was mirrored in for those frames, a piece of the platform flashing at the side (GitHub #258). */
-#define BATTLE_BANNER_ROWS 32   // Unbound's banner when a Pokémon on the bench levels up, across the top
+#define BATTLE_BANNER_ROWS 32   // Unbound's banner when a monster on the bench levels up, across the top
 static bool battleBgScenery[2][2];
 
 static void findBattleBgScenery(void) {
@@ -2920,7 +2920,7 @@ static int playerGraphics(void) {
 /**
  * PLAYER LOOK: the player's sprite set up again from its graphics record, as ObjectEventSetGraphicsId does when the
  * player gets on a bike - OAM shape and size, animations, frame table, subsprite tables, the centre-to-corner offsets -
- * and its frame copied again (animBeginning). A look that changes the record (a Pokémon's 32x32 frames) or moves its frame
+ * and its frame copied again (animBeginning). A look that changes the record (a monster's 32x32 frames) or moves its frame
  * table (into the ROM's tail, which the next look rewrites) would otherwise go on drawing from the old one until the
  * next map. The game's own records and every Gen 3 player record are 32 px tall, so the sprite's place stays. Returns 1
  * when it was done. Vanilla-shaped games only (an 8-bit graphics id, gSprites' 0x44-byte layout).
@@ -4223,16 +4223,16 @@ static void allowRunning(void) {
 void pk_field_wild(uint32_t addr, bool wasOff) {
     F.wild = addr;
     // Configured with WILD ENCOUNTERS already OFF (the game resumed from a state taken while it was): a switch already on
-    // is ours from before the app restarted, so ON puts it back. It used to stay on, and no wild Pokémon came again.
+    // is ours from before the app restarted, so ON puts it back. It used to stay on, and no wild monster came again.
     wildOwned = wasOff;
 }
 
 /** WILD ENCOUNTERS: the game's own switch (StandardWildEncounter returns at once while it's 1; fishing, Sweet Scent and
  * scripted battles don't look at it), rolled every frame the player is free on the field, so the step that would have
- * met a Pokémon finds it off with [keep]% left. Left alone in a battle, a script or FireRed's quest log replay (which
+ * met a monster finds it off with [keep]% left. Left alone in a battle, a script or FireRed's quest log replay (which
  * turns it on itself). NORMAL puts it back to 0 whenever it finds it on the free field, ours or not: nothing else
  * sets it there (CFRU only reads it), and a savestate taken while OFF carries it on - loaded with NORMAL, or across a
- * restart, it stayed on and no wild Pokémon came again (GitHub #298). */
+ * restart, it stayed on and no wild monster came again (GitHub #298). */
 static void wildRoll(int s, int keep) {
     if (!F.wild || (s & (PK_FIELD_LOCKED | PK_FIELD_BATTLE))) return;
     if (F.questLog && (r8(F.questLog) == 2 || r8(F.questLog) == 3)) return;

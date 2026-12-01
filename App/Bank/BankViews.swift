@@ -8,10 +8,10 @@ struct BankView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(bank.entries.count == 1 ? "1 Pokémon" : "\(bank.entries.count) Pokémon")
+                Text(bank.entries.count == 1 ? "1 monstre" : "\(bank.entries.count) monstres")
                     .smallCaps(.capsuleCream, opacity: 0.55)
                 if bank.entries.isEmpty {
-                    Text("La banque est vide. Touche l'icône de boîte sur la carte d'un jeu pour y déposer des Pokémon.")
+                    Text("La banque est vide. Touche l'icône de boîte sur la carte d'un jeu pour y déposer des monstres.")
                         .foregroundStyle(Color.capsuleCream.opacity(0.7))
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
@@ -58,7 +58,7 @@ struct BankView: View {
     }
 }
 
-/// A banked Pokémon on a card in its types' colours.
+/// A banked creature on a card in its types' colours.
 private struct BankCard: View {
     let entry: BankEntry
 
@@ -68,7 +68,7 @@ private struct BankCard: View {
             HStack(alignment: .top) {
                 Group {
                     if let dex = dex, !entry.isEgg {
-                        PokedexSprite(dex: dex, shiny: entry.isShiny)
+                        DexSprite(dex: dex, shiny: entry.isShiny)
                     } else {
                         Image(systemName: "oval.portrait").font(.system(size: 30)).foregroundStyle(Color.capsuleInk.opacity(0.4))
                     }
@@ -86,7 +86,7 @@ private struct BankCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .padding(.top, 4)
-            Text(PokedexStore.gameTitle(entry.sourceGame))
+            Text(DexStore.gameTitle(entry.sourceGame))
                 .smallCaps(opacity: 0.65)
                 .lineLimit(1)
         }
@@ -96,11 +96,11 @@ private struct BankCard: View {
                     in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
 
-    /// Its types' pastel colours, as the Pokédex draws them.
+    /// Its types' pastel colours, as the dex draws them.
     static func stops(_ dex: Int?) -> [Color] {
-        guard let dex = dex, let base = PokedexStore.base(dex) else { return CardColors.stops(.standard) }
+        guard let dex = dex, let base = DexStore.base(dex) else { return CardColors.stops(.standard) }
         func pastel(_ type: UInt8, _ light: CGFloat) -> Color {
-            Color(UIColor(PokedexView.typeColors[Int(type) % 17]).mixed(with: .white, light))
+            Color(UIColor(DexView.typeColors[Int(type) % 17]).mixed(with: .white, light))
         }
         return [pastel(base.type1, 0.55), pastel(base.type1, 0.7), pastel(base.type2, 0.6)]
     }
@@ -112,7 +112,7 @@ struct BankEntryRow: View {
     var body: some View {
         HStack(spacing: 10) {
             if let dex = TradeEvolution.nationalDex(of: entry), !entry.isEgg {
-                PokedexSprite(dex: dex, shiny: entry.isShiny).frame(width: 44, height: 44)
+                DexSprite(dex: dex, shiny: entry.isShiny).frame(width: 44, height: 44)
             }
             details
         }
@@ -136,9 +136,9 @@ struct BankEntryRow: View {
     }
 }
 
-/// Moves Pokémon between one game's PC boxes and the bank.
+/// Moves creature between one game's PC boxes and the bank.
 ///
-/// Order of operations is chosen so that a failure can duplicate a Pokémon but
+/// Order of operations is chosen so that a failure can duplicate a creature but
 /// never lose one: a deposit is written to the bank before it leaves the save,
 /// and a withdrawal reaches the save before it leaves the bank.
 struct TransferView: View {
@@ -179,7 +179,7 @@ struct TransferView: View {
             }
         }
         .background(Color.capsuleBlack.ignoresSafeArea())
-        .navigationTitle(PokedexStore.gameTitle(game.name))
+        .navigationTitle(DexStore.gameTitle(game.name))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -215,7 +215,7 @@ struct TransferView: View {
 
     private var generation: Int { storage?.generation ?? 3 }
 
-    /// A boxed Pokémon's National Pokédex number, for its sprite (a GBA game numbers Hoenn its own way).
+    /// A boxed creature's National dex number, for its sprite (a GBA game numbers Hoenn its own way).
     private func nationalDex(_ mon: BoxedMon) -> Int? {
         guard !mon.isEgg else { return nil }
         if generation == 3 {
@@ -258,7 +258,7 @@ struct TransferView: View {
     @ViewBuilder
     private var pcSections: some View {
         if boxes.allSatisfy({ $0.isEmpty }) {
-            Text("Le PC de cette partie est vide. Seuls les Pokémon rangés dans les boîtes peuvent être déposés, pas ceux de l'équipe.")
+            Text("Le PC de cette partie est vide. Seuls les monstres rangés dans les boîtes peuvent être déposés, pas ceux de l'équipe.")
                 .foregroundStyle(.secondary)
         } else {
             ForEach(boxes.indices, id: \.self) { box in
@@ -272,7 +272,7 @@ struct TransferView: View {
                                 } label: {
                                     HStack(spacing: 10) {
                                         if let dex = nationalDex(mon) {
-                                            PokedexSprite(dex: dex, shiny: mon.isShiny).frame(width: 44, height: 44)
+                                            DexSprite(dex: dex, shiny: mon.isShiny).frame(width: 44, height: 44)
                                         }
                                         MonLabel(name: mon.displayName, trainer: mon.trainer, isShiny: mon.isShiny)
                                         Spacer()
@@ -305,7 +305,7 @@ struct TransferView: View {
     private var bankSection: some View {
         let entries = compatibleEntries
         if entries.isEmpty {
-            Text(bank.entries.isEmpty ? "La banque est vide." : "Aucun Pokémon de cette génération dans la banque.")
+            Text(bank.entries.isEmpty ? "La banque est vide." : "Aucun monstre de cette génération dans la banque.")
                 .foregroundStyle(.secondary)
         } else {
             Section {
@@ -331,7 +331,7 @@ struct TransferView: View {
                     }
                 }
             } footer: {
-                Text("Un Pokémon retiré va dans la première place libre du PC. Relance ensuite le jeu depuis sa sauvegarde, pas depuis un état enregistré avant le transfert.")
+                Text("Un monstre retiré va dans la première place libre du PC. Relance ensuite le jeu depuis sa sauvegarde, pas depuis un état enregistré avant le transfert.")
             }
         }
         let others = bank.entries.count - entries.count
@@ -340,8 +340,8 @@ struct TransferView: View {
                 EmptyView()
             } footer: {
                 Text(others == 1
-                    ? "1 Pokémon d'une autre génération reste dans la banque : il ne peut aller que dans un jeu de sa génération."
-                    : "\(others) Pokémon d'autres générations restent dans la banque : chacun ne peut aller que dans un jeu de sa génération.")
+                    ? "1 monstre d'une autre génération reste dans la banque : il ne peut aller que dans un jeu de sa génération."
+                    : "\(others) monstres d'autres générations restent dans la banque : chacun ne peut aller que dans un jeu de sa génération.")
             }
         }
     }
@@ -414,7 +414,7 @@ struct TransferView: View {
             try storage.write()
             game.markBankTransfer()
         } catch {
-            // The save was not updated: take the Pokémon back out of the bank.
+            // The save was not updated: take the creature back out of the bank.
             try? bank.remove(entry)
             actionError = error.localizedDescription
             reopen()
@@ -437,7 +437,7 @@ struct TransferView: View {
         do {
             try bank.remove(entry)
         } catch {
-            actionError = "Le Pokémon est arrivé dans le jeu, mais la banque n'a pas pu être mise à jour : il y figure encore."
+            actionError = "Le monstre est arrivé dans le jeu, mais la banque n'a pas pu être mise à jour : il y figure encore."
         }
         reloadBoxes()
     }

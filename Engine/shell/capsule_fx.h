@@ -536,7 +536,7 @@ static void fx_overlay(SDL_Renderer *r, SDL_Rect f, int fw, int fh, bool on, int
   SDL_RenderSetClipRect(r, NULL);
 }
 
-/* BATTLE SPRITES: the first Pokémon Black / White / Black 2 / White 2 cart (any language: header IRB? IRA? IRE? IRD?) in
+/* BATTLE SPRITES: the first monster Black / White / Black 2 / White 2 cart (any language: header IRB? IRA? IRE? IRD?) in
  * [dir], into [out]; false if none. */
 static bool fx_find_bw(const char *dir, char *out, size_t n) {
   DIR *d = dir ? opendir(dir) : NULL;
@@ -562,7 +562,7 @@ static bool fx_find_bw(const char *dir, char *out, size_t n) {
   return found;
 }
 
-/* DS WEATHER: the first Pokémon HeartGold / SoulSilver cart (any language: header IPK? IPG?) in [dir], into [out]. */
+/* DS WEATHER: the first monster HeartGold / SoulSilver cart (any language: header IPK? IPG?) in [dir], into [out]. */
 static bool fx_find_hgss(const char *dir, char *out, size_t n) {
   DIR *d = dir ? opendir(dir) : NULL;
   struct dirent *e;

@@ -358,7 +358,7 @@ class GameActivity : ComponentActivity() {
                         }
                     }
                     run {
-                        ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et Pokémon de la zone") },
+                        ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et monstres de la zone") },
                             trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
                         Toggle("Équipe en petit à l'écran", "Les PV de ton équipe en haut de l'image ; touche-la pour l'assistant",
                             settings.teamStrip, true) { settings.teamStrip = it; teamStrip = it; tick++ }
@@ -368,7 +368,7 @@ class GameActivity : ComponentActivity() {
                             fun look() { hudLook = settings.hudLook; tick++ }
                             Toggle("Carte", null, settings.hudMap, true) { settings.hudMap = it; look() }
                             Toggle("PC", null, settings.hudPC, true) { settings.hudPC = it; look() }
-                            Toggle("Sac (Poké Balls)", null, settings.hudBag, true) { settings.hudBag = it; look() }
+                            Toggle("Sac (Balls)", null, settings.hudBag, true) { settings.hudBag = it; look() }
                             Toggle("Zone (à attraper)", null, settings.hudZone, true) { settings.hudZone = it; look() }
                             Toggle("Repousse", null, settings.hudRepel, true) { settings.hudRepel = it; look() }
                             Choice("Taille du HUD", HudLook.SIZES, settings.hudSize) { settings.hudSize = it; look() }
@@ -397,7 +397,7 @@ class GameActivity : ComponentActivity() {
                     Toggle("Son en accéléré", "La musique et les bruitages à vitesse normale", settings.ffSound, true) {
                         settings.ffSound = it; session.ffSound = it; tick++
                     }
-                    ListItem(headlineContent = { Text("Ambiance") }, supportingContent = { Text("Météo, nature, saisons, Pokémon qui suit") },
+                    ListItem(headlineContent = { Text("Ambiance") }, supportingContent = { Text("Météo, nature, saisons, monstre qui suit") },
                         trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { page = "ambience" })
                     HorizontalDivider()
                     Choice("Apparence de la manette", Settings.SKINS, skin) { setSkin(it); tick++ }
@@ -421,7 +421,7 @@ class GameActivity : ComponentActivity() {
                         settings.nature, true) { settings.nature = it; changed() }
                     if (!game.isDS) {
                         Choice("Saisons", Settings.SEASONS, settings.seasons) { settings.seasons = it; changed() }
-                        Toggle(if (hg == null) "Pokémon qui suit (ajoute HeartGold/SoulSilver)" else "Pokémon qui suit", null,
+                        Toggle(if (hg == null) "Monstre qui suit (ajoute la cartouche DS)" else "Monstre qui suit", null,
                             settings.follower, hg != null) { settings.follower = it; changed() }
                     }
                 }

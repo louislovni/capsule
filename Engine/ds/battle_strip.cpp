@@ -350,7 +350,7 @@ bool ds_read_battle_foe(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),
 }
 
 // The ball rows are the companion's battle read, a ball to a slot. Gen 4 fights on its own copy of the party
-// (BattleSystem.parties[0], beside the foe's at +0x6c) and writes it back afterwards, so a benched Pokemon's faint or
+// (BattleSystem.parties[0], beside the foe's at +0x6c) and writes it back afterwards, so a benched monster's faint or
 // status is only there until the battle ends.
 void ds_read_battle_balls(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),
                           const uint8_t* ram,size_t ramSize,const DsCompanion& save,DsBattleView& view) {
@@ -371,7 +371,7 @@ void ds_read_battle_balls(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t
         DsMon mon;
         if(offset+monSize>ramSize || !ds_decode_mon(ram+offset,monSize,mon,save.game))break;
         if(mon.species!=info.party[i].species)break;
-        // The Pokemon out front is fresher in its battler than in either party.
+        // The monster out front is fresher in its battler than in either party.
         if(mon.personality==info.party[i].personality && info.party[i].species==info.battlers[PD_POS_PLAYER_LEFT].species &&
            view.personality==mon.personality)continue;
         view.partyBalls[i]=state(mon.species,mon.egg?1:mon.hp,mon.status);

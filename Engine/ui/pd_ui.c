@@ -638,7 +638,7 @@ static void act(struct pd_ui* ui, int id) {
     } else if (id == HIT_SWITCH_CANCEL) {
         ui->summarySwitching = false;
     } else if (ui->summarySwitching && id >= HIT_SLOT && id < HIT_SLOT + PD_PARTY_SIZE) {
-        // SWITCH's pick: the Pokemon tapped trades places with the summary's (itself = nothing to do).
+        // SWITCH's pick: the monster tapped trades places with the summary's (itself = nothing to do).
         ui->summarySwitching = false;
         if (id - HIT_SLOT != ui->summarySlot) {
             ui->switchFrom = ui->summarySlot;

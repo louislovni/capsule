@@ -1,6 +1,6 @@
 // NUZLOCKE: the app's NuzlockeScreen - one list in SETTINGS' look: HERE (the area the player stands in: free, or what its
-// encounter was), TEAM (the run's living Pokémon), ENCOUNTERS (one row an area, newest first), GRAVEYARD and the RULES
-// with NEW RUN. Every row the tracker fills can be put right by hand: an encounter's outcome (or cleared), a Pokémon
+// encounter was), TEAM (the run's living monster), ENCOUNTERS (one row an area, newest first), GRAVEYARD and the RULES
+// with NEW RUN. Every row the tracker fills can be put right by hand: an encounter's outcome (or cleared), a monster
 // marked dead or brought back. While it's off for this game: what it does and TURN ON.
 #include <stdio.h>
 #include <string.h>

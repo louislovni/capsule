@@ -2,7 +2,7 @@
  "generatedFrom": "PokeDaisy fork, 3ds/core/pd_game.c and website/src/data/compat.json",
  "games": [
   {
-   "title": "Pokémon Emerald",
+   "title": "Emerald",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -16,7 +16,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon FireRed",
+   "title": "FireRed",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -31,7 +31,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon LeafGreen",
+   "title": "LeafGreen",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -46,7 +46,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Ruby",
+   "title": "Ruby",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -62,7 +62,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Sapphire",
+   "title": "Sapphire",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -78,7 +78,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Rouge Feu",
+   "title": "Version Rouge Feu",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -92,7 +92,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Rubis",
+   "title": "Version Rubis",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -107,7 +107,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Saphir",
+   "title": "Version Saphir",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -122,7 +122,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Vert Feuille",
+   "title": "Version Vert Feuille",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -136,7 +136,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Émeraude",
+   "title": "Version Émeraude",
    "console": "GBA",
    "kind": "official",
    "version": "",
@@ -164,11 +164,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Altered Emerald",
+   "title": "Altered Emerald",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -182,11 +182,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Amethyst",
+   "title": "Amethyst",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.3.0",
@@ -200,11 +200,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Amethyst",
+   "title": "Amethyst",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.4.1",
@@ -218,11 +218,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Ash Gray",
+   "title": "Ash Gray",
    "console": "GBA",
    "kind": "hack",
    "version": "v4.5.3",
@@ -236,11 +236,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Ash Gray Fork Bug Fix",
+   "title": "Ash Gray Fork Bug Fix",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.0",
@@ -254,11 +254,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Celia's Stupid Romhack",
+   "title": "Celia's Stupid Romhack",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.1.4",
@@ -272,11 +272,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Delta Emerald",
+   "title": "Delta Emerald",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -290,11 +290,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Dreamstone Mysteries",
+   "title": "Dreamstone Mysteries",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -308,11 +308,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Elite Redux",
+   "title": "Elite Redux",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.65.3b",
@@ -325,11 +325,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Elite Redux",
+   "title": "Elite Redux",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.65.4.1b",
@@ -342,11 +342,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Emerald Imperium",
+   "title": "Emerald Imperium",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.3.1",
@@ -360,11 +360,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Emerald Kaizo",
+   "title": "Emerald Kaizo",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.0",
@@ -378,11 +378,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Emerald Legacy",
+   "title": "Emerald Legacy",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.1.4",
@@ -396,11 +396,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Emerald Rogue EX",
+   "title": "Emerald Rogue EX",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.2.1-EX",
@@ -414,11 +414,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Emerald Seaglass",
+   "title": "Emerald Seaglass",
    "console": "GBA",
    "kind": "hack",
    "version": "v3.0",
@@ -432,11 +432,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Epsilon Emerald",
+   "title": "Epsilon Emerald",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.0.0",
@@ -449,11 +449,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon FireRed Rocket Edition",
+   "title": "FireRed Rocket Edition",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -467,11 +467,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon GS Chronicles",
+   "title": "GS Chronicles",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.7.6",
@@ -485,11 +485,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Gaia",
+   "title": "Gaia",
    "console": "GBA",
    "kind": "hack",
    "version": "v3.2",
@@ -503,11 +503,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Ghost Grey",
+   "title": "Ghost Grey",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -523,11 +523,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Glazed",
+   "title": "Glazed",
    "console": "GBA",
    "kind": "hack",
    "version": "v9.2.0",
@@ -541,11 +541,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Heart and Soul",
+   "title": "Heart and Soul",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.0.6",
@@ -559,11 +559,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Lazarus",
+   "title": "Lazarus",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.0",
@@ -577,11 +577,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Let's Go Eevee",
+   "title": "Let's Go Eevee",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -595,11 +595,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Let's Go Eevee (Translation Only)",
+   "title": "Let's Go Eevee (Translation Only)",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -612,11 +612,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Let's Go Pikachu",
+   "title": "Let's Go Pikachu",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -630,11 +630,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Let's Go Pikachu (Translation Only)",
+   "title": "Let's Go Pikachu (Translation Only)",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -647,11 +647,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Modern Emerald",
+   "title": "Modern Emerald",
    "console": "GBA",
    "kind": "hack",
    "version": "v3.6",
@@ -664,11 +664,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Monomyth",
+   "title": "Monomyth",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.0",
@@ -682,11 +682,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Monomyth",
+   "title": "Monomyth",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.1",
@@ -700,11 +700,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Monomyth",
+   "title": "Monomyth",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2",
@@ -718,11 +718,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Odyssey",
+   "title": "Odyssey",
    "console": "GBA",
    "kind": "hack",
    "version": "v4.1.1",
@@ -736,11 +736,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Orange Islands",
+   "title": "Orange Islands",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -754,11 +754,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Orange Islands",
+   "title": "Orange Islands",
    "console": "GBA",
    "kind": "hack",
    "version": "v5.7-BETA",
@@ -772,11 +772,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Quetzal",
+   "title": "Quetzal",
    "console": "GBA",
    "kind": "hack",
    "version": "v0.8.4-ALPHA",
@@ -790,11 +790,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Quetzal",
+   "title": "Quetzal",
    "console": "GBA",
    "kind": "hack",
    "version": "v9.0-ALPHA",
@@ -808,11 +808,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Quetzal",
+   "title": "Quetzal",
    "console": "GBA",
    "kind": "hack",
    "version": "v9.1-ALPHA",
@@ -826,11 +826,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon R.O.W.E.",
+   "title": "R.O.W.E.",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.1.9.1",
@@ -844,11 +844,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Radical Red",
+   "title": "Radical Red",
    "console": "GBA",
    "kind": "hack",
    "version": "v4.1",
@@ -862,11 +862,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Recharged Emerald",
+   "title": "Recharged Emerald",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.2.5",
@@ -880,11 +880,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Recharged Emerald",
+   "title": "Recharged Emerald",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.2.8",
@@ -898,11 +898,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Recharged Emerald Rebalanced",
+   "title": "Recharged Emerald Rebalanced",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.2.8",
@@ -916,11 +916,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Recharged Yellow",
+   "title": "Recharged Yellow",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.8.0",
@@ -934,11 +934,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Recharged Yellow",
+   "title": "Recharged Yellow",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.9.0",
@@ -952,11 +952,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Recharged Yellow",
+   "title": "Recharged Yellow",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.9.4",
@@ -970,11 +970,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Recharged Yellow",
+   "title": "Recharged Yellow",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.9.7",
@@ -988,11 +988,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Royal Sapphire",
+   "title": "Royal Sapphire",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -1006,11 +1006,11 @@
    "base": {
     "code": "AXPE",
     "rev": null,
-    "title": "Pokémon Sapphire (USA)"
+    "title": "Sapphire (USA)"
    }
   },
   {
-   "title": "Pokémon SoulGold",
+   "title": "SoulGold",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.1.4",
@@ -1024,11 +1024,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon SoulGold",
+   "title": "SoulGold",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2",
@@ -1042,11 +1042,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon SoulGold",
+   "title": "SoulGold",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.1",
@@ -1060,11 +1060,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon SoulGold",
+   "title": "SoulGold",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.1b",
@@ -1078,11 +1078,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon SoulGold",
+   "title": "SoulGold",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2b",
@@ -1096,11 +1096,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon SoulGold",
+   "title": "SoulGold",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2c",
@@ -1114,11 +1114,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Sword and Shield Ultimate Plus",
+   "title": "Sword and Shield Ultimate Plus",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.1.2",
@@ -1132,11 +1132,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Sword and Shield Ultimate Plus",
+   "title": "Sword and Shield Ultimate Plus",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.1.2-CASUAL",
@@ -1150,11 +1150,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Sword and Shield Ultimate Plus",
+   "title": "Sword and Shield Ultimate Plus",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.1.2-CASUAL-PERFORMANCE",
@@ -1168,11 +1168,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Sword and Shield Ultimate Plus",
+   "title": "Sword and Shield Ultimate Plus",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.1.2-PERFORMANCE",
@@ -1186,11 +1186,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Team Rocket Edition",
+   "title": "Team Rocket Edition",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.5",
@@ -1204,11 +1204,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Too Many Types 2",
+   "title": "Too Many Types 2",
    "console": "GBA",
    "kind": "hack",
    "version": "",
@@ -1222,11 +1222,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Too Many Types 2",
+   "title": "Too Many Types 2",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.5.2",
@@ -1240,11 +1240,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Ultra Violet",
+   "title": "Ultra Violet",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.22",
@@ -1258,11 +1258,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Unbound",
+   "title": "Unbound",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.1.1.1",
@@ -1276,11 +1276,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Unbound",
+   "title": "Unbound",
    "console": "GBA",
    "kind": "hack",
    "version": "v2.1.1.1-FR",
@@ -1295,11 +1295,11 @@
    "base": {
     "code": "BPRE",
     "rev": 0,
-    "title": "Pokémon FireRed (USA) 1.0"
+    "title": "FireRed (USA) 1.0"
    }
   },
   {
-   "title": "Pokémon Wishes of Tomorrow",
+   "title": "Wishes of Tomorrow",
    "console": "GBA",
    "kind": "hack",
    "version": "v1.2.6",
@@ -1313,11 +1313,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Éclat Pourpre",
+   "title": "Éclat Pourpre",
    "console": "GBA",
    "kind": "hack",
    "version": "V2.0.0",
@@ -1331,7 +1331,7 @@
    "base": {
     "code": "BPRF",
     "rev": 0,
-    "title": "Pokémon Version Rouge Feu (France)"
+    "title": "Version Rouge Feu (France)"
    }
   },
   {
@@ -1349,7 +1349,7 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
@@ -1367,7 +1367,7 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
@@ -1385,7 +1385,7 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
@@ -1403,7 +1403,7 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
@@ -1421,7 +1421,7 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
@@ -1439,11 +1439,11 @@
    "base": {
     "code": "BPEE",
     "rev": 0,
-    "title": "Pokémon Emerald (USA)"
+    "title": "Emerald (USA)"
    }
   },
   {
-   "title": "Pokémon Blue",
+   "title": "Blue",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1456,7 +1456,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Crystal",
+   "title": "Crystal",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1471,7 +1471,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Gold",
+   "title": "Gold",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1484,7 +1484,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Red",
+   "title": "Red",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1497,7 +1497,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Silver",
+   "title": "Silver",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1510,7 +1510,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Version Jaune",
+   "title": "Version Jaune",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1523,7 +1523,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Yellow",
+   "title": "Yellow",
    "console": "GB",
    "kind": "official",
    "version": "",
@@ -1536,7 +1536,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Ambrosia",
+   "title": "Ambrosia",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1549,7 +1549,7 @@
    "unverified": true
   },
   {
-   "title": "Pokémon Brown",
+   "title": "Brown",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1560,12 +1560,12 @@
    "pokedaisy": true,
    "bank": "no",
    "base": {
-    "official": "Pokémon Red",
-    "title": "Pokémon Red (USA, Europe)"
+    "official": "Red",
+    "title": "Red (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon Brown",
+   "title": "Brown",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1576,12 +1576,12 @@
    "pokedaisy": true,
    "bank": "no",
    "base": {
-    "official": "Pokémon Red",
-    "title": "Pokémon Red (USA, Europe)"
+    "official": "Red",
+    "title": "Red (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon Crystal Clear",
+   "title": "Crystal Clear",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1596,12 +1596,12 @@
    "bank": "no",
    "unverified": false,
    "base": {
-    "official": "Pokémon Crystal",
-    "title": "Pokémon Crystal (USA)"
+    "official": "Crystal",
+    "title": "Crystal (USA)"
    }
   },
   {
-   "title": "Pokémon Crystal Legacy",
+   "title": "Crystal Legacy",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1613,12 +1613,12 @@
    "bank": "no",
    "unverified": true,
    "base": {
-    "official": "Pokémon Crystal",
-    "title": "Pokémon Crystal (USA)"
+    "official": "Crystal",
+    "title": "Crystal (USA)"
    }
   },
   {
-   "title": "Pokémon Polished Crystal",
+   "title": "Polished Crystal",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1638,7 +1638,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Polished Crystal (Faithful)",
+   "title": "Polished Crystal (Faithful)",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1658,7 +1658,7 @@
    "unverified": false
   },
   {
-   "title": "Pokémon Prism",
+   "title": "Prism",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1670,12 +1670,12 @@
    "bank": "no",
    "unverified": false,
    "base": {
-    "official": "Pokémon Crystal",
-    "title": "Pokémon Crystal (USA)"
+    "official": "Crystal",
+    "title": "Crystal (USA)"
    }
   },
   {
-   "title": "Pokémon PureBlue",
+   "title": "PureBlue",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1687,12 +1687,12 @@
    "bank": "no",
    "unverified": false,
    "base": {
-    "official": "Pokémon Blue",
-    "title": "Pokémon Blue (USA, Europe)"
+    "official": "Blue",
+    "title": "Blue (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon PureBlue 2.7.7",
+   "title": "PureBlue 2.7.7",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1704,12 +1704,12 @@
    "bank": "no",
    "unverified": true,
    "base": {
-    "official": "Pokémon Blue",
-    "title": "Pokémon Blue (USA, Europe)"
+    "official": "Blue",
+    "title": "Blue (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon PureGreen 2.7.7",
+   "title": "PureGreen 2.7.7",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1722,7 +1722,7 @@
    "unverified": true
   },
   {
-   "title": "Pokémon PureRed",
+   "title": "PureRed",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1734,12 +1734,12 @@
    "bank": "no",
    "unverified": false,
    "base": {
-    "official": "Pokémon Red",
-    "title": "Pokémon Red (USA, Europe)"
+    "official": "Red",
+    "title": "Red (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon PureRed 2.7.7",
+   "title": "PureRed 2.7.7",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1751,12 +1751,12 @@
    "bank": "no",
    "unverified": true,
    "base": {
-    "official": "Pokémon Red",
-    "title": "Pokémon Red (USA, Europe)"
+    "official": "Red",
+    "title": "Red (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon Yellow Legacy",
+   "title": "Yellow Legacy",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1768,12 +1768,12 @@
    "bank": "no",
    "unverified": false,
    "base": {
-    "official": "Pokémon Yellow",
-    "title": "Pokémon Yellow (USA, Europe)"
+    "official": "Yellow",
+    "title": "Yellow (USA, Europe)"
    }
   },
   {
-   "title": "Pokémon Yume Blue",
+   "title": "Yume Blue",
    "console": "GB",
    "kind": "hack",
    "version": "",
@@ -1786,7 +1786,7 @@
    "unverified": true
   },
   {
-   "title": "Pokémon Black",
+   "title": "Black",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1800,7 +1800,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Black 2",
+   "title": "Black 2",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1814,7 +1814,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon HeartGold",
+   "title": "HeartGold",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1828,7 +1828,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Platinum",
+   "title": "Platinum",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1842,7 +1842,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon SoulSilver",
+   "title": "SoulSilver",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1856,7 +1856,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Argent SoulSilver",
+   "title": "Version Argent SoulSilver",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1870,7 +1870,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Blanche",
+   "title": "Version Blanche",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1884,7 +1884,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Blanche 2",
+   "title": "Version Blanche 2",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1898,7 +1898,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Noire",
+   "title": "Version Noire",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1912,7 +1912,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Noire 2",
+   "title": "Version Noire 2",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1926,7 +1926,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Or HeartGold",
+   "title": "Version Or HeartGold",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1940,7 +1940,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Version Platine",
+   "title": "Version Platine",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1954,7 +1954,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon White",
+   "title": "White",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1968,7 +1968,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon White 2",
+   "title": "White 2",
    "console": "DS",
    "kind": "official",
    "version": "",
@@ -1982,7 +1982,7 @@
    "bank": "yes"
   },
   {
-   "title": "Pokémon Blaze Black 2 Redux",
+   "title": "Blaze Black 2 Redux",
    "console": "DS",
    "kind": "hack",
    "version": "v1.4.1",
@@ -1993,11 +1993,11 @@
    "base": {
     "code": "IREO",
     "rev": null,
-    "title": "Pokémon Black 2 (USA)"
+    "title": "Black 2 (USA)"
    }
   },
   {
-   "title": "Pokémon Chaos Purple",
+   "title": "Chaos Purple",
    "console": "DS",
    "kind": "hack",
    "version": "démo (Silph Co. fix)",
@@ -2011,11 +2011,11 @@
    "base": {
     "code": "IPKE",
     "rev": null,
-    "title": "Pokémon HeartGold (USA)"
+    "title": "HeartGold (USA)"
    }
   },
   {
-   "title": "Pokémon Heartfelt Gold",
+   "title": "Heartfelt Gold",
    "console": "DS",
    "kind": "hack",
    "version": "v1.0.15",
@@ -2026,11 +2026,11 @@
    "base": {
     "code": "IPKE",
     "rev": null,
-    "title": "Pokémon HeartGold (USA)"
+    "title": "HeartGold (USA)"
    }
   },
   {
-   "title": "Pokémon Origin HeartGold",
+   "title": "Origin HeartGold",
    "console": "DS",
    "kind": "hack",
    "version": "v4.0.3 English 1.0.0",
@@ -2043,11 +2043,11 @@
    "base": {
     "code": "IPKJ",
     "rev": 0,
-    "title": "Pokémon HeartGold (Japon)"
+    "title": "HeartGold (Japon)"
    }
   },
   {
-   "title": "Pokémon Renegade Platinum",
+   "title": "Renegade Platinum",
    "console": "DS",
    "kind": "hack",
    "version": "v1.3.0",
@@ -2058,11 +2058,11 @@
    "base": {
     "code": "CPUE",
     "rev": 1,
-    "title": "Pokémon Platinum (USA) rev 1"
+    "title": "Platinum (USA) rev 1"
    }
   },
   {
-   "title": "Pokémon Volt White 2 Redux",
+   "title": "Volt White 2 Redux",
    "console": "DS",
    "kind": "hack",
    "version": "v1.4.1",
@@ -2073,7 +2073,7 @@
    "base": {
     "code": "IRDO",
     "rev": null,
-    "title": "Pokémon White 2 (USA)"
+    "title": "White 2 (USA)"
    }
   }
  ]

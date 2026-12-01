@@ -1,4 +1,4 @@
-/* DS WEATHER and SEASONS (Capsule's build): over a GBA game's field, the weather of Pokémon HeartGold / SoulSilver read
+/* DS WEATHER and SEASONS (Capsule's build): over a GBA game's field, the weather of monster HeartGold / SoulSilver read
  * from the player's own cart (never bundled) in place of the game's own, and Black / White's seasons: petals in spring,
  * falling leaves in autumn, a little snow in winter (drawn here: the DS games have no such particles).
  * The cart's a/0/6/3 is the field weather's archive (pret/pokeheartgold's weather_manager.c): its sprite sets (an NCGR,
@@ -39,7 +39,7 @@ void dsw_reset(void);
  * (0 off; 7 and 8, by play time and by area, are the core's). */
 int dsw_season_now(int mode);
 
-/* FOLLOWER: HeartGold / SoulSilver's following Pokémon [national] (its female look where it has one, its shiny colours)
+/* FOLLOWER: HeartGold / SoulSilver's following monster [national] (its female look where it has one, its shiny colours)
  * from the cart at [path], as pk_follower_set takes it: six 32 x 32 frames in GBA tile order and a 16-colour palette. */
 bool dsw_follower(const char *path, int national, bool female, bool shiny, uint8_t frames[3072], uint8_t pal[32]);
 

@@ -13,7 +13,7 @@
 #include "pd_style.h"
 #include "pk_patch.h"
 #ifdef POCKET_PURE
-#include "capsule_assist.h" // Capsule's companion (ASSISTANT): team, IVs / EVs, the place's wild Pokemon
+#include "capsule_assist.h" // Capsule's companion (ASSISTANT): team, IVs / EVs, the place's wild monster
 #endif
 #ifdef CAPSULE_COOP
 #include "capsule_coop.h" // Capsule's co-op (JOUER A DEUX): its Windows build only

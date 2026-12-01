@@ -2,7 +2,7 @@ import Combine
 import Foundation
 
 /// A trade with a friend far away: a Firestore document (trades/ID) both phones read every two
-/// seconds and write their own fields of (offer_UID: the Pokémon put up, as JSON; confirm_UID:
+/// seconds and write their own fields of (offer_UID: the creature put up, as JSON; confirm_UID:
 /// "mine|theirs", the pair agreed to; done_UID / cancel_UID). Each bank swaps once both sides
 /// have confirmed the same pair - the nearby trade's rules, through the database.
 @MainActor
@@ -97,7 +97,7 @@ final class RemoteTrade: ObservableObject {
                 let theirs = decode(doc["offer_\(other)"].stringValue)
                 if doc["done_\(uid)"].boolValue == true {
                     committed = true
-                    phase = .finished(received: theirs?.displayName ?? "Le Pokémon", given: mine?.displayName ?? "le tien")
+                    phase = .finished(received: theirs?.displayName ?? "Le monstre", given: mine?.displayName ?? "le tien")
                     return
                 }
                 if let mine = mine, !bank.entries.contains(where: { $0.id == mine.id }) {

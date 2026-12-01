@@ -126,7 +126,7 @@ bool hudLayerValid=false;
 void clear_hud_focus(){hudHits.n=0;hudCursor=-1;hudConsumed=0;hudLayerValid=false;}
 bool supported=false, companion=false, quickOpen=false, swallowMenuInput=false;
 // Capsule: PokeDaisy's companion off (retro_pd_companion_off): what would open it asks the frontend for its own instead
-// (retro_pd_assist_request: tab 0 team + slot, 1 the place's wild Pokemon, 2 the bag, 3 the map).
+// (retro_pd_assist_request: tab 0 team + slot, 1 the place's wild monster, 2 the bag, 3 the map).
 bool companionOff=false, hudHidden=false; // hudHidden: the app draws its own HUD (retro_pd_hud_hidden)
 int assistReqTab=-1, assistReqSlot=0;
 bool assist_instead(int tab,int slot){
@@ -694,7 +694,7 @@ void choose_layout() {
        drawnBattle.species!=view.species || battleName.empty()){
       battleName=ds_battle_species(view);
       if(companionGame!=DsGame::Unsupported){
-        // The prompt names the Pokemon as the game does, by its nickname: Gen 4 finds it by personality, Gen 5 by its
+        // The prompt names the monster as the game does, by its nickname: Gen 4 finds it by personality, Gen 5 by its
         // party slot (its battler carries no personality), the species checked either way.
         const auto party=ds_read_companion(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame).party;
         const auto mon=view.gen5?
@@ -1872,7 +1872,7 @@ RETRO_API bool retro_unserialize(const void* data,size_t n){
 // makes a new copy once it's settled (pk_nds_bgm_settle: no fade running, its player not paused); a song going (0)
 // fades the copy out. The sound effects: the game's sound commands (NitroSDK's, a chain of 0x18-byte SNDCommand in main
 // RAM, its address sent on the IPC FIFO, tag 7) for the players other than the music's (0) are given the copy's ARM7 too
-// (forward), with what they point at (the sequence, its bank and wave archives) copied over when the copy's differs. A Pokémon's cry is
+// (forward), with what they point at (the sequence, its bank and wave archives) copied over when the copy's differs. A monster's cry is
 // a sequence on its own bank too (HeartGold / SoulSilver: player 3), heard the same way.
 namespace pd_ds::ffs {
 std::unique_ptr<ds::NDS> copy;
@@ -2210,7 +2210,7 @@ RETRO_API void retro_pd_weather_cart(const char* ndsPath){
 RETRO_API void retro_pd_nature(int on){nat_set_on(on!=0);}
 
 // Capsule's assistant (the same JSON as the GBA core's retro_pd_assist, pd_assist.inc): the team with IVs / EVs / nature /
-// stats, the place's wild Pokemon and their odds, from the companion's own snapshot (read every 12 frames). Names in French
+// stats, the place's wild monster and their odds, from the companion's own snapshot (read every 12 frames). Names in French
 // when the frontend said so (retro_pd_language "fr"; this core's own screens keep their language).
 namespace pd_ds::assist {
 bool french=false;

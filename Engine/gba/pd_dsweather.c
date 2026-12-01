@@ -740,7 +740,7 @@ int dsw_season_now(int mode) {
 }
 
 /* ---- FOLLOWER (Capsule's build): the party's lead walking behind the player in a GBA game, drawn from HeartGold /
- * SoulSilver's own following Pokémon (the player's cart: a/0/8/1, mmodel.narc - an NSBTX a Pokémon, eight 32 x 32 4bpp
+ * SoulSilver's own following monster (the player's cart: a/0/8/1, mmodel.narc - an NSBTX a monster, eight 32 x 32 4bpp
  * frames, its normal and its shiny palettes). Which file: pret/pokeheartgold's follow_mon.c - MMODEL_FOLLOWER_MON_BULBASAUR
  * (297) + sModelIndexLUT[species], one more for a female where sFemaleFlagLUT says she looks different (their values, not
  * art: written out below). Its frames: 0 / 1 walking away, 2 / 3 towards, 4 / 5 to the left, 6 / 7 the other step. */

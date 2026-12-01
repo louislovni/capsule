@@ -54,7 +54,7 @@ func TestAppAPI(t *testing.T) {
 	if r, _ := http.Get(srv.URL + "/"); r.StatusCode != 200 {
 		t.Fatalf("page %d", r.StatusCode)
 	}
-	// the bank and the Pokédex: from the cloud, so nothing while offline, said why
+	// the bank and the dex: from the cloud, so nothing while offline, said why
 	var c map[string]any
 	r, _ = http.Get(srv.URL + "/api/collection")
 	json.NewDecoder(r.Body).Decode(&c)

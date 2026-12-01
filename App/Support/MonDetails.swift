@@ -1,7 +1,7 @@
 import Foundation
 
-/// Everything worth showing about one Pokémon, in display form.
-/// Codable so the bank can keep a copy made with the game the Pokémon came from.
+/// Everything worth showing about one creature, in display form.
+/// Codable so the bank can keep a copy made with the game the creature came from.
 struct MonDetails: Codable, Equatable {
     struct Move: Codable, Equatable {
         var name: String
@@ -50,7 +50,7 @@ struct MonDetails: Codable, Equatable {
 
     /// Nil when the game does not record it (everything before Crystal).
     var metLocation: String?
-    /// 0 when the Pokémon hatched from an egg.
+    /// 0 when the creature hatched from an egg.
     var metLevel: Int?
     var metTime: String?
     var ball: String?
@@ -127,7 +127,7 @@ struct MonDetails: Codable, Equatable {
         statLabels = nil
         metTime = nil
         species = summary.species
-        speciesName = rom?.speciesName(summary.species) ?? "Pokémon n°\(summary.species)"
+        speciesName = rom?.speciesName(summary.species) ?? "Monstre n°\(summary.species)"
         nationalDex = rom?.nationalDex(species: summary.species)
         nickname = summary.nickname
         isEgg = summary.isEgg
@@ -262,7 +262,7 @@ struct MonDetails: Codable, Equatable {
     ]
 
     static func gbSpeciesName(_ dex: Int) -> String {
-        pk_gb_species_name(UInt32(max(dex, 0))).map { String(cString: $0) } ?? "Pokémon n°\(dex)"
+        pk_gb_species_name(UInt32(max(dex, 0))).map { String(cString: $0) } ?? "Monstre n°\(dex)"
     }
 
     static func gbMoveName(_ id: Int) -> String {
@@ -285,7 +285,7 @@ struct MonDetails: Codable, Equatable {
         return party ? Int(PK_GB2_PARTY_MON) : Int(PK_GB2_BOX_MON)
     }
 
-    /// Decodes a Game Boy Pokémon kept as: structure (box or party size), trainer
+    /// Decodes a Game Boy creature kept as: structure (box or party size), trainer
     /// name, nickname, species-list byte.
     static func decodeGB(generation: Int, raw: Data, party: Bool) -> PKGBMon? {
         let size = gbStructureSize(generation: generation, party: party)
@@ -450,7 +450,7 @@ struct MonDetails: Codable, Equatable {
 extension MonDetails {
     static func ndsSpeciesName(_ dex: Int) -> String {
         if dex == 0 { return "Forme spéciale" }   // an hg-engine hack's form (pk_nds_national)
-        return pk_nds_species_name(UInt32(dex)).map { String(cString: $0) } ?? "Pokémon n°\(dex)"
+        return pk_nds_species_name(UInt32(dex)).map { String(cString: $0) } ?? "Monstre n°\(dex)"
     }
 
     static let ndsGameNames = [

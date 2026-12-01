@@ -3,7 +3,7 @@ import SwiftUI
 /// One of PokeDaisy's settings files (key=value lines), read and written whole, keeping
 /// every line Capsule doesn't know about. The cores read it when a game starts and write
 /// it when a setting changes in their companion, so the app only edits it between games.
-final class PokeDaisyINI: ObservableObject {
+final class EngineINI: ObservableObject {
     let url: URL
     @Published private(set) var values: [String: Int] = [:]
     private var order: [String] = []
@@ -61,10 +61,10 @@ final class PokeDaisyINI: ObservableObject {
 
 /// PokeDaisy's own options, reachable from the app (the same ones its companion's
 /// SETTINGS tab changes in game).
-struct PokeDaisySettingsView: View {
-    @StateObject private var gba = PokeDaisyINI(url: EmulatorSession.dataDirectory
+struct EngineSettingsView: View {
+    @StateObject private var gba = EngineINI(url: EmulatorSession.dataDirectory
         .appendingPathComponent("pokedaisy/settings.ini"))
-    @StateObject private var ds = PokeDaisyINI(url: EmulatorSession.dataDirectory
+    @StateObject private var ds = EngineINI(url: EmulatorSession.dataDirectory
         .appendingPathComponent("pokedaisy-ds/settings.ini"))
 
     var body: some View {
@@ -88,7 +88,7 @@ struct PokeDaisySettingsView: View {
                 picker(gba, "hudsize", 1, "Taille", ["Petit", "Normal", "Grand"])
                 bitToggle(gba, "hudhide", 0, "Équipe")
                 bitToggle(gba, "hudhide", 1, "Mini-carte")
-                bitToggle(gba, "hudhide", 2, "Poké Balls")
+                bitToggle(gba, "hudhide", 2, "Balls")
                 bitToggle(gba, "hudhide", 3, "Pas de Repousse")
                 bitToggle(gba, "hudhide", 4, "Bouton PC")
                 bitToggle(gba, "hudhide", 5, "Bouton Sac")
@@ -96,7 +96,7 @@ struct PokeDaisySettingsView: View {
             }
 
             Section("GBA et Game Boy · Jeu") {
-                toggle(gba, "wildoff", 0, "Pas de Pokémon sauvages")
+                toggle(gba, "wildoff", 0, "Pas de monstres sauvages")
                 toggle(gba, "runindoors", 0, "Courir à l'intérieur")
                 toggle(gba, "autorun", 0, "Course automatique")
                 toggle(gba, "onetap", 0, "Attaques en un appui")
@@ -117,12 +117,12 @@ struct PokeDaisySettingsView: View {
                 toggle(ds, "ds_hudminimal", 0, "HUD minimal")
                 picker(ds, "hudsize", 1, "Taille du HUD", ["Petit", "Normal", "Grand"])
                 bitToggle(ds, "hudhide", 1, "Mini-carte")
-                bitToggle(ds, "hudhide", 2, "Poké Balls")
+                bitToggle(ds, "hudhide", 2, "Balls")
                 bitToggle(ds, "hudhide", 3, "Pas de Repousse")
                 toggle(ds, "ds_autorun", 0, "Course automatique")
                 picker(ds, "ds_penspeed", 1, "Vitesse du stylet", ["Lente", "Normale", "Rapide"])
                 toggle(ds, "quickgrid", 0, "Menu rapide en grille")
-                toggle(ds, "wildoff", 0, "Pas de Pokémon sauvages")
+                toggle(ds, "wildoff", 0, "Pas de monstres sauvages")
                 toggle(ds, "ds_darkmode", 0, "Compagnon en mode sombre")
             } header: {
                 Text("DS")
@@ -138,20 +138,20 @@ struct PokeDaisySettingsView: View {
     }
 
     /// A DS file written from here must hold the DS defaults PokeDaisy would have used.
-    private func extraDefaults(_ file: PokeDaisyINI) -> [String: Int] {
+    private func extraDefaults(_ file: EngineINI) -> [String: Int] {
         guard file === ds, !file.exists else { return [:] }
         return ["hud": 0, "ds_layout": 0, "ds_battles": 1, "ds_companionbtn": 0, "ds_screenbtn": 1, "ds_penspeed": 1,
                 "ds_battlestrip": 1, "ds_hudminimal": 0, "ds_darkmode": 0, "ds_autorun": 0]
     }
 
-    private func toggle(_ file: PokeDaisyINI, _ key: String, _ fallback: Int, _ title: String) -> some View {
+    private func toggle(_ file: EngineINI, _ key: String, _ fallback: Int, _ title: String) -> some View {
         Toggle(title, isOn: Binding(
             get: { file.value(key, default: fallback) != 0 },
             set: { file.set(key, $0 ? 1 : 0, alsoWrite: extraDefaults(file)) }
         ))
     }
 
-    private func bitToggle(_ file: PokeDaisyINI, _ key: String, _ bit: Int, _ title: String) -> some View {
+    private func bitToggle(_ file: EngineINI, _ key: String, _ bit: Int, _ title: String) -> some View {
         Toggle(title, isOn: Binding(
             get: { file.value(key, default: 0) & (1 << bit) == 0 },
             set: { shown in
@@ -166,7 +166,7 @@ struct PokeDaisySettingsView: View {
         ))
     }
 
-    private func picker(_ file: PokeDaisyINI, _ key: String, _ fallback: Int, _ title: String, _ names: [String]) -> some View {
+    private func picker(_ file: EngineINI, _ key: String, _ fallback: Int, _ title: String, _ names: [String]) -> some View {
         Picker(title, selection: Binding(
             get: { min(max(file.value(key, default: fallback), 0), names.count - 1) },
             set: { file.set(key, $0, alsoWrite: extraDefaults(file)) }

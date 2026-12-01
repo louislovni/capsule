@@ -2,7 +2,7 @@ package app.capsule.android
 
 import android.content.Context
 
-/** The Pokédex of everything caught: the bank and every game's save (boxes, team, the game's own Pokédex). */
+/** The dex of everything caught: the bank and every game's save (boxes, team, the game's own dex). */
 object Dex {
     const val MAX = 649
 
@@ -32,7 +32,7 @@ object Dex {
             try {
                 val mons = (0 until s.boxCount).flatMap { b -> s.mons(b).mapNotNull { m -> if (s.isHackForm(m.info)) null else m.dex?.let { it to m.info.shiny } } } + s.team()
                 for ((dex, shiny) in mons) if (dex in 1..MAX) records.getOrPut(dex, ::Record).apply { games += game.title; if (shiny) this.shiny = true }
-                s.pokedex()?.let { (caught, seen) ->
+                s.dexFlags()?.let { (caught, seen) ->
                     for (d in caught) if (d in 1..MAX) records.getOrPut(d, ::Record).games += game.title
                     for (d in seen) if (d in 1..MAX) records.getOrPut(d, ::Record).seen += game.title
                 }

@@ -111,7 +111,7 @@ class CoopActivity : ComponentActivity() {
                             "Un combat qui commence près de l'autre (8 pas au plus) peut se faire à deux : il est invité à le rejoindre",
                             "Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle",
                             "Échanges : depuis le menu du jeu, aussi avec un iPhone ou un PC",
-                            "Pokémon Émeraude, Rouge Feu ou Vert Feuille, le même jeu des deux côtés (français ou anglais)",
+                            "Un jeu GBA compatible avec le jeu à deux, le même des deux côtés (français ou anglais)",
                             if (CoopService.remoteAvailable) "Sur le même Wi-Fi, ou à distance (4G, autre Wi-Fi) avec un code" else "Sur le même Wi-Fi pour l'instant",
                         ).forEach { Text("• $it", color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp) }
                     }
@@ -127,7 +127,7 @@ class CoopActivity : ComponentActivity() {
                         }
                     }
                     list.isEmpty() -> item {
-                        Text("Aucun Pokémon Émeraude, Rouge Feu ou Vert Feuille compatible dans tes jeux (la cartouche d'origine, en français ou en anglais).",
+                        Text("Aucun jeu compatible avec le jeu à deux dans tes jeux (la cartouche d'origine, en français ou en anglais).",
                             color = Color.White.copy(alpha = 0.6f))
                     }
                     else -> {

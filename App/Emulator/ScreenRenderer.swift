@@ -20,7 +20,7 @@ enum GraphicsPreset: Int, CaseIterable, Identifiable {
     }
 
     /// look, animated sprites, weather and lights over the picture, DS weather, dynamic weather, living nature,
-    /// seasons (Seasons' raw value), the following Pokémon.
+    /// seasons (Seasons' raw value), the following creature.
     var values: (look: Int, sprites: Bool, effects: Bool, dsWeather: Bool, dynamic: Bool, nature: Bool, seasons: Int, follower: Bool) {
         switch self {
         case .performance: return (ScreenLook.original.rawValue, false, false, false, false, false, 0, false)

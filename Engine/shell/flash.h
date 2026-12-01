@@ -24,7 +24,7 @@ enum flash_result {
 /* Whether this ROM ([rom], the bytes from 0x08000000) has the config's FLASH functions where it says, its party menu's
  * badge check retail's own (a hack that changed it gets no FLASH here: the app reads those rules, flashBadgeRule). */
 bool flash_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len);
-/* The first party Pokémon (not an egg) that knows FLASH, or -1. */
+/* The first party monster (not an egg) that knows FLASH, or -1. */
 int flash_flasher(const struct pd_snapshot *snap);
 /* Whether FLASH would light this place up, from RAM (the quick menu's dimming): 1 a dark cave, 0 not, -1 can't tell. */
 int flash_dark(struct mCore *core, const struct pd_config *cfg, const struct pd_snapshot *snap);

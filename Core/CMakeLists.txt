@@ -6,7 +6,7 @@
 #     built from PokeDaisy's own CMake files; scripts/build_core.sh wraps them
 #     as frameworks for the app.
 #   - libcapsulecore.a: the host that loads a core (bridge/lr_bridge.c) and
-#     pkcore, the save-file and Pokemon helpers behind the bank.
+#     pkcore, the save-file and creature helpers behind the bank.
 # The app only ever sees lr_bridge.h and pkcore.h.
 cmake_minimum_required(VERSION 3.18)
 project(CapsuleCore C CXX)

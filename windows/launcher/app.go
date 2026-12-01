@@ -46,7 +46,7 @@ type App struct {
 	// a newer Capsule: "" none, "telechargement", "pret" (installed: a restart takes it), "erreur"
 	update, updateVersion string
 
-	// the Pokédex's and the bank's data from the cloud (the iPhone sends them: users/UID/meta/pokedex, "#banque")
+	// the dex's and the bank's data from the cloud (the iPhone sends them: users/UID/meta/pokedex, "#banque")
 	collection      []byte
 	collectionAt    time.Time
 	fetchCollection func(account *Account) (bank, dex []byte, err error)
@@ -428,7 +428,7 @@ func (a *App) stopGame() {
 	}
 }
 
-// cloudCollection: the bank's file (its JSON) and the games' Pokédex summary, as the iPhone sends them.
+// cloudCollection: the bank's file (its JSON) and the games' dex summary, as the iPhone sends them.
 func cloudCollection(account *Account) (bank, dex []byte, err error) {
 	s := store{account: account, root: "users/" + account.UID}
 	files, err := s.list("files")
@@ -455,9 +455,9 @@ func (a *App) collectionJSON(fresh bool) []byte {
 	cached, at := a.collection, a.collectionAt
 	a.mu.Unlock()
 	if account == nil {
-		why := "Connecte-toi à ton compte : le Pokédex et la banque viennent de ton téléphone, par le cloud."
+		why := "Connecte-toi à ton compte : l'encyclopédie et la banque viennent de ton téléphone, par le cloud."
 		if a.offline {
-			why = "Hors ligne : le Pokédex et la banque viennent du cloud."
+			why = "Hors ligne : l'encyclopédie et la banque viennent du cloud."
 		}
 		b, _ := json.Marshal(map[string]any{"bank": nil, "dex": nil, "error": why})
 		return b

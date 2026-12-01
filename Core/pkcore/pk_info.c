@@ -1,4 +1,4 @@
-/* Derived Pokemon information and the ROM tables it needs. GPL v3.
+/* Derived creature information and the ROM tables it needs. GPL v3.
  *
  * Formulas and table layouts follow the pret decompilations (pokeemerald,
  * pokefirered). Tables are located by content, so the code works for every

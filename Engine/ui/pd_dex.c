@@ -195,7 +195,7 @@ static void build(const struct pd_game* g) {
         available = true;
         return;
     }
-    // The app's pokedexMatchesRom: entry 1 reads as the game's first Pokémon, and so do the species tables.
+    // The app's pokedexMatchesRom: entry 1 reads as the game's first monster, and so do the species tables.
     size_t eLen = (size_t) cfg->entryHeightOff + 4;
     if (eLen < 0x10) eLen = 0x10;
     const uint8_t* e1 = pd_rom_at(g, cfg->dexEntries + cfg->dexEntryStride, eLen);

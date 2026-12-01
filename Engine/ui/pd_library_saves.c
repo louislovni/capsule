@@ -4,14 +4,14 @@
 // first. Retail English / European FireRed, LeafGreen, Ruby, Sapphire and Emerald saves, as in the app.
 //
 // SAVE EDITOR has the app's three tabs (SELECT or a tap steps them):
-// - POKéMON: the party and the 14 boxes (L / R), A picks a Pokémon up and puts it down (party <-> PC by the PC's rules),
+// - POKéMON: the party and the 14 boxes (L / R), A picks a monster up and puts it down (party <-> PC by the PC's rules),
 //   Y (or EDIT) opens its page - level, nature, gender, shiny, ability, friendship, IVs, EVs, nickname, item, moves,
 //   RELEASE - each value only one the game could give it; BOX renames or sorts the box.
 // - BAG: the pockets (L / R), A changes a stack's count, Y adds an item the game files there; key items and HMs stay.
 // - TRAINER: money, coins, the Pokédex (register what the save holds, mark all seen / caught) and the event tickets.
-// TRADE SAVES: a tab per side over its party or a box, a Pokémon (or an empty place) picked on each, Y trades.
+// TRADE SAVES: a tab per side over its party or a box, a monster (or an empty place) picked on each, Y trades.
 //
-// The touch screen shows what's under work, the top screen the Pokémon / item / trainer on the cursor.
+// The touch screen shows what's under work, the top screen the monster / item / trainer on the cursor.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,7 +37,7 @@ enum pick_of { P_NATURE, P_ITEM, P_MOVE, P_ADD_ITEM, P_BOX_MENU };
 #define PICK_MAX (PD_SAVE_LAST_MOVE + 8)
 #define LABEL_LEN 28
 
-// A Pokémon's page: its rows (groups have no value and the cursor skips them).
+// A monster's page: its rows (groups have no value and the cursor skips them).
 enum row {
     R_LEVEL, R_NATURE, R_GENDER, R_SHINY, R_ABILITY, R_FRIENDSHIP, R_NICKNAME, R_ITEM, G_IVS, R_IV, G_EVS = R_IV + 6, R_EV,
     G_MOVES = R_EV + 6, R_MOVE, R_RELEASE = R_MOVE + 4, ROW_COUNT,
@@ -61,8 +61,8 @@ struct pd_library_saves {
     int active;         // the side the touch screen shows (TRADE)
     int tab;            // SAVE EDITOR's
     int cursor, button; // a slot of the view shown, or (button >= 0) a button under it
-    int held;           // SAVE EDITOR: the Pokémon picked up (an `at`), PD_AT_NONE = none
-    // A Pokémon's page: whose, the row, the list's scroll.
+    int held;           // SAVE EDITOR: the monster picked up (an `at`), PD_AT_NONE = none
+    // A monster's page: whose, the row, the list's scroll.
     int monAt, row, rowScroll;
     bool monPage;
     // BAG: the pocket, the row, the scroll. TRAINER: the row, the scroll.
@@ -647,7 +647,7 @@ static void pick_done(struct pd_library* l, bool ok) {
     }
 }
 
-// --- a Pokémon's page ---
+// --- a monster's page ---
 
 static bool row_shown(const struct pd_library_saves* s, int r) {
     return r != R_RELEASE || !PD_AT_IS_PARTY(s->monAt);
@@ -668,7 +668,7 @@ static void open_mon_page(struct pd_library_saves* s, int at) {
     s->rowScroll = 0;
 }
 
-// The next / previous Pokémon of the same box or party that can be edited (L / R on its page).
+// The next / previous monster of the same box or party that can be edited (L / R on its page).
 static void step_mon(struct pd_library_saves* s, int step) {
     struct side* side = &s->sides[0];
     int slots = side->box == PARTY_VIEW ? PD_SAVE_PARTY : BOX_SLOTS;
@@ -817,7 +817,7 @@ static int trainer_rows(const struct pd_library_saves* s, int* ids) {
     return n;
 }
 
-// MISSING: this Pokédex's gaps, and the library's other GBA saves read one by one for the Pokémon to fill them.
+// MISSING: this Pokédex's gaps, and the library's other GBA saves read one by one for the monster to fill them.
 static void open_missing(struct pd_library* l) {
     struct pd_library_saves* s = S(l);
     const struct pd_library_host* h = l->host;
@@ -884,7 +884,7 @@ static bool trades_changed(const struct pd_library_saves* s) {
     return pd_save_changed(&s->sides[0].save) || pd_save_changed(&s->sides[1].save);
 }
 
-// What the picks would do: from side [from] (its Pokémon) to the other; false if nothing would move.
+// What the picks would do: from side [from] (its monster) to the other; false if nothing would move.
 static bool trade_picks(struct pd_library_saves* s, struct pd_mon* ma, struct pd_mon* mb, bool* fromA, bool* fromB) {
     struct side *a = &s->sides[0], *b = &s->sides[1];
     if (a->mark == PD_AT_NONE || b->mark == PD_AT_NONE) return false;
@@ -919,12 +919,12 @@ static void do_trade(struct pd_library* l, bool evolve) {
     a->mark = b->mark = PD_AT_NONE;
 }
 
-// A game's name without the series' ("Pokémon FireRed" -> "FireRed").
+// A game's name without the series' ("monster FireRed" -> "FireRed").
 static const char* short_title(const struct pd_library_game* g) {
     return !strncmp(g->title, "Pokémon ", strlen("Pokémon ")) ? g->title + strlen("Pokémon ") : g->title;
 }
 
-// TRADE AND BACK: one Pokémon picked alone that the other save would evolve: its side, or NULL; [into] what it becomes.
+// TRADE AND BACK: one monster picked alone that the other save would evolve: its side, or NULL; [into] what it becomes.
 static struct side* trip_home(struct pd_library_saves* s, int* into) {
     struct side *a = &s->sides[0], *b = &s->sides[1];
     if ((a->mark == PD_AT_NONE) == (b->mark == PD_AT_NONE)) return NULL;
@@ -1363,7 +1363,7 @@ static void draw_mon(struct pd_library_saves* s, struct pd_canvas* c, const stru
     if (!s->icons || !pd_draw_mon_icon(c, &s->names, species, x, y, faded)) pd_draw_party_ball(c, x + 6, y + 8);
 }
 
-// A title between two arrow buttons (the box's name, a Pokémon's).
+// A title between two arrow buttons (the box's name, a monster's).
 static void arrow_head(struct pd_canvas* c, int x, int y, int w, const char* head) {
     lib_button(c, x, y, 26, 20, "", false, HIT_BOX_PREV);
     pd_triangle(c, x + 9, y + 5, 5, PD_LEFT, PD_VALUE);
@@ -1421,7 +1421,7 @@ static void box_view(struct pd_library* l, struct pd_canvas* c, struct side* sid
         lib_hit(cx, cy, cw, ch, HIT_SLOT + i);
     }
     pd_unclip(c);
-    // The Pokémon picked up rides on the cursor, a little raised (the PC's hand).
+    // The monster picked up rides on the cursor, a little raised (the PC's hand).
     if (s->held != PD_AT_NONE && s->button < 0) {
         struct pd_mon m;
         if (pd_save_mon_at(&side->save, s->held, &m)) {
@@ -1910,7 +1910,7 @@ static void mon_window(struct pd_library_saves* s, struct pd_canvas* c, const st
     }
 }
 
-// Beside a Pokémon: its stats with the IVs and EVs behind them, its ability, OT and friendship.
+// Beside a monster: its stats with the IVs and EVs behind them, its ability, OT and friendship.
 static void stats_window(struct pd_library_saves* s, struct pd_canvas* c, int at, int x, int y, int w, int h) {
     struct pd_save* sv = &s->sides[0].save;
     int f = pd_list_box(c, x, y, w, h);

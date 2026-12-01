@@ -1489,7 +1489,7 @@ static void summary_moves(const struct pd_ui* ui, struct pd_canvas* c, const str
     }
 }
 
-// The summary (MonDetailScreen): one white window split by a rule - the Pokémon left, its moves (or STATS) right -
+// The summary (MonDetailScreen): one white window split by a rule - the monster left, its moves (or STATS) right -
 // beside a column of the party with Back under it.
 // The summary of [m]; [column] is who the column on the right shows, [shown] the framed one. [pcLabel]: the PC's button.
 void ui_mon_summary(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, const struct pd_snapshot* s, const struct pd_mon* m,
@@ -1610,7 +1610,7 @@ void ui_mon_summary(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
         ui_platinum_label(c, bx, by, bw, btnH, label);
         bx += bw + 3;
     }
-    // EVOLVE (TRADE EVOS, MonDetailScreen's): a Pokémon that evolves by trading evolves here, through the game's own scene.
+    // EVOLVE (TRADE EVOS, MonDetailScreen's): a monster that evolves by trading evolves here, through the game's own scene.
     if (ui->summaryEvolve && ui->tab == PD_TAB_PARTY) {
         int bw = pd_text_width("EVOLVE") + 16;
         if (bx + bw <= colX - 3) {
@@ -1619,7 +1619,7 @@ void ui_mon_summary(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game*
             bx += bw + 3;
         }
     }
-    // SWITCH (MonDetailScreen's, RunBlue): trade places with another party Pokemon, on the field.
+    // SWITCH (MonDetailScreen's, RunBlue): trade places with another party monster, on the field.
     if (ui->summaryCanSwitch && ui->tab == PD_TAB_PARTY) {
         int bw = pd_text_width("SWITCH") + 16;
         if (bx + bw <= colX - 3) {
@@ -1678,7 +1678,7 @@ void ui_item_grid(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
     struct window_at at[PD_PARTY_SIZE];
     struct card_scale k;
     if (art && card_grid(art->style, c, at, &k)) {
-        // The cards; a Pokémon the item can't go on fades into the backdrop.
+        // The cards; a monster the item can't go on fades into the backdrop.
         static uint32_t empty[PD_UI_WIDTH * PD_UI_HEIGHT];
         memcpy(empty, c->px, (size_t) c->w * c->h * 4);
         struct pd_canvas back;

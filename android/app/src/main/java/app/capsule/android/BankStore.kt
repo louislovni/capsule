@@ -12,7 +12,7 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
-/** One Pokémon held by the bank, as the iPhone app writes it (BankEntry in App/Bank/BankStore.swift): the JSON object
+/** One creature held by the bank, as the iPhone app writes it (BankEntry in App/Bank/BankStore.swift): the JSON object
  * is kept whole, so what only the iPhone fills in ("details", "tradedFor") goes back to the cloud untouched. */
 class BankEntry(val json: JSONObject) {
     val id: String get() = json.optString("id")
@@ -64,7 +64,7 @@ class BankEntry(val json: JSONObject) {
     }
 }
 
-/** The bank: Bank/banque.json and Bank/retires.json (the Pokémon that left it, so the cloud's merge keeps them out),
+/** The bank: Bank/banque.json and Bank/retires.json (the creature that left it, so the cloud's merge keeps them out),
  * the iPhone app's two files; in the cloud, the account's "#banque" file ({entries, removed}). */
 class BankStore private constructor(context: Context) {
     private val dir = File(context.filesDir, "Bank").apply { mkdirs() }
@@ -131,7 +131,7 @@ class BankStore private constructor(context: Context) {
         return JSONObject().put("entries", e).put("removed", JSONArray(removed.sorted())).toString().toByteArray()
     }
 
-    /** The cloud's bank merged in: its new Pokémon come, the ones gone from it go. True when the cloud's has
+    /** The cloud's bank merged in: its new creature come, the ones gone from it go. True when the cloud's has
      * nothing this one lacks (this one needn't go up). */
     @Synchronized fun mergeCloud(data: ByteArray): Boolean {
         val cloud = JSONObject(String(data))

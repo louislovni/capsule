@@ -176,7 +176,7 @@ static void icon_draw(struct pd_canvas *c, int x, int y) {
           cover += part;
         }
       }
-      if (cover * 4 < total) // a sliver of the outline: left out, or the panel shows a halo round the Pokémon
+      if (cover * 4 < total) // a sliver of the outline: left out, or the panel shows a halo round the monster
         continue;
       uint32_t *d = &c->px[Y * c->w + X];
       bool clear = *d == QUICK_CLEAR;
@@ -553,7 +553,7 @@ static void mon_icon(struct hud *u, const struct pd_mon *m, int x, int y) {
   }
 }
 
-#define COMPACT_ICON_H 23 // what shows of it: a Pokémon stands at the bottom of its picture (30 px drawn)
+#define COMPACT_ICON_H 23 // what shows of it: a monster stands at the bottom of its picture (30 px drawn)
 #define SHOWN_ICON_H (mini ? 12 : COMPACT_ICON_H)
 #define TILE_H (small ? SHOWN_ICON_H + 5 : 26 + 5)
 

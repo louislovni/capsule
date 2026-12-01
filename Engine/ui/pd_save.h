@@ -92,7 +92,7 @@ int pd_save_dex_caught(const struct pd_save* s);
 bool pd_save_flag(const struct pd_save* s, int flag);
 bool pd_save_national_dex(const struct pd_save* s);
 int pd_save_party_count(const struct pd_save* s);
-// The party's / a box record's Pokémon decoded as the companion shows one (level from its EXP for a box record); false = none.
+// The party's / a box record's monster decoded as the companion shows one (level from its EXP for a box record); false = none.
 bool pd_save_party_mon(const struct pd_save* s, int i, struct pd_mon* out);
 bool pd_save_box_mon(const struct pd_save* s, int box, int slot, struct pd_mon* out);
 void pd_save_box_name(const struct pd_save* s, int box, char* out, size_t len);
@@ -138,7 +138,7 @@ const char* pd_save_ability_name(int ability);
 void pd_save_stats(int species, int level, const int ivs[6], const int evs[6], int nature, int out[6]);
 uint32_t pd_save_exp_for(int species, int level);
 
-// --- where a Pokémon is: a PC place (box * 30 + slot) or a party one (PD_AT_PARTY(i)) ---
+// --- where a monster is: a PC place (box * 30 + slot) or a party one (PD_AT_PARTY(i)) ---
 
 #define PD_AT_PARTY(i) (-1 - (i))
 #define PD_AT_IS_PARTY(at) ((at) < 0 && (at) > PD_AT_NONE)
@@ -147,25 +147,25 @@ uint32_t pd_save_exp_for(int species, int level);
 #define PD_AT_NONE (-100)
 #define PD_SAVE_PARTY 6
 
-// The Pokémon at [at] as the companion shows one, and as stored; false = none there.
+// The monster at [at] as the companion shows one, and as stored; false = none there.
 bool pd_save_mon_at(const struct pd_save* s, int at, struct pd_mon* out);
 bool pd_save_record_at(const struct pd_save* s, int at, struct pd_box_mon* out);
 // Its level: the party's level byte, a box record's from its EXP.
 int pd_save_level_at(const struct pd_save* s, int at);
-// A party Pokémon's HP and stats as stored (a box one's worked out from its record).
+// A party monster's HP and stats as stored (a box one's worked out from its record).
 void pd_save_stats_at(const struct pd_save* s, int at, int out[6], int* hp);
 
 // --- edits (the app's Gen3SaveEditor: values only as the game allows them, else nothing changes; NULL = done, else why) ---
 
-// Moves the Pokémon at (box, slot) to (toBox, toSlot), swapping with whatever is there.
+// Moves the monster at (box, slot) to (toBox, toSlot), swapping with whatever is there.
 const char* pd_save_move(struct pd_save* s, int box, int slot, int toBox, int toSlot);
-// The PC's MOVE between any two places: a party place past its last Pokémon adds to the party; the PC's refusals (mail,
-// the last Pokémon able to battle, a full party).
+// The PC's MOVE between any two places: a party place past its last monster adds to the party; the PC's refusals (mail,
+// the last monster able to battle, a full party).
 const char* pd_save_move_at(struct pd_save* s, int from, int to);
 bool pd_save_set_money(struct pd_save* s, long amount);
 bool pd_save_set_coins(struct pd_save* s, int amount);
 
-// A Pokémon's page. Eggs and Bad Eggs aren't edited.
+// A monster's page. Eggs and Bad Eggs aren't edited.
 const char* pd_save_editable(const struct pd_save* s, int at);
 int pd_save_level_as_read(const struct pd_save* s, int at);     // the editor never takes it lower
 const char* pd_save_set_level(struct pd_save* s, int at, int level); // its growth rate's EXP for it
@@ -180,10 +180,10 @@ const char* pd_save_reroll(struct pd_save* s, int at, int nature, int shiny, int
 const char* pd_save_set_held_item(struct pd_save* s, int at, int item);
 // 1-4 different moves, each one it knows or can learn at its level; a kept move keeps its PP and PP Ups.
 const char* pd_save_set_moves(struct pd_save* s, int at, const int* moves, int n);
-// Every move the Pokémon at [at] could know (bit m of out, 45 bytes): level-up up to its level, TM / HM, tutors, its
+// Every move the monster at [at] could know (bit m of out, 45 bytes): level-up up to its level, TM / HM, tutors, its
 // pre-evolutions' too. Its count.
 int pd_save_learnable(const struct pd_save* s, int at, uint8_t out[(PD_SAVE_LAST_MOVE + 8) / 8]);
-// What a Pokémon may be given to hold, by id: the bag's items but HMs and mail. Their count.
+// What a monster may be given to hold, by id: the bag's items but HMs and mail. Their count.
 int pd_save_holdable(const struct pd_save* s, uint16_t* out, int max);
 bool pd_save_is_mail(int item);
 int pd_save_tmhm_move(int item); // the move a TM / HM teaches, 0 = not one
@@ -211,7 +211,7 @@ int pd_save_addable(const struct pd_save* s, enum pd_save_pocket p, uint16_t* ou
 // The Pokédex.
 struct pd_save_dex { int seen, caught, regionalSeen, regionalCaught, regionalSize; bool national; const char* region; };
 void pd_save_dex_counts(const struct pd_save* s, struct pd_save_dex* out);
-void pd_save_register_owned(struct pd_save* s); // every Pokémon the save holds, caught
+void pd_save_register_owned(struct pd_save* s); // every monster the save holds, caught
 void pd_save_mark_all_dex(struct pd_save* s, bool caught); // the regional dex's, all of them with the National Dex
 
 // The event items Nintendo handed out, as their distribution scripts gave them (the app's Gen3Events).
@@ -222,7 +222,7 @@ const char* pd_save_event_note(const struct pd_save* s);
 enum pd_event_state pd_save_event_state(const struct pd_save* s, enum pd_save_event e);
 const char* pd_save_give_event(struct pd_save* s, enum pd_save_event e);
 
-// --- trading between two saves (the app's Gen3Trade): a PC place or a party Pokémon on either side ---
+// --- trading between two saves (the app's Gen3Trade): a PC place or a party monster on either side ---
 
 struct pd_trade_side {
     struct pd_save* save;
@@ -230,30 +230,30 @@ struct pd_trade_side {
     char code[5];      // the ROM's header game code
 };
 
-// Why the Pokémon at [at] of [from] can't go to [to] (in words for the player), or NULL.
+// Why the monster at [at] of [from] can't go to [to] (in words for the player), or NULL.
 const char* pd_trade_blocker(const struct pd_trade_side* from, int at, const struct pd_trade_side* to, char* buf, size_t len);
-// The species the Pokémon at [at] of [from] would become arriving in [to], or 0.
+// The species the monster at [at] of [from] would become arriving in [to], or 0.
 int pd_trade_evolution(const struct pd_trade_side* from, int at, const struct pd_trade_side* to);
-// Sends [atA] of [a] to [b]'s empty [atB] (an empty PC place, or a party place past its last Pokémon), or swaps the two:
+// Sends [atA] of [a] to [b]'s empty [atB] (an empty PC place, or a party place past its last monster), or swaps the two:
 // each side's checks first, then the trade evolutions (unless [evolve] is false: the game's B in its evolution scene), the
 // Pokédex and Ruby / Sapphire's National Dex. NULL = done, else why not (nothing changed then).
 const char* pd_trade(struct pd_trade_side* a, int atA, struct pd_trade_side* b, int atB, bool evolve, char* buf, size_t len);
 
-// TRADE AND BACK (the app's TradeBack): the Pokémon at [at] goes to [partner], evolves there as it arrives, and comes
+// TRADE AND BACK (the app's TradeBack): the monster at [at] goes to [partner], evolves there as it arrives, and comes
 // straight back to the same place (waiting in [partner]'s first free PC place). Both saves are put back if either way is
 // refused. NULL = done, else why not.
 const char* pd_trade_back_blocker(const struct pd_trade_side* home, int at, const struct pd_trade_side* partner, char* buf, size_t len);
 const char* pd_trade_back(struct pd_trade_side* home, int at, struct pd_trade_side* partner, char* buf, size_t len);
 
 // MISSING (the app's MissingDex): what a save's Pokédex hasn't caught (the regional dex until the National one, in its
-// order), and for each the best Pokémon of the other saves to bring it: a trade, one that evolves as it arrives, or one of
+// order), and for each the best monster of the other saves to bring it: a trade, one that evolves as it arrives, or one of
 // the save's own that a trip to another save and back would evolve.
 enum pd_missing_way { PD_MISSING_NONE, PD_MISSING_TRADE, PD_MISSING_EVOLVES, PD_MISSING_TRADE_BACK };
 struct pd_missing {
     uint16_t number, national, species; // the dex's own number, the National one, the internal species
     int8_t source;                      // the other save it comes from (or goes to and back), -1 = none
-    int16_t at;                         // where that Pokémon is (in the target's save for TRADE_BACK)
-    uint16_t owned;                     // that Pokémon's species (the one that evolves, for EVOLVES / TRADE_BACK)
+    int16_t at;                         // where that monster is (in the target's save for TRADE_BACK)
+    uint16_t owned;                     // that monster's species (the one that evolves, for EVOLVES / TRADE_BACK)
     uint8_t level, way;
     bool reachable;
     char why[96]; // why it can't come yet ("" when it can)

@@ -166,7 +166,7 @@ static void hg_button(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w
     if (!enabled) ui_fade_rect(c, saved, x, y, w, h, DISABLED_ALPHA);
 }
 
-// One of HeartGold's four pale move places (BattlePlaceholder): behind FIGHT, and where a Pokémon has no move.
+// One of HeartGold's four pale move places (BattlePlaceholder): behind FIGHT, and where a monster has no move.
 static void placeholder(struct pd_canvas* c, int x, int y, int w, int h) {
     const struct pd_layer layers[3] = {
         { pd_battle_tint(0xBADFD7), 2 }, { pd_battle_tint(0xFFFFFF), 1 }, { pd_battle_tint(0xD3F3F7), 1 },
@@ -222,7 +222,7 @@ int ui_mult_chip(struct pd_canvas* c, int x, int y, int pct) {
 }
 
 // A move (MoveCard): HeartGold's card, the type's colour round a panel white over beige (hgMovePanel), in a short screen's two
-// lines - name and PP, then type, power and the verdict. A move the Pokémon doesn't have is an empty place.
+// lines - name and PP, then type, power and the verdict. A move the monster doesn't have is an empty place.
 static void move_card(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g, int x, int y, int w, int h,
                       int move, int pp, const struct pd_battle_mon* foe, int index, bool busy, bool hints) {
     (void) g;

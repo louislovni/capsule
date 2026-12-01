@@ -77,7 +77,7 @@ int pk_coop_link_host_hold(struct mCore* core) {
     if (!core || pk_coop_link_state(core) != PK_COOP_LINK_IDLE || sStart.active) {
         return 0;
     }
-    int kind = pk_coop_join_kind(core);   // the offer's own rules: an ordinary wild battle (1), two trainers (2) or one trainer with 2+ Pokemon (3)
+    int kind = pk_coop_join_kind(core);   // the offer's own rules: an ordinary wild battle (1), two trainers (2) or one trainer with 2+ monster (3)
     return (kind == 1 || kind == 2 || kind == 3) && lstart_battle_start_task(core);
 }
 
@@ -96,7 +96,7 @@ int pk_coop_link_host_go(struct mCore* core, const struct pk_coop_link_setup* pa
     }
     struct pk_coop_link_setup setup = *partner;
     setup.master = 1;
-    if (wild) {   // the host's game rolls the two wild Pokemon itself (begin's WILD kind), nothing of the held encounter is kept
+    if (wild) {   // the host's game rolls the two wild monster itself (begin's WILD kind), nothing of the held encounter is kept
         setup.kind = PK_COOP_LINK_WILD;
         setup.trainerA = 0;
         setup.trainerB = 0;
@@ -217,7 +217,7 @@ int pk_coop_link_start_single_party(struct mCore* core, pk_coop_call_fn call, ui
     if (!call) {
         return 0;
     }
-    const uint32_t args[4] = { COOP_EM_gEnemyParty, trainer, 1, 0 };   // ZeroEnemyPartyMons, then up to 6 Pokemon
+    const uint32_t args[4] = { COOP_EM_gEnemyParty, trainer, 1, 0 };   // ZeroEnemyPartyMons, then up to 6 monster
     if (call(core, COOP_EM_CreateNPCTrainerParty, args) == 0xFFFFFFFFu) {
         return 0;
     }
@@ -230,7 +230,7 @@ int pk_coop_link_start_single_party(struct mCore* core, pk_coop_call_fn call, ui
     }
     while (n < COOP_EM_PARTY_SIZE && mons[n][COOP_EM_OFF_MON_LEVEL] != 0) n++;
     if (n < 2) {
-        return 0;   // a one-Pokemon trainer is not joined
+        return 0;   // a one-monster trainer is not joined
     }
     // 0 2 4 to the left foe (slots 0-2, battler 1), 1 3 5 to the right foe (slots 3-5, battler 3): the leads are the trainer's
     // first two, as in a double battle.

@@ -35,7 +35,7 @@ struct fly_targets {
 
 /* Whether this ROM ([rom], the bytes from 0x08000000) has the config's FLY functions where it says. */
 bool fly_supported(const struct pd_config *cfg, const uint8_t *rom, size_t len);
-/* The first party Pokémon (not an egg) that knows the move, or -1. */
+/* The first party monster (not an egg) that knows the move, or -1. */
 int fly_flyer(const struct pd_snapshot *snap);
 /* Where FLY can go now, or why it can't: the party menu's own checks in its order. [busy]: not on the plain field
  * (a menu screen, a fade, a text box); [battle]: in a battle. Calls the game: only between frames, when
@@ -49,7 +49,7 @@ enum fly_result fly_gate(struct mCore *core, const struct pd_config *cfg, const 
 enum fly_result fly_start(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len,
                           const struct pd_snapshot *snap, int mapsec, const struct fly_targets *t, bool busy,
                           bool battle);
-/* The second: the cut-in's Pokémon under the party cursor, then the Fly map's choice, and the game flies. With
+/* The second: the cut-in's monster under the party cursor, then the Fly map's choice, and the game flies. With
  * [leftField] (the game's main callback moved on during the fade: a script's screen, a battle) nothing at all - the
  * game brings the field back itself. Else, if it can't go on, the field comes back as it was. */
 bool fly_finish(struct mCore *core, const struct pd_config *cfg, const uint8_t *rom, size_t len, int mapsec,

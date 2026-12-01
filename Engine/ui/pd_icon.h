@@ -1,4 +1,4 @@
-// The party menu's Pokémon icons, read from the player's ROM like the app's
+// The party menu's monster icons, read from the player's ROM like the app's
 // DecompIconSource: gMonIconTable[species] -> 4bpp tiles (32x64, two frames;
 // the first is used), gMonIconPaletteIndices[species] -> one of
 // gMonIconPaletteTable's 16-colour palettes. Nothing bundled.
@@ -15,7 +15,7 @@
 // Borrowed icon pixels, 0xFF000000 transparent. Use before the next icon lookup.
 const uint32_t* pd_mon_icon_pixels(const struct pd_game* g, int species, bool shiny);
 
-// Draws species' icon with its top-left at (x, y); faded = a fainted Pokémon
+// Draws species' icon with its top-left at (x, y); faded = a fainted monster
 // (35% over what's behind it, like the app's FOE TEAM). False, drawing
 // nothing, when the game's icon tables aren't known or don't decode.
 bool pd_draw_mon_icon(struct pd_canvas* c, const struct pd_game* g, int species, int x, int y, bool faded);

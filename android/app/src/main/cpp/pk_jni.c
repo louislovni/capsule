@@ -1,7 +1,7 @@
-/* Capsule for Android: the JNI side of app.capsule.android.Pk - pkcore.h (the bank's save and Pokemon helpers) as the
+/* Capsule for Android: the JNI side of app.capsule.android.Pk - pkcore.h (the bank's save and creature helpers) as the
  * Kotlin app calls it. One save is one handle (a pointer passed as a long) over the three kinds pkcore reads: a GBA
  * save (generation 3), a Game Boy one (1 or 2) and a DS one (4 or 5); the calls are the same for the three, as the
- * iPhone app's PCStorage protocol (App/Bank/PCStorage.swift). A Pokemon goes in and out as its raw bytes, the bank's:
+ * iPhone app's PCStorage protocol (App/Bank/PCStorage.swift). A creature goes in and out as its raw bytes, the bank's:
  * 80 (GBA), PK_GB1_BLOB / PK_GB2_BLOB (Game Boy), 136 (DS).
  * Licensed under the GNU GPL v3 (see LICENSE). */
 #include <jni.h>
@@ -171,7 +171,7 @@ JNIEXPORT jint JNICALL FN(boxSlots)(JNIEnv* env, jclass cls, jlong h, jint box) 
 	return PK_BOX_SLOTS;
 }
 
-/* A boxed Pokemon's raw bytes, or null for an empty slot. */
+/* A boxed creature's raw bytes, or null for an empty slot. */
 JNIEXPORT jbyteArray JNICALL FN(boxMon)(JNIEnv* env, jclass cls, jlong h, jint box, jint slot) {
 	(void)cls;
 	Save* s = SAVE(h);
@@ -274,14 +274,14 @@ JNIEXPORT jbyteArray JNICALL FN(write)(JNIEnv* env, jclass cls, jlong h) {
 	return result;
 }
 
-/* The game's own Pokedex: PK_DEX_FLAG_BYTES of caught bits then as many of seen (bit n: National n + 1), or null. */
-JNIEXPORT jbyteArray JNICALL FN(pokedex)(JNIEnv* env, jclass cls, jlong h) {
+/* The game's own dex: PK_DEX_FLAG_BYTES of caught bits then as many of seen (bit n: National n + 1), or null. */
+JNIEXPORT jbyteArray JNICALL FN(dexFlags)(JNIEnv* env, jclass cls, jlong h) {
 	(void)cls;
 	Save* s = SAVE(h);
 	uint8_t flags[2 * PK_DEX_FLAG_BYTES] = {0};
-	bool ok = s->gba ? pk_save_pokedex(s->gba, flags, flags + PK_DEX_FLAG_BYTES)
-	          : s->gb ? pk_gb_pokedex(s->gb, flags, flags + PK_DEX_FLAG_BYTES)
-	                  : pk_nds_pokedex(s->nds, flags, flags + PK_DEX_FLAG_BYTES);
+	bool ok = s->gba ? pk_save_dex(s->gba, flags, flags + PK_DEX_FLAG_BYTES)
+	          : s->gb ? pk_gb_dex(s->gb, flags, flags + PK_DEX_FLAG_BYTES)
+	                  : pk_nds_dex(s->nds, flags, flags + PK_DEX_FLAG_BYTES);
 	return ok ? bytes(env, flags, sizeof flags) : NULL;
 }
 
@@ -316,9 +316,9 @@ JNIEXPORT jobjectArray JNICALL FN(party)(JNIEnv* env, jclass cls, jlong h) {
 	return out;
 }
 
-/* ---- One Pokemon, from its bytes */
+/* ---- One creature, from its bytes */
 
-/* What the bank shows of a Pokemon, as "valid|species|dex|shiny|egg|level|moves...|heldItem|ability|nickname|otName"
+/* What the bank shows of a creature, as "valid|species|dex|shiny|egg|level|moves...|heldItem|ability|nickname|otName"
  * fields separated by 0x1F; empty when it can't be read. GBA: species is the game's index and dex 0 (the ROM knows
  * it, romNationalDex); Game Boy and DS: both the National number. */
 JNIEXPORT jstring JNICALL FN(decode)(JNIEnv* env, jclass cls, jint generation, jbyteArray data) {

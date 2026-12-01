@@ -1,12 +1,12 @@
 import ImageIO
 import SwiftUI
 
-/// The National Pokédex: what the bank and the games' boxes hold, with the Black/White sprites.
-struct PokedexView: View {
-    @ObservedObject var pokedex: PokedexStore
+/// The National dex: what the bank and the games' boxes hold, with the Black/White sprites.
+struct DexView: View {
+    @ObservedObject var dexStore: DexStore
     let games: [Game]
     let refresh: () async -> Void
-    /// Set when it's opened to jump to a Pokémon (from the one-at-a-time Pokédex).
+    /// Set when it's opened to jump to a creature (from the one-at-a-time dex).
     var onPick: ((Int) -> Void)? = nil
 
     @State private var region = -1
@@ -25,13 +25,13 @@ struct PokedexView: View {
     ].map { Color(hex: $0) }
 
     private var ranges: [(name: String, range: ClosedRange<Int>)] {
-        region < 0 ? PokedexStore.regions : [PokedexStore.regions[region]]
+        region < 0 ? DexStore.regions : [DexStore.regions[region]]
     }
 
     private func visible(_ range: ClosedRange<Int>) -> [Int] {
         let query = search.trimmingCharacters(in: .whitespaces).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         return range.filter { dex in
-            let record = pokedex.record(dex)
+            let record = dexStore.record(dex)
             switch filter {
             case .all: break
             case .caught: if record?.owned != true { return false }
@@ -40,7 +40,7 @@ struct PokedexView: View {
             }
             if query.isEmpty { return true }
             if String(dex) == query.trimmingCharacters(in: CharacterSet(charactersIn: "#0")) { return true }
-            return PokedexStore.name(dex).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).contains(query)
+            return DexStore.name(dex).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).contains(query)
         }
     }
 
@@ -50,8 +50,8 @@ struct PokedexView: View {
                 header
                 Picker("Région", selection: $region) {
                     Text("Tout").tag(-1)
-                    ForEach(PokedexStore.regions.indices, id: \.self) { index in
-                        Text(PokedexStore.regions[index].name).tag(index)
+                    ForEach(DexStore.regions.indices, id: \.self) { index in
+                        Text(DexStore.regions[index].name).tag(index)
                     }
                 }
                 .pickerStyle(.segmented)
@@ -66,7 +66,7 @@ struct PokedexView: View {
                         HStack {
                             Text(region.name).font(.headline)
                             Spacer()
-                            Text("\(region.range.filter { pokedex.record($0)?.owned == true }.count) / \(region.range.count)")
+                            Text("\(region.range.filter { dexStore.record($0)?.owned == true }.count) / \(region.range.count)")
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.top, 6)
@@ -79,7 +79,7 @@ struct PokedexView: View {
                                         selected = dex
                                     }
                                 } label: {
-                                    PokedexCell(dex: dex, record: pokedex.record(dex))
+                                    DexCell(dex: dex, record: dexStore.record(dex))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -89,46 +89,46 @@ struct PokedexView: View {
             }
             .padding()
         }
-        .navigationTitle("Pokédex")
+        .navigationTitle("Encyclopédie")
         .capsuleScreen()
         .searchable(text: $search, prompt: "Nom ou numéro")
         .refreshable { await refresh() }
         .sheet(item: Binding(get: { selected.map(SelectedDex.init) }, set: { selected = $0?.id })) { item in
-            PokedexDetail(dex: item.id, pokedex: pokedex, games: games)
+            DexDetail(dex: item.id, dexStore: dexStore, games: games)
                 .presentationDetents([.medium, .large])
         }
         .task { await refresh() }
     }
 
     private var header: some View {
-        let caught = pokedex.caught
-        let shinies = pokedex.records.values.filter(\.shiny).count
+        let caught = dexStore.caught
+        let shinies = dexStore.records.values.filter(\.shiny).count
         return HStack(spacing: 16) {
             ZStack {
                 Circle().stroke(Color.secondary.opacity(0.2), lineWidth: 10)
                 Circle()
-                    .trim(from: 0, to: CGFloat(caught) / CGFloat(PokedexStore.maxDex))
+                    .trim(from: 0, to: CGFloat(caught) / CGFloat(DexStore.maxDex))
                     .stroke(Color.red, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
                     Text("\(caught)").font(.title2.bold())
-                    Text("/ \(PokedexStore.maxDex)").font(.caption).foregroundStyle(.secondary)
+                    Text("/ \(DexStore.maxDex)").font(.caption).foregroundStyle(.secondary)
                 }
             }
             .frame(width: 86, height: 86)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Pokédex national").font(.headline)
-                Text("Ta banque, les boîtes et l'équipe de tes jeux, et leur propre Pokédex.")
+                Text("Encyclopédie complète").font(.headline)
+                Text("Ta banque, les boîtes et l'équipe de tes jeux, et leur propre encyclopédie.")
                     .font(.subheadline).foregroundStyle(.secondary)
-                if pokedex.seenOnly > 0 {
-                    Text("\(pokedex.seenOnly) vu\(pokedex.seenOnly > 1 ? "s" : "") mais pas attrapé\(pokedex.seenOnly > 1 ? "s" : "")")
+                if dexStore.seenOnly > 0 {
+                    Text("\(dexStore.seenOnly) vu\(dexStore.seenOnly > 1 ? "s" : "") mais pas attrapé\(dexStore.seenOnly > 1 ? "s" : "")")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if shinies > 0 {
                     Text("★ \(shinies) chromatique\(shinies > 1 ? "s" : "")")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.yellow)
                 }
-                if pokedex.scanning {
+                if dexStore.scanning {
                     Text("Lecture des sauvegardes…").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -143,13 +143,13 @@ private struct SelectedDex: Identifiable {
     let id: Int
 }
 
-struct PokedexSprite: View {
+struct DexSprite: View {
     let dex: Int
     var shiny = false
     var known = true
 
     var body: some View {
-        AsyncImage(url: PokedexStore.sprite(dex, shiny: shiny)) { phase in
+        AsyncImage(url: DexStore.sprite(dex, shiny: shiny)) { phase in
             if let image = phase.image {
                 image.interpolation(.none).resizable().scaledToFit()
                     .colorMultiply(known ? .white : .black)
@@ -161,17 +161,17 @@ struct PokedexSprite: View {
     }
 }
 
-private struct PokedexCell: View {
+private struct DexCell: View {
     let dex: Int
-    let record: PokedexStore.Record?
+    let record: DexStore.Record?
 
     var body: some View {
         let owned = record?.owned == true
         VStack(spacing: 2) {
-            PokedexSprite(dex: dex, shiny: owned && record?.shiny == true, known: record != nil)
+            DexSprite(dex: dex, shiny: owned && record?.shiny == true, known: record != nil)
                 .opacity(owned || record == nil ? 1 : 0.45)
                 .frame(width: 64, height: 64)
-            Text(record != nil ? PokedexStore.name(dex) : "???")
+            Text(record != nil ? DexStore.name(dex) : "???")
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
                 .foregroundStyle(owned ? .primary : .secondary)
@@ -195,17 +195,17 @@ private struct PokedexCell: View {
     }
 }
 
-private struct PokedexDetail: View {
+private struct DexDetail: View {
     let dex: Int
-    @ObservedObject var pokedex: PokedexStore
+    @ObservedObject var dexStore: DexStore
     let games: [Game]
     @State private var current: Int
     @State private var shiny = false
     @State private var openVersions: Set<Int>?
 
-    init(dex: Int, pokedex: PokedexStore, games: [Game]) {
+    init(dex: Int, dexStore: DexStore, games: [Game]) {
         self.dex = dex
-        self.pokedex = pokedex
+        self.dexStore = dexStore
         self.games = games
         _current = State(initialValue: dex)
     }
@@ -213,14 +213,14 @@ private struct PokedexDetail: View {
     private static let statOrder = [0, 1, 2, 4, 5, 3]
     private static let statNames = ["PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé."]
 
-    private var record: PokedexStore.Record? { pokedex.record(current) }
+    private var record: DexStore.Record? { dexStore.record(current) }
     private var owned: Bool { record?.owned == true }
-    private var info: PokedexInfo.Species? { PokedexInfo.shared.species(current) }
+    private var info: DexInfo.Species? { DexInfo.shared.species(current) }
 
     /// The player's games as version ids, first in "Où l'attraper".
     private var myVersions: [Int] {
         var seen = Set<Int>()
-        return games.flatMap { PokedexInfo.shared.versions(matching: $0.name) }.filter { seen.insert($0).inserted }
+        return games.flatMap { DexInfo.shared.versions(matching: $0.name) }.filter { seen.insert($0).inserted }
     }
 
     var body: some View {
@@ -252,7 +252,7 @@ private struct PokedexDetail: View {
                     if owned {
                         AnimatedSprite(dex: current, shiny: shiny)
                     } else {
-                        PokedexSprite(dex: current, known: record != nil).opacity(record == nil ? 1 : 0.5)
+                        DexSprite(dex: current, known: record != nil).opacity(record == nil ? 1 : 0.5)
                     }
                 }
                 .frame(width: 160, height: 160)
@@ -263,17 +263,17 @@ private struct PokedexDetail: View {
                 }
             }
             Text(String(format: "#%03d", current)).foregroundStyle(.secondary)
-            Text(record != nil ? PokedexStore.name(current) : "???").font(.largeTitle.bold())
+            Text(record != nil ? DexStore.name(current) : "???").font(.largeTitle.bold())
             if let info = info, !info.category.isEmpty {
                 Text(info.category).foregroundStyle(.secondary)
             }
-            if let base = PokedexStore.base(current) {
+            if let base = DexStore.base(current) {
                 HStack {
                     ForEach(base.type1 == base.type2 ? [base.type1] : [base.type1, base.type2], id: \.self) { type in
-                        Text(PokedexStore.typeName(type))
+                        Text(DexStore.typeName(type))
                             .font(.subheadline.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 12).padding(.vertical, 4)
-                            .background(PokedexView.typeColors[Int(type) % 17], in: Capsule())
+                            .background(DexView.typeColors[Int(type) % 17], in: Capsule())
                     }
                 }
             }
@@ -281,7 +281,7 @@ private struct PokedexDetail: View {
     }
 
     @ViewBuilder private var stats: some View {
-        if let base = PokedexStore.base(current) {
+        if let base = DexStore.base(current) {
             let values = [base.stats.0, base.stats.1, base.stats.2, base.stats.3, base.stats.4, base.stats.5].map(Int.init)
             section("Statistiques de base · \(values.reduce(0, +))")
             ForEach(Self.statOrder, id: \.self) { index in
@@ -339,7 +339,7 @@ private struct PokedexDetail: View {
     }
 
     @ViewBuilder private func evolutions(_ proxy: ScrollViewProxy) -> some View {
-        let stages = PokedexInfo.shared.family(of: current)
+        let stages = DexInfo.shared.family(of: current)
         if !stages.isEmpty {
             section("Évolutions")
             VStack(spacing: 6) {
@@ -352,7 +352,7 @@ private struct PokedexDetail: View {
                             ForEach(stages[index], id: \.dex) { member in
                                 Button {
                                     current = member.dex
-                                    shiny = pokedex.record(member.dex)?.owned == true && pokedex.record(member.dex)?.shiny == true
+                                    shiny = dexStore.record(member.dex)?.owned == true && dexStore.record(member.dex)?.shiny == true
                                     withAnimation { proxy.scrollTo("top", anchor: .top) }
                                 } label: {
                                     evolutionCard(member)
@@ -367,13 +367,13 @@ private struct PokedexDetail: View {
         }
     }
 
-    private func evolutionCard(_ member: PokedexInfo.Species) -> some View {
-        let memberRecord = pokedex.record(member.dex)
+    private func evolutionCard(_ member: DexInfo.Species) -> some View {
+        let memberRecord = dexStore.record(member.dex)
         return VStack(spacing: 2) {
-            PokedexSprite(dex: member.dex, known: memberRecord != nil)
+            DexSprite(dex: member.dex, known: memberRecord != nil)
                 .opacity(memberRecord?.owned == true || memberRecord == nil ? 1 : 0.5)
                 .frame(width: 56, height: 56)
-            Text(memberRecord != nil ? PokedexStore.name(member.dex) : "???").font(.caption.weight(.semibold))
+            Text(memberRecord != nil ? DexStore.name(member.dex) : "???").font(.caption.weight(.semibold))
             if let how = member.how {
                 Text(how).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -393,15 +393,15 @@ private struct PokedexDetail: View {
                     Label("Banque · \(record.bank)", systemImage: "tray.full")
                 }
                 ForEach(record.games.keys.sorted(), id: \.self) { game in
-                    Label("\(PokedexStore.gameTitle(game)) · \(record.games[game] ?? 0)\(record.team.contains(game) ? " (dans l'équipe)" : "")",
+                    Label("\(DexStore.gameTitle(game)) · \(record.games[game] ?? 0)\(record.team.contains(game) ? " (dans l'équipe)" : "")",
                           systemImage: "gamecontroller")
                 }
                 ForEach(record.dexCaught.subtracting(record.games.keys).sorted(), id: \.self) { game in
-                    Label("Attrapé dans \(PokedexStore.gameTitle(game)) (plus dans ses boîtes)", systemImage: "checkmark.circle")
+                    Label("Attrapé dans \(DexStore.gameTitle(game)) (plus dans ses boîtes)", systemImage: "checkmark.circle")
                         .foregroundStyle(.secondary)
                 }
             } else if let record = record {
-                Label("Vu dans \(record.dexSeen.sorted().map(PokedexStore.gameTitle).joined(separator: ", ")), pas encore attrapé", systemImage: "eye")
+                Label("Vu dans \(record.dexSeen.sorted().map(DexStore.gameTitle).joined(separator: ", ")), pas encore attrapé", systemImage: "eye")
                     .foregroundStyle(.secondary)
             } else {
                 Text("Pas encore rencontré.").foregroundStyle(.secondary)
@@ -413,7 +413,7 @@ private struct PokedexDetail: View {
     @ViewBuilder private var whereToCatch: some View {
         if let info = info, !info.places.isEmpty {
             let mine = myVersions
-            let order = PokedexInfo.shared.versions.map(\.id).filter { info.places[$0] != nil }
+            let order = DexInfo.shared.versions.map(\.id).filter { info.places[$0] != nil }
             let sorted = order.filter(mine.contains) + order.filter { !mine.contains($0) }
             section("Où l'attraper")
             VStack(spacing: 6) {
@@ -440,7 +440,7 @@ private struct PokedexDetail: View {
                         .padding(.top, 4)
                     } label: {
                         HStack {
-                            Text(PokedexInfo.shared.versions.first { $0.id == version }?.name ?? "?").font(.headline)
+                            Text(DexInfo.shared.versions.first { $0.id == version }?.name ?? "?").font(.headline)
                             if mine.contains(version) {
                                 Text("ton jeu").font(.caption2.weight(.semibold)).foregroundStyle(.white)
                                     .padding(.horizontal, 6).padding(.vertical, 2).background(Color.red, in: Capsule())
@@ -486,7 +486,7 @@ struct AnimatedSprite: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UIImageView, context: Context) {
-        let url = PokedexStore.sprite(dex, shiny: shiny, animated: true)
+        let url = DexStore.sprite(dex, shiny: shiny, animated: true)
         guard view.accessibilityIdentifier != url.absoluteString else { return }
         view.accessibilityIdentifier = url.absoluteString
         if let cached = Self.cache.object(forKey: url as NSURL) {
@@ -497,7 +497,7 @@ struct AnimatedSprite: UIViewRepresentable {
         Task {
             var image = await Self.load(url)
             if image == nil {
-                image = await Self.loadStill(PokedexStore.sprite(dex, shiny: shiny))
+                image = await Self.loadStill(DexStore.sprite(dex, shiny: shiny))
             }
             guard view.accessibilityIdentifier == url.absoluteString, let image = image else { return }
             Self.cache.setObject(image, forKey: url as NSURL)

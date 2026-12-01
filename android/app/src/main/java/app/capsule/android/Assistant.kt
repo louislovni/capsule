@@ -46,7 +46,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Capsule's own companion, the assistant: what the core reads of the running game (retro_pd_assist's JSON, the
- * same on iPhone and PC) - the team with IVs / EVs / nature / stats, and the place's wild Pokémon with their odds. */
+ * same on iPhone and PC) - the team with IVs / EVs / nature / stats, and the place's wild creature with their odds. */
 object Assist {
     class Move(val name: String, val pp: Int)
     class NextMove(val name: String, val level: Int)
@@ -70,7 +70,7 @@ object Assist {
     class Data(
         val place: String, val money: Long, val team: List<Mon>, val foe: Mon?, val wildBattle: Boolean,
         val wild: List<Method>, val bag: List<Pocket>, val missing: Int?,
-        /** The game's PC can be opened here; the REPEL's steps left; the Poké Balls in the bag. */
+        /** The game's PC can be opened here; the REPEL's steps left; the balls in the bag. */
         val pc: Boolean = false, val repel: Int = 0, val balls: Int = 0,
         /** The map's items (on the ground, hidden, given by someone) and how many are still to take. */
         val items: List<ZoneItem> = emptyList(), val itemsLeft: Int? = null,
@@ -147,7 +147,7 @@ fun TeamStrip(data: Assist.Data, look: HudLook, modifier: Modifier = Modifier, o
             // In a battle: the foe, with its IVs added up (a wild one's tell if it's worth catching).
             Column(Modifier.clickable { open(0) }.pixelFrame(p, rim = Color(0xFFE08078), fill = Color(0xFFFADED6)).padding(p * 2)
                 .width(p * 18), horizontalAlignment = Alignment.CenterHorizontally) {
-                PokemonSprite(foe.national, Modifier.size(p * 15), shiny = foe.shiny)
+                MonSprite(foe.national, Modifier.size(p * 15), shiny = foe.shiny)
                 Text(foe.ivTotal?.let { "IV$it" } ?: "IV?", color = Pixel.INK, fontWeight = FontWeight.Black, maxLines = 1,
                     fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (p * 4.5f).toSp() },
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
@@ -158,7 +158,7 @@ fun TeamStrip(data: Assist.Data, look: HudLook, modifier: Modifier = Modifier, o
                 Column(Modifier.width(p * 17).clickable { open(i) }, horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(p)) {
                     Box(Modifier.size(p * 15), contentAlignment = Alignment.Center) {
-                        if (!m.egg && m.national > 0) PokemonSprite(m.national, Modifier.size(p * 15), shiny = m.shiny)
+                        if (!m.egg && m.national > 0) MonSprite(m.national, Modifier.size(p * 15), shiny = m.shiny)
                         else Text("🥚", fontSize = with(androidx.compose.ui.platform.LocalDensity.current) { (p * 7.5f).toSp() })
                     }
                     PixelHPBar(if (m.maxHp > 0) m.hp.toFloat() / m.maxHp else 0f, p)
@@ -184,7 +184,7 @@ fun PixelHPBar(f: Float, p: androidx.compose.ui.unit.Dp) {
     }
 }
 
-/** The assistant: ÉQUIPE (every member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild Pokémon, with their odds). */
+/** The assistant: ÉQUIPE (every member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild creature, with their odds). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: Int, firstTab: Int = 0, close: () -> Unit) {
@@ -228,20 +228,20 @@ private fun TeamPage(data: Assist.Data, picked: Int, pick: (Int) -> Unit) {
 private fun TeamPageBody(data: Assist.Data, picked: Int, pick: (Int) -> Unit) {
     data.foe?.let {
         // In a battle the foe comes first: a wild one's IVs say if it's worth catching.
-        SmallCaps(if (data.wildBattle) "Pokémon sauvage" else "Adversaire")
+        SmallCaps(if (data.wildBattle) "Sauvage" else "Adversaire")
         Spacer(Modifier.height(6.dp))
         MonCard(it)
         Spacer(Modifier.height(12.dp))
         SmallCaps("Ton équipe")
         Spacer(Modifier.height(6.dp))
     }
-    if (data.team.isEmpty()) { Text("Pas encore de Pokémon dans l'équipe.", color = Capsule.cream.copy(alpha = 0.6f)); return }
+    if (data.team.isEmpty()) { Text("Pas encore de monstre dans l'équipe.", color = Capsule.cream.copy(alpha = 0.6f)); return }
     val i = picked.coerceIn(0, data.team.size - 1)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         data.team.forEachIndexed { k, m ->
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(if (k == i) Capsule.accent.copy(alpha = 0.35f) else Capsule.panel)
                 .clickable { pick(k) }, contentAlignment = Alignment.Center) {
-                if (!m.egg && m.national > 0) PokemonSprite(m.national, Modifier.size(44.dp), shiny = m.shiny) else Text("🥚")
+                if (!m.egg && m.national > 0) MonSprite(m.national, Modifier.size(44.dp), shiny = m.shiny) else Text("🥚")
             }
         }
     }
@@ -303,7 +303,7 @@ private fun MapPage(map: android.graphics.Bitmap?) {
 private fun MonCard(m: Assist.Mon) {
     Column(Modifier.fillMaxWidth().panel(24).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!m.egg && m.national > 0) PokemonSprite(m.national, Modifier.size(72.dp), shiny = m.shiny)
+            if (!m.egg && m.national > 0) MonSprite(m.national, Modifier.size(72.dp), shiny = m.shiny)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(m.title + if (m.shiny) " ✦" else "", color = Capsule.cream, fontWeight = FontWeight.Black, fontSize = 20.sp)
@@ -359,7 +359,7 @@ private fun MonCard(m: Assist.Mon) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color(0xFF26221F))
                         .padding(10.dp, if (st.dex == null) 7.dp else 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(st.whenText, Modifier.width(48.dp), color = Capsule.cream.copy(alpha = 0.6f), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        st.dex?.let { PokemonSprite(it, Modifier.size(28.dp)); Spacer(Modifier.width(6.dp)) }
+                        st.dex?.let { MonSprite(it, Modifier.size(28.dp)); Spacer(Modifier.width(6.dp)) }
                         Text(st.what, Modifier.weight(1f), color = if (st.dex == null) Capsule.cream else Capsule.accent, fontSize = 13.sp,
                             fontWeight = if (st.dex == null) FontWeight.Normal else FontWeight.Bold, maxLines = 1)
                         st.how?.let { Text(it, color = Capsule.cream.copy(alpha = 0.55f), fontSize = 12.sp, maxLines = 1) }
@@ -390,12 +390,12 @@ private fun Bar(value: Int?, max: Int, color: Color, modifier: Modifier) {
 @Composable
 private fun ZonePage(data: Assist.Data) {
     if (data.wild.isNotEmpty()) data.missing?.let { n ->
-        Text(when (n) { 0 -> "Tout est attrapé ici !"; 1 -> "1 Pokémon pas encore attrapé ici"; else -> "$n Pokémon pas encore attrapés ici" },
+        Text(when (n) { 0 -> "Tout est attrapé ici !"; 1 -> "1 monstre pas encore attrapé ici"; else -> "$n monstres pas encore attrapés ici" },
             color = if (n == 0) Color(0xFF81D981) else Capsule.accent, fontWeight = FontWeight.Black, fontSize = 16.sp,
             modifier = Modifier.padding(bottom = 6.dp))
     }
     if (data.wild.isEmpty()) {
-        Text("Pas de Pokémon sauvages ici.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
+        Text("Pas de monstres sauvages ici.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
         return
     }
     LazyColumn(Modifier.fillMaxWidth().height(460.dp), contentPadding = PaddingValues(bottom = 12.dp),
@@ -405,7 +405,7 @@ private fun ZonePage(data: Assist.Data) {
             items(method.wild, key = { "w${method.id}_${it.national}_${it.minLevel}" }) { w ->
                 Row(Modifier.fillMaxWidth().panel(18).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        if (w.national > 0) PokemonSprite(w.national, Modifier.size(48.dp))
+                        if (w.national > 0) MonSprite(w.national, Modifier.size(48.dp))
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
@@ -442,7 +442,7 @@ data class HudLook(
 }
 
 /** Capsule's HUD: the region map with the player (a tap: the assistant's map), Gen 3 menu-frame buttons with pixel icons -
- *  the game's PC, the bag (its Poké Balls), the place's wild Pokémon (how many are left to catch) - and the REPEL's steps.
+ *  the game's PC, the bag (its balls), the place's wild creature (how many are left to catch) - and the REPEL's steps.
  *  Each part, the size, the opacity and the corner are the player's (HudLook). */
 @Composable
 fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, look: HudLook, modifier: Modifier = Modifier,

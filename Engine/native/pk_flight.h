@@ -66,7 +66,7 @@ enum {
                                  // 0xFFFF: the player's gender (the expansion); bit 16: called before CreateSprite with the low half,
                                  // the slot CreateSprite gives kept (R.O.W.E.)
     PK_FLIGHT_OBJ_SPRITE_ID,     // ObjectEvent.spriteId's offset, 0 = 4 (pokeemerald-expansion moved it to +0x23: graphicsId grew to a u16)
-    PK_FLIGHT_FOLLOWER_REMOVE,   // pokeemerald-expansion's following Pokemon: RemoveFollowingPokemon() at take-off (as the game's
+    PK_FLIGHT_FOLLOWER_REMOVE,   // pokeemerald-expansion's following monster: RemoveFollowingPokemon() at take-off (as the game's
                                  // FLY does), UpdateFollowingPokemon() once down (back by the player, out of its ball at the
     PK_FLIGHT_FOLLOWER_UPDATE,   // first step, as after a map load); 0 = no follower
     PK_FLIGHT_MAPGRID_UNDEFINED, // the map grid's undefined square (its metatile-id mask too), 0 = 0x3FF (SoulGold's 11-bit ids: 0x7FF)
@@ -105,7 +105,7 @@ void pk_flight_configure(const uint32_t* words, int n);
 void pk_flight_set_area(const uint8_t* bits, int n);
 /** 1 when the D-pad met FLIGHT AREA's edge (a map not in it) since the last call, which clears it: the app says why. */
 int pk_flight_area_turned(void);
-/** Takes off on the next frames (the gates the game would check for FLY are the caller's: badge, a Pokemon with
+/** Takes off on the next frames (the gates the game would check for FLY are the caller's: badge, a monster with
  * Fly, outdoors). Emu thread, between frames. */
 int pk_flight_take_off(struct mCore* core);
 /** Lands as soon as it can: the nearest tile a player can stand on, flown to first. */

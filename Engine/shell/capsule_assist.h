@@ -1,6 +1,6 @@
 /* Capsule's companion on PC (the same as the iPhone's and Android's): the GBA core's retro_pd_assist JSON, read every
  * half second, shown as the team in small at the window's top left and as a page (C, or the PC menu's ASSISTANT): the
- * team with IVs / EVs / nature / stats / moves, and the wild Pokemon of the place with their odds. Header-only, included
+ * team with IVs / EVs / nature / stats / moves, and the wild monster of the place with their odds. Header-only, included
  * by main.c in Capsule's build. */
 #ifndef CAPSULE_ASSIST_H
 #define CAPSULE_ASSIST_H
@@ -385,7 +385,7 @@ static struct {
 static int assist_entries(void) { return assist.teamCount + (assist.inBattle && assist.hasFoe ? 1 : 0); }
 
 /* Capsule's HUD, top right (the core's HUD hidden): the region map with the player and the place's name, then what the
- * buttons on a phone say - the bag's Poké Balls, the wild Pokemon left to catch (the PC: the quick menu's, Y) - and
+ * buttons on a phone say - the bag's Poké Balls, the wild monster left to catch (the PC: the quick menu's, Y) - and
  * the REPEL's steps. Drawn only; C opens the assistant on any of it. */
 static void assist_hud_draw(struct pd_canvas *c) {
   if (!assist.valid)
@@ -660,7 +660,7 @@ static void assist_page_draw(struct pd_canvas *c) {
     pd_unclip(c);
     return;
   }
-  // ZONE: the place, then each way to meet wild Pokemon and its odds.
+  // ZONE: the place, then each way to meet wild monster and its odds.
   pd_clip(c, x, y, iw, ih);
   snprintf(line, sizeof line, "%s", assist.place[0] ? assist.place : "Ici");
   pd_text_fit(c, x + 2, y, iw - 4, line, PD_VALUE, PD_VALUE_SHADOW);

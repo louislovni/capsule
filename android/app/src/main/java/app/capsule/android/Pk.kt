@@ -2,7 +2,7 @@ package app.capsule.android
 
 import java.io.File
 
-/** pkcore.h through pk_jni.c: a save's PC (GBA, Game Boy, DS alike) and one Pokémon's bytes. */
+/** pkcore.h through pk_jni.c: a save's PC (GBA, Game Boy, DS alike) and one creature's bytes. */
 object Pk {
     init {
         System.loadLibrary("capsulejni")
@@ -29,7 +29,7 @@ object Pk {
     @JvmStatic external fun deposit(h: Long, raw: ByteArray): Int
     @JvmStatic external fun remove(h: Long, box: Int, slot: Int): Int
     @JvmStatic external fun write(h: Long): ByteArray?
-    @JvmStatic external fun pokedex(h: Long): ByteArray?
+    @JvmStatic external fun dexFlags(h: Long): ByteArray?
     @JvmStatic external fun party(h: Long): Array<ByteArray>
     @JvmStatic external fun decode(generation: Int, raw: ByteArray): String
     @JvmStatic external fun speciesName(generation: Int, dex: Int): String
@@ -47,13 +47,13 @@ object Pk {
         3 -> "Le PC de cette sauvegarde n'a pas le format attendu (jeu modifié ou fichier abîmé). Par prudence, la banque n'y touche pas."
         4 -> "Mémoire insuffisante."
         5 -> "Emplacement de boîte invalide."
-        6 -> "Ce Pokémon est illisible et ne peut pas être transféré."
+        6 -> "Ce monstre est illisible et ne peut pas être transféré."
         7 -> "Plus de place dans les boîtes du jeu."
         else -> "Erreur inconnue ($code)."
     }
 }
 
-/** What the bank shows of one Pokémon ([Pk.decode]). [species]: a GBA game's own index, else the National number. */
+/** What the bank shows of one creature ([Pk.decode]). [species]: a GBA game's own index, else the National number. */
 class MonInfo(val species: Int, val dex: Int, val shiny: Boolean, val egg: Boolean, val level: Int, val moves: List<Int>,
               val heldItem: Int, val ability: Int, val nickname: String, val trainer: String) {
     companion object {
@@ -79,7 +79,7 @@ class RomTables private constructor(private val handle: Long) {
     }
 }
 
-/** A Pokémon in a game's PC: where it is, its bytes, how it shows. */
+/** A creature in a game's PC: where it is, its bytes, how it shows. */
 class BoxedMon(val box: Int, val slot: Int, val raw: ByteArray, val info: MonInfo, val speciesName: String, val dex: Int?) {
     val displayName: String
         get() = when {
@@ -97,7 +97,7 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
                                     private val backups: File) {
     val generation = Pk.generation(handle)
     val boxCount = Pk.boxCount(handle)
-    /** CFRU's expanded PC (Pokémon Unbound): its moves' PP from the ROM; its species, moves and items past the
+    /** CFRU's expanded PC (Unbound): its moves' PP from the ROM; its species, moves and items past the
      *  official games'. */
     private val cfru = generation == 3 && Pk.cfruRom(handle, game.file.path)
     private val rom = if (generation == 3) RomTables.of(game.file) else null
@@ -122,9 +122,9 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
     fun boxName(box: Int): String = Pk.boxName(handle, box).ifBlank { "Boîte ${box + 1}" }
 
     fun speciesName(info: MonInfo): String = when {
-        generation == 3 -> rom?.speciesName(info.species) ?: "Pokémon n°${info.species}"
+        generation == 3 -> rom?.speciesName(info.species) ?: "Monstre n°${info.species}"
         info.dex == 0 -> "Forme spéciale"
-        else -> Pk.speciesName(generation, info.dex).ifBlank { "Pokémon n°${info.dex}" }
+        else -> Pk.speciesName(generation, info.dex).ifBlank { "Monstre n°${info.dex}" }
     }
 
     fun nationalDex(info: MonInfo): Int? = when {
@@ -134,7 +134,7 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
     }
 
     /** A hack's form (Unbound's Alolan Sandshrew...): a species past the games' 411 whose National number an earlier one
-     * has - not that Pokémon, for the Pokédex. */
+     * has - not that creature, for the dex. */
     private val firstOfNational: Map<Int, Int> by lazy {
         val m = HashMap<Int, Int>()
         rom?.let { r -> for (sp in 1 until 2048) r.nationalDex(sp)?.let { n -> if (n > 0 && n !in m) m[n] = sp } }
@@ -159,16 +159,16 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
         nationalDex(info)?.let { it to info.shiny }
     }
 
-    /** The game's own Pokédex: National numbers caught and seen. */
-    fun pokedex(): Pair<Set<Int>, Set<Int>>? {
-        val flags = Pk.pokedex(handle) ?: return null
+    /** The game's own dex: National numbers caught and seen. */
+    fun dexFlags(): Pair<Set<Int>, Set<Int>>? {
+        val flags = Pk.dexFlags(handle) ?: return null
         val half = flags.size / 2
         fun numbers(from: Int): Set<Int> = (0 until half * 8).filter { flags[from + it / 8].toInt() and (1 shl (it % 8)) != 0 }
             .map { it + 1 }.toSet()
         return numbers(0) to numbers(half)
     }
 
-    /** Into the first free slot; what the game lacks (a hack's Pokémon, move, talent or item past the official
+    /** Into the first free slot; what the game lacks (a hack's creature, move, talent or item past the official
      * game's last one) stays out, as on iPhone. */
     fun deposit(raw: ByteArray) {
         if (raw.size != Pk.dataSize(generation)) throw PcError(Pk.errorText(6))
@@ -188,7 +188,7 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
             else -> return null
         }
         if (generation >= 4 && Pk.hgEngine(handle)) return null
-        if (m.species > species) return "Ce Pokémon n'existe pas dans ce jeu."
+        if (m.species > species) return "Ce monstre n'existe pas dans ce jeu."
         m.moves.firstOrNull { it > move }?.let { return "Il connaît une capacité (n° $it) qui n'existe pas dans ce jeu." }
         if (m.ability > ability) return "Son talent n'existe pas dans ce jeu."
         if (m.heldItem > item) return "L'objet qu'il tient n'existe pas dans ce jeu : retire-le dans le jeu d'origine d'abord."

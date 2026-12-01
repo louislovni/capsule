@@ -26,7 +26,7 @@ struct pd_boxes {
 
 // The game has a storage the reader knows.
 bool pd_boxes_supported(const struct pd_game* g);
-// Every box's name and count, and box [box]'s Pokémon.
+// Every box's name and count, and box [box]'s monster.
 void pd_boxes_read(struct pd_boxes* b, const struct pd_game* g, pd_read_fn read, void* ctx, int box);
 
 #endif

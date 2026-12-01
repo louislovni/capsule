@@ -1,4 +1,4 @@
-/* BATTLE SPRITES (Capsule's build): the animated battle pictures of Pokémon Black / White / Black 2 / White 2, read from
+/* BATTLE SPRITES (Capsule's build): the animated battle pictures of monster Black / White / Black 2 / White 2, read from
  * the player's own DS cart (never bundled) and drawn in a GBA game's battles in place of its still pictures.
  * The cart's a/0/0/4 holds 20 files a species (national number x 20): an NCGR sheet of parts, NCER cells, NANR cell
  * animations, an NMCR of multi-cells (parts placed) and the NMAR that plays them, for the front (+2..+7) and the back

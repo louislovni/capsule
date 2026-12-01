@@ -506,9 +506,9 @@ static int topOnlyPage(const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), u
 // prompt runs two events under it); the party, the bag, the trainer card and the options are apps all on the touch screen
 // (their overlays; the top screen a pattern). A battle's touch screen is btlv_scd's (client -> btlv_core +0x54 -> scd
 // +0x180), its panel btlv_input's (scd +0xB0): the panel's kind at +0x58 (1 the commands, 2 the moves, 4 a prompt such
-// as "Use next Pokémon?"), scd +0x60 set while a panel is up and input +0x08 its slide's task (NULL once it takes touches:
+// as "Use next monster?"), scd +0x60 set while a panel is up and input +0x08 its slide's task (NULL once it takes touches:
 // a tap before that is lost - headless, FIGHT's moves 10 frames after +0x58 says 2), scd +0x98 the screen it opened (2 the
-// bag, 3 the party; stale after, so only while the adapter's command is the choice's); command 5 is a fainted Pokémon's
+// bag, 3 the party; stale after, so only while the adapter's command is the choice's); command 5 is a fainted monster's
 // party.
 struct PkNdsGen5Touch {
     const PkNdsFieldGame* game;
@@ -642,7 +642,7 @@ static const PkNdsFieldGame* portGame(const char code[4], int revision)
 static const int GEN5_OFF_VIEW = 0x54;
 static const int GEN5_OFF_SLIDE = 0x08, GEN5_OFF_PANEL = 0x58, GEN5_OFF_WAITING = 0x60;
 static const int GEN5_ACMD_PARTY = 5;
-// "Will you switch your Pokémon?" after a foe faints (SHIFT style): the prompt (panel 4), then on SWITCH POKéMON the party,
+// "Will you switch your monster?" after a foe faints (SHIFT style): the prompt (panel 4), then on SWITCH POKéMON the party,
 // both under this one command with the panel at 0 for the party and nothing in btlv_scd's opened screen; KEEP BATTLING
 // leaves the command ~12 frames on (headless, Black 2 on the player's state at that prompt, 2026-11-09).
 static const int GEN5_ACMD_SWITCH_ASK = 4;
@@ -695,7 +695,7 @@ static uint32_t managedBattleInput(const PkNdsFieldGame* g, uint32_t (*read32)(u
 // The touch bits for a battle child process [child] (its data the BattleSystem). While the controller waits for the
 // player (SELECTION_SCREEN_INPUT), battler 0's step says which: 1 - 4 the commands and the moves (what BATTLE BUTTONS stand
 // in for - whatever BattleMenuID draws them: HG redraws the commands under another one after a move's CANCEL), 7 - 10 the
-// bag and the party (screens of their own); anything else with a panel drawn (a target, YES / NO, "Use next Pokémon?") is
+// bag and the party (screens of their own); anything else with a panel drawn (a target, YES / NO, "Use next monster?") is
 // the touch screen's.
 static int battleTouch(const PkNdsFieldGame* g, const PkNdsTouchRules* t, uint32_t (*read32)(uint32_t), uint32_t child)
 {
@@ -707,7 +707,7 @@ static int battleTouch(const PkNdsFieldGame* g, const PkNdsTouchRules* t, uint32
     uint32_t ctx = read32(bs + g->offBattleContext);
     uint32_t input = read32(bs + t->offBattleInput);
     // BattleInput's first word is the BattleSystem while the battle's own touch screen is up. A screen of its own takes
-    // that block meanwhile - the party (also the one a fainted Pokémon forces, outside the command selection), the bag,
+    // that block meanwhile - the party (also the one a fainted monster forces, outside the command selection), the bag,
     // the move to forget for a new one, the naming screen after a catch - and the word is then something else (HeartGold
     // and Platinum headless, GitHub #490).
     if (inMainRam(input) && read32(input) != bs) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
@@ -811,7 +811,7 @@ int pk_nds_gen5_battle_panel(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_
 }
 
 // Gen 5's touch bits in a battle (proc: the battle's): the commands and the moves are the battle buttons' own while their
-// panel takes touches; the bag and the party (and a fainted Pokémon's party) are screens of their own, faded in; any
+// panel takes touches; the bag and the party (and a fainted monster's party) are screens of their own, faded in; any
 // other panel (a prompt, a double's or triple's choice of target: panel 3) is the touch screen's.
 static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uint32_t (*read32)(uint32_t), uint32_t proc)
 {
@@ -821,7 +821,7 @@ static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uin
     if (command == g->battleSelecting) {
         if (panel == 1 || panel == 2) return waiting ? PK_NDS_FIELD_TOUCH_BATTLE_MENU : 0;
         if (sub == 2 || sub == 3) return PK_NDS_FIELD_TOUCH | PK_NDS_FIELD_TOUCH_FADES;
-        // Which foe to hit (panel 3, GitHub #833: Black headless in a double battle, both Pokémon's turns): no BATTLE
+        // Which foe to hit (panel 3, GitHub #833: Black headless in a double battle, both monster's turns): no BATTLE
         // BUTTONS of ours for it, so the touch screen floats in; it read as nothing and only L2 brought it up.
         return panel >= 3 ? PK_NDS_FIELD_TOUCH : 0;
     }

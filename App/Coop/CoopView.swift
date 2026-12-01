@@ -20,7 +20,7 @@ struct CoopView: View {
                     Label("Un combat qui commence près de l'autre (8 pas au plus) peut se faire à deux : il est invité à le rejoindre", systemImage: "bolt.horizontal")
                     Label("Champions et dresseurs de l'histoire : tenez-vous tous les deux devant lui, puis chacun lui parle", systemImage: "trophy")
                     Label("Échanges : menu rapide > ÉCHANGE, aussi avec Android", systemImage: "arrow.left.arrow.right")
-                    Label("Pokémon Émeraude, Rouge Feu ou Vert Feuille, le même jeu des deux côtés (français ou anglais)", systemImage: "gamecontroller")
+                    Label("Un jeu GBA compatible avec le jeu à deux, le même des deux côtés (français ou anglais) : voir « Jeux compatibles »", systemImage: "gamecontroller")
                     if coop.remoteAvailable {
                         Label("Sur le même Wi-Fi, ou à distance (4G, autre Wi-Fi) avec un code", systemImage: "globe")
                     } else {
@@ -38,7 +38,7 @@ struct CoopView: View {
                         Text("Recherche d'Émeraude, Rouge Feu ou Vert Feuille dans tes jeux…").foregroundStyle(.secondary)
                     }
                 } else if candidates.isEmpty {
-                    Text("Aucun Pokémon Émeraude, Rouge Feu ou Vert Feuille compatible dans tes jeux (la cartouche d'origine, en français ou en anglais).")
+                    Text("Aucun jeu compatible avec le jeu à deux dans tes jeux (la cartouche d'origine, en français ou en anglais : voir « Jeux compatibles »).")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(candidates) { game in

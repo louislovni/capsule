@@ -327,7 +327,7 @@ bool pd_save_box_mon(const struct pd_save* s, int box, int slot, struct pd_mon* 
     if (!box_ok(box, slot)) return false;
     const uint8_t* r = s->storage + record_off(box, slot);
     if (!u32(r) && !u32(r + 4)) return false;
-    // The record is a struct Pokemon's first part: the party fields read as nothing.
+    // The record is a struct monster's first part: the party fields read as nothing.
     uint8_t mon[PD_SAVE_PARTY_MON] = { 0 };
     memcpy(mon, r, PD_SAVE_RECORD);
     if (!pd_decode_party_mon(mon, out)) return false;
@@ -357,7 +357,7 @@ int pd_save_current_box(const struct pd_save* s) {
 const char* pd_save_mismatch(const struct pd_save* s) {
     const struct pd_save_layout* f = s->f;
     int count = pd_save_party_count(s);
-    // 0 before the first Pokémon (a save made before the starter).
+    // 0 before the first monster (a save made before the starter).
     if (count > 6) return "Its party doesn't read: another game's save?";
     for (int i = 0; i < count; i++) {
         struct pd_box_mon m;
@@ -368,7 +368,7 @@ const char* pd_save_mismatch(const struct pd_save* s) {
             return "Its party doesn't read: another game's save?";
     }
     // The game empties the slots past the count (ZeroMonData): zeroes, but the mail byte (+0x55) MAIL_NONE in every slot a
-    // party ever shrank from. A whole Pokémon left there (a party some tool shrank) is still this layout's; anything else
+    // party ever shrank from. A whole monster left there (a party some tool shrank) is still this layout's; anything else
     // is another layout's data.
     for (int i = count; i < 6; i++) {
         const uint8_t* r = s->block1 + f->partyOff + i * PD_SAVE_PARTY_MON;
@@ -563,7 +563,7 @@ static int alive_except(const struct pd_save* s, int except) {
     return n;
 }
 
-// CalculateMonStats for the party Pokémon at [off]: its level from its EXP and its stats, the HP moved by as much as its
+// CalculateMonStats for the party monster at [off]: its level from its EXP and its stats, the HP moved by as much as its
 // max did (a fainted one stays at 0; Shedinja keeps 1).
 static void refresh_party_stats(struct pd_save* s, int off, bool fullHp) {
     uint8_t* r = s->block1 + off;
@@ -590,14 +590,14 @@ static void refresh_party_stats(struct pd_save* s, int off, bool fullHp) {
     for (int i = 0; i < 6; i++) put16(r + PARTY_STATS + i * 2, (unsigned) stats[i]);
 }
 
-// A changed record back where it was; a party Pokémon's level byte and stats follow it.
+// A changed record back where it was; a party monster's level byte and stats follow it.
 static void put_mon(struct pd_save* s, int at, const struct pd_box_mon* m) {
     pd_box_mon_encode(m, rec_ptr(s, at));
     if (PD_AT_IS_PARTY(at)) refresh_party_stats(s, party_off(s, PD_AT_PARTY_INDEX(at)), false);
 }
 
-// A box record as party Pokémon [index] (BoxMonToMon): no status, no mail, its level and stats, full HP; [keep] = a party
-// Pokémon's own 100 bytes, whose status and HP stay (a trade from a party).
+// A box record as party monster [index] (BoxMonToMon): no status, no mail, its level and stats, full HP; [keep] = a party
+// monster's own 100 bytes, whose status and HP stay (a trade from a party).
 static void write_party_mon(struct pd_save* s, int index, const uint8_t* record, const uint8_t* keep) {
     uint8_t* r = s->block1 + party_off(s, index);
     memcpy(r, record, PD_SAVE_RECORD);
@@ -607,7 +607,7 @@ static void write_party_mon(struct pd_save* s, int index, const uint8_t* record,
     refresh_party_stats(s, party_off(s, index), keep == NULL);
 }
 
-// CompactPartySlots after party Pokémon [index] leaves; ZeroMonData on the last.
+// CompactPartySlots after party monster [index] leaves; ZeroMonData on the last.
 static void remove_party_mon(struct pd_save* s, int index) {
     int count = pd_save_party_count(s);
     for (int i = index; i < count - 1; i++) memmove(s->block1 + party_off(s, i), s->block1 + party_off(s, i + 1), PD_SAVE_PARTY_MON);
@@ -708,7 +708,7 @@ bool pd_save_set_coins(struct pd_save* s, int amount) {
     return true;
 }
 
-// --- a Pokémon's page ---
+// --- a monster's page ---
 
 const char* pd_save_editable(const struct pd_save* s, int at) {
     struct pd_box_mon m;
@@ -722,7 +722,7 @@ int pd_save_level_as_read(const struct pd_save* s, int at) {
     struct pd_box_mon m;
     if (!pd_save_record_at(s, at, &m)) return 1;
     uint32_t p = pd_box_mon_personality(&m), ot = pd_box_mon_ot_id(&m);
-    // The same Pokémon in the blocks as read: in the party or anywhere in the PC.
+    // The same monster in the blocks as read: in the party or anywhere in the PC.
     for (int i = 0; i < PD_SAVE_PARTY && i < s->read1[s->f->partyCountOff]; i++) {
         struct pd_box_mon was;
         const uint8_t* r = s->read1 + s->f->partyOff + i * PD_SAVE_PARTY_MON;
@@ -1065,7 +1065,7 @@ void pd_save_sort_box(struct pd_save* s, int box, enum pd_box_sort by) {
         x->level = pd_save_level_for(sp, pd_box_mon_exp(&m));
         pd_gen3_text(m.header + 8, 10, x->name, sizeof x->name);
     }
-    // A stable sort: insertion keeps equal Pokémon in their order (qsort needn't).
+    // A stable sort: insertion keeps equal monster in their order (qsort needn't).
     sortBy = by;
     for (int i = 1; i < n; i++) {
         struct sort_entry t = e[i];
@@ -1407,7 +1407,7 @@ static const char* blocker(const struct pd_box_mon* m, const struct pd_trade_sid
     return NULL;
 }
 
-// The game's "last Pokémon" rule for a party Pokémon about to leave: another one that isn't an egg must stay.
+// The game's "last monster" rule for a party monster about to leave: another one that isn't an egg must stay.
 static const char* party_blocker(const struct pd_trade_side* side, int at, char* buf, size_t len) {
     if (!PD_AT_IS_PARTY(at)) return NULL;
     const struct pd_save* s = side->save;
@@ -1675,7 +1675,7 @@ void pd_missing_add(struct pd_missing* list, int n, const struct pd_trade_side* 
         int into = pd_trade_evolution(other, at, target);
         if (into) offer(list, n, national_of(into), source, at, species, level, PD_MISSING_EVOLVES, pd_trade_blocker(other, at, target, buf, sizeof buf));
     }
-    // The target's own Pokémon that would come back evolved from a trip to [other].
+    // The target's own monster that would come back evolved from a trip to [other].
     count = pd_save_party_count(target->save);
     for (int i = 0; i < PD_SAVE_PARTY + PD_SAVE_BOXES * PD_SAVE_BOX_SLOTS; i++) {
         int at = i < PD_SAVE_PARTY ? PD_AT_PARTY(i) : (i - PD_SAVE_PARTY);

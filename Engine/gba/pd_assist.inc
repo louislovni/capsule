@@ -1,5 +1,5 @@
 /* Capsule's own companion (the assistant): what the running game holds, read here once for every frontend (iPhone,
- * Android, PC) - the team with its IVs, EVs, nature and stats, where the player stands, and the wild Pokemon of that
+ * Android, PC) - the team with its IVs, EVs, nature and stats, where the player stands, and the wild monster of that
  * place with their odds - as one JSON text the frontend draws in its own way. Included by pd_libretro.c (its game,
  * snapshot and core). Licensed under the GNU GPL v3 (see LICENSE). */
 
@@ -206,7 +206,7 @@ static int assist_evos(int species, struct pd_evo *out, int max) {
   return k;
 }
 
-/* What comes next for a Pokémon: the moves it learns at the levels ahead (the first few), and its evolutions. */
+/* What comes next for a monster: the moves it learns at the levels ahead (the first few), and its evolutions. */
 static void assist_next(struct assist_buf *b, const struct pd_mon *m) {
   if (m->egg || m->species <= 0)
     return;
@@ -351,7 +351,7 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
     }
   }
   ab_raw(&b, "]");
-  // The place's wild Pokemon, by way of meeting them, highest odds first (pd_wild_here: merged per species).
+  // The place's wild monster, by way of meeting them, highest odds first (pd_wild_here: merged per species).
   struct pd_wild_set w;
   int missing[64], missingCount = 0;
   ab_raw(&b, ",\"wild\":[");

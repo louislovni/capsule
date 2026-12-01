@@ -1,5 +1,5 @@
 // The battle's touch controls: the app's BattleInputController.kt (Gen 3 games) in C. Drives the game's own battle
-// menu (FIGHT / BAG / POKéMON / RUN, then a move, or a Pokémon to switch to) with button presses a player could
+// menu (FIGHT / BAG / POKéMON / RUN, then a move, or a monster to switch to) with button presses a player could
 // make, closed loop on the game's menu cursors where they're known. No ROM patch; the host ORs nothing in: while
 // pd_binput_tick says exclusive, the player's own keys stay out.
 #ifndef PD_BINPUT_H
@@ -49,7 +49,7 @@ struct pd_binput {
 
     bool awaitingTarget;
 
-    uint32_t switchTarget; // the Pokémon's personality; 0 = no switch running
+    uint32_t switchTarget; // the monster's personality; 0 = no switch running
     int switchPhase, switchFrames, switchPresses, switchLastSlot;
 
     // A Game Boy pick (driveGbPickLocked): the menu it waits on, its cell, the frame of the last A (-1 = none yet).

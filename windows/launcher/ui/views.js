@@ -1,6 +1,6 @@
-// Capsule for Windows: the Pokédex and the bank, as the PC mockups - from the cloud (app.go's /api/collection: the
-// bank's file and the games' Pokédex summary the iPhone sends) and the species data
-// (data/dex.js, data/pokedex-data.json: tools/gen_webdex.c and tools/gen_pokedex_data.py). Names from the cloud only ever go in as text.
+// Capsule for Windows: the dex and the bank, as the PC mockups - from the cloud (app.go's /api/collection: the
+// bank's file and the games' dex summary the iPhone sends) and the species data
+// (data/dex.js, data/dex-data.json: tools/gen_webdex.c and tools/gen_dex_data.py). Names from the cloud only ever go in as text.
 "use strict";
 
 const DEX = window.CAPSULE_DEX || [null];
@@ -20,7 +20,7 @@ let infoLoading = null;
 let view = "games";
 
 function loadInfo() {
-  if (!infoLoading) infoLoading = fetch("data/pokedex-data.json").then((r) => r.json()).then((j) => { INFO = j; }).catch(() => {});
+  if (!infoLoading) infoLoading = fetch("data/dex-data.json").then((r) => r.json()).then((j) => { INFO = j; }).catch(() => {});
   return infoLoading;
 }
 
@@ -74,7 +74,7 @@ function hexHsl(hex) {
   const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return [h * 60, s, l];
 }
-// Pastel stops from the types (a shiny leans another way), as the phone's Pokédex.
+// Pastel stops from the types (a shiny leans another way), as the phone's dex.
 function typeGradient(t1, t2, shiny) {
   const p = (t, light, shift = 0) => {
     const [h, sat] = hexHsl(TYPE_COLORS[t] || "#9fa19f");
@@ -93,7 +93,7 @@ function img(src, cls, fallback) {
   return i;
 }
 
-// ---- the Pokédex ----
+// ---- the dex ----
 const dex = { n: 1, filter: 0, q: "", shiny: false };
 const FILTERS = ["Tous", "Obtenus", "Vus", "À trouver"];
 
@@ -141,7 +141,7 @@ function drawDexList() {
     r.onclick = () => { dex.n = n; dex.shiny = owned(n) && shinyOf(n); drawDexPage(); markRow(); };
     rows.append(r);
   }
-  if (!list.length) rows.append(el("div", "dexlist-foot", "Aucun Pokémon ne correspond."));
+  if (!list.length) rows.append(el("div", "dexlist-foot", "Aucun monstre ne correspond."));
   markRow();
 }
 
@@ -168,7 +168,7 @@ function family(n) {
 }
 
 const wordsOf = (t) => norm(t).split(/[^a-z0-9]+/).filter((w) => w && w !== "pokemon" && w !== "version");
-function versionsOfGame(name) { // "Pokemon - Version Noire 2 (France)" -> the Noir 2 version's id
+function versionsOfGame(name) { // "Version Noire 2 (France)" -> the Noir 2 version's id
   if (!INFO) return [];
   const words = wordsOf(name), numbered = words.some((w) => /^\d+$/.test(w));
   return Object.entries(INFO.versions).filter(([, v]) => {
@@ -348,13 +348,13 @@ function drawBank() {
   }
   sel.value = games.includes(keep) ? keep : "";
   const list = bankList();
-  $("bankCount").textContent = coll.loaded ? coll.bank.length + " Pokémon" : "";
+  $("bankCount").textContent = coll.loaded ? coll.bank.length + (coll.bank.length === 1 ? " monstre" : " monstres") : "";
   const grid = $("bankGrid");
   grid.textContent = "";
   if (!coll.loaded) {
     grid.append(el("div", "loading", coll.error || "Chargement de la banque…"));
   } else if (!coll.bank.length) {
-    grid.append(el("div", "loading", coll.error || "La banque est vide. Sur ton téléphone : un jeu, puis « Banque » pour y déposer des Pokémon."));
+    grid.append(el("div", "loading", coll.error || "La banque est vide. Sur ton téléphone : un jeu, puis « Banque » pour y déposer des monstres."));
   }
   if (!list.some((e) => e.id === bank.sel)) bank.sel = list[0] ? list[0].id : null;
   for (const e of list) {
@@ -377,7 +377,7 @@ function drawBankSide(e) {
   const side = $("bankSide");
   side.textContent = "";
   if (!e) {
-    side.append(el("div", "text", coll.loaded ? "Choisis un Pokémon." : ""));
+    side.append(el("div", "text", coll.loaded ? "Choisis un monstre." : ""));
     return;
   }
   const d = e.details || {};

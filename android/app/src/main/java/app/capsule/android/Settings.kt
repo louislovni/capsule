@@ -64,7 +64,7 @@ class Settings(context: Context) {
         /** RENDU DE L'IMAGE. */
         val LOOKS = listOf(0 to "Original", 1 to "Lissé HD", 2 to "Écran LCD", 3 to "Télé CRT", 4 to "Remaster")
         /** The graphics presets (as on iPhone): look, animated sprites, DS weather, dynamic weather, living nature,
-         *  seasons, the following Pokémon. */
+         *  seasons, the following creature. */
         data class Preset(val look: Int, val sprites: Boolean, val dsWeather: Boolean, val dynamic: Boolean, val nature: Boolean,
                           val seasons: Int, val follower: Boolean)
         val PRESETS = listOf(
@@ -89,7 +89,7 @@ object Carts {
             }.getOrDefault(false)
         }
 
-    /** HeartGold / SoulSilver (any language): MÉTÉO DS, POKÉMON QUI SUIT. */
+    /** HeartGold / SoulSilver (any language): MÉTÉO DS, MONSTER QUI SUIT. */
     fun heartGold(library: GameLibrary) = find(library, 'P', "KG")
     /** Black / White / Black 2 / White 2: SPRITES ANIMÉS. */
     fun blackWhite(library: GameLibrary) = find(library, 'R', "BAED")

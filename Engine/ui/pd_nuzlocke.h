@@ -1,5 +1,5 @@
 // NUZLOCKE: the app's tracker (companion/data/Nuzlocke.kt) in C. A tracker only, it never touches the game or the save.
-// The first wild Pokémon met in each map section is that area's one encounter (caught, or missed for good), and a Pokémon
+// The first wild monster met in each map section is that area's one encounter (caught, or missed for good), and a monster
 // that faints is out of the run, even revived. Fed from the companion's samples (pd_nuz_feed); kept per game in the app's
 // own text format (pd_nuz_encode / pd_nuz_decode).
 #ifndef PD_NUZLOCKE_H
@@ -22,7 +22,7 @@ struct pd_nuz_encounter {
     enum pd_nuz_outcome outcome;
 };
 
-// A Pokémon of the run, by its personality: [areaName] where it joined ("" = in the party when the run started).
+// A monster of the run, by its personality: [areaName] where it joined ("" = in the party when the run started).
 struct pd_nuz_mon {
     uint32_t personality;
     int species, level, diedLevel;
@@ -39,7 +39,7 @@ struct pd_nuz_run {
     bool warnings; // notices on the game screen
 };
 
-// A party Pokémon as the tracker needs it.
+// A party monster as the tracker needs it.
 struct pd_nuz_party {
     uint32_t personality;
     int species, level, hp, maxHp;
@@ -92,7 +92,7 @@ const struct pd_nuz_encounter* pd_nuz_encounter_at(const struct pd_nuz_run* r, i
 int pd_nuz_alive(const struct pd_nuz_run* r);
 int pd_nuz_dead(const struct pd_nuz_run* r);
 
-// The tab's changes: an encounter's outcome set by hand (-1 clears it), a Pokémon marked dead or alive, NEW RUN.
+// The tab's changes: an encounter's outcome set by hand (-1 clears it), a monster marked dead or alive, NEW RUN.
 void pd_nuz_set_outcome(struct pd_nuz_run* r, int area, int outcome);
 void pd_nuz_set_dead(struct pd_nuz_run* r, uint32_t personality, bool dead, const char* where);
 void pd_nuz_new_run(struct pd_nuz_run* r);

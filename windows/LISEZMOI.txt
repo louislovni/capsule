@@ -1,7 +1,7 @@
 CAPSULE POUR WINDOWS
 ====================
 
-Tes jeux Pokémon sur PC, avec les mêmes sauvegardes que sur ton iPhone.
+Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPhone.
 
 1. Mets tes jeux (.gba, .gb, .gbc, .nds, décompressés) dans le dossier "roms".
    Garde exactement les mêmes noms de fichiers que dans l'app iPhone :
@@ -51,7 +51,7 @@ Touches du clavier (F1 les affiche et permet de les changer)
   Tab ................ assistant (comme C) ; une touche sur le HUD l'ouvre
                        aussi, sur ce que tu as touché
   C .................. assistant : IV, EV, nature et stats de ton équipe
-                       et du Pokémon d'en face (sauvage compris), Pokémon
+                       et du monstre d'en face (sauvage compris), monstres
                        sauvages de la zone avec leurs chances et ceux qui
                        restent à attraper, le sac et la carte
                        (jeux GBA et DS). Gauche / droite : onglet,
@@ -77,11 +77,11 @@ Bon à savoir
   - Les jeux compatibles : dans la liste des jeux, Tab (ou X / Y à la
     manette). Tes jeux y sont reconnus, avec ce qui marche pour chacun
     et la ROM d'origine d'un hack. A : les détails d'un jeu.
-  - Jouer à deux (Pokémon Émeraude, Rouge Feu, Vert Feuille, le même jeu
-    des deux côtés) : en jeu, ouvre le menu puis
+  - Jouer à deux (un jeu GBA compatible, le même des deux
+    côtés : voir « Jeux compatibles ») : en jeu, ouvre le menu puis
     "JOUER A DEUX" et "ASSOCIER UN JOUEUR PROCHE", sur le même Wi-Fi qu'un
     PC, un iPhone ou un Android. Vous vous voyez sur la carte. Les
-    échanges : les trois jeux. Les combats à deux : Émeraude. Windows peut
+    échanges et les combats à deux : les jeux compatibles. Windows peut
     demander d'autoriser le réseau : accepte pour les réseaux privés.
     À distance, avec un ami : connecte-toi à ton compte au lancement de
     Capsule (les amis s'ajoutent sur le téléphone, avec le code ami). En
@@ -91,18 +91,17 @@ Bon à savoir
     Combat à deux : quand un combat sauvage ou contre un dresseur commence
     près de ton partenaire (8 pas au plus, même carte), il est invité à
     le rejoindre. A : rejoindre, B : non. Vous combattez ensemble, chacun
-    avec ses trois premiers Pokémon en forme. Champions et autres
+    avec ses trois premiers monstres en forme. Champions et autres
     dresseurs de l'histoire : placez-vous tous les deux devant lui, l'un
     invite l'autre, puis chacun lui parle et choisit son équipe.
-    Échanges : menu rapide > ÉCHANGE, choisis ton Pokémon ; ton
+    Échanges : menu rapide > ÉCHANGE, choisis ton monstre ; ton
     partenaire choisit le sien (ou refuse), tu confirmes, et chaque
     jeu est sauvegardé. Marche aussi avec l'app Android (menu
     rapide > ÉCHANGE).
   - Sprites animés : "BATTLE SPRITES" dans le menu (Échap). Avec ta
-    cartouche Pokémon Noir ou Blanc (1 ou 2) à côté du jeu ou dans
-    "roms", les Pokémon des combats bougent comme dans Noir et Blanc :
-    sur Émeraude, Rouge Feu, Vert Feuille, et aussi sur HeartGold,
-    SoulSilver (et leurs hacks) et Platine. Ceux qu'elle n'a pas
+    cartouche DS de 5e génération à côté du jeu ou dans "roms", les
+    monstres des combats sont animés comme sur DS, sur les jeux GBA et
+    DS compatibles. Ceux qu'elle n'a pas
     gardent leur image d'origine.
   - Rendu et météo : dans le menu (Échap), "LOOK" change le rendu de
     l'image (ORIGINAL, SMOOTH HD lissé, CRT, REMASTER). La page
@@ -110,17 +109,17 @@ Bon à savoir
     du jeu (pluie, neige, brouillard...), les
     couleurs du jour selon l'heure du PC et, la nuit, les fenêtres et
     les portes éclairées (jeux GBA).
-  - Météo DS et saisons (Émeraude, Rouge Feu, Vert Feuille) : mets ta
-    cartouche HeartGold ou SoulSilver (.nds) dans le dossier "roms" et
+  - Météo DS et saisons (jeux GBA compatibles) : mets ta cartouche DS
+    de 4e génération (.nds) dans le dossier "roms" et
     "MÉTÉO DS" dessine la pluie, l'orage, la neige et le sable de ces
     jeux à la place de ceux du jeu GBA. "MÉTÉO DYNAMIQUE" fait venir et
     partir la pluie, l'orage ou (en hiver) la neige par beau temps :
     chaque zone a son ciel, qui change toutes les 12 minutes (avec
     "MÉTÉO DS" activée : la désactiver coupe toute cette météo), avec le
     ciel qui s'assombrit et des éclairs. Elle marche aussi sur les jeux
-    DS HeartGold, SoulSilver et Platine (et leurs hacks) : dehors, quand
-    le jeu n'a pas sa propre météo (Platine a besoin de la cartouche
-    HeartGold ou SoulSilver dans "roms"). "NATURE VIVANTE" y marche
+    DS de 4e génération compatibles (et leurs hacks) : dehors, quand le
+    jeu n'a pas sa propre météo (certains ont besoin de la cartouche DS
+    ci-dessus dans "roms"). "NATURE VIVANTE" y marche
     aussi. "NATURE VIVANTE" ajoute le son
     de la pluie et du tonnerre, le vent dans la neige, les oiseaux le
     matin, les grillons les nuits d'été et d'automne, des lucioles les
@@ -128,17 +127,17 @@ Bon à savoir
     matins d'automne, le rose du lever et l'orange du coucher de soleil,
     des éclaboussures sous tes pas sous la pluie et des traces de pas
     dans la neige.
-    "POKÉMON QUI SUIT" fait marcher
-    le premier Pokémon de ton équipe derrière toi, avec son sprite de
-    HeartGold/SoulSilver. "SAISONS" colore la végétation
+    "MONSTRE QUI SUIT" fait marcher
+    le premier monstre de ton équipe derrière toi, avec son sprite de
+    ta cartouche DS de 4e génération. "SAISONS" colore la végétation
     selon la saison (les combats dehors aussi) et, par beau temps,
     fait voler des pétales au printemps, des feuilles en automne et un
     peu de neige en hiver.
-    Au choix : NOIR ET BLANC (une nouvelle chaque mois, comme dans ces
-    jeux), CALENDRIER (les vraies saisons), TOUTES LES 20 MIN (de jeu),
+    Au choix : NOIR ET BLANC (une nouvelle chaque mois, comme dans les
+    jeux DS de 5e génération), CALENDRIER (les vraies saisons), TOUTES LES 20 MIN (de jeu),
     SELON LA ZONE (chaque ville, chaque route a la sienne), ou une
     saison fixe (PRINTEMPS, ÉTÉ, AUTOMNE, HIVER).
-  - Le Pokédex et la banque sont dans la fenêtre Capsule (Pokédex : P,
+  - L'encyclopédie et la banque sont dans la fenêtre Capsule (P,
     Banque : B) ; les échanges, sur le téléphone.
 
 Capsule est un logiciel libre (GPL 3), construit sur mGBA, DSperate et

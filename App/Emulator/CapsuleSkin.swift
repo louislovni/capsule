@@ -109,7 +109,7 @@ struct CapsuleCard<MenuContent: View>: View {
         return "Sauvé le \(date.formatted(.dateTime.day().month(.abbreviated)))"
     }
 
-    /// "Pokemon - Version Emeraude (France)" → "Version Emeraude".
+    /// "Game - Version Emeraude (France)" → "Version Emeraude".
     static func displayTitle(_ name: String) -> String {
         var title = name.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]"#, with: "", options: .regularExpression)
         title = title.replacingOccurrences(of: "_", with: " ")
@@ -276,7 +276,7 @@ struct CapsuleWheel: View {
     let tools: [WheelTool]
     /// Sideways: the notch comes down from the top edge and the tools roll left and right.
     var horizontal = false
-    /// Tabs rather than tools (the Pokédex's sections): the one rolled to the middle opens at once.
+    /// Tabs rather than tools (the dex's sections): the one rolled to the middle opens at once.
     var opensOnRoll = false
 
     @State private var index = 0

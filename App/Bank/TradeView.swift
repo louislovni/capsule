@@ -1,7 +1,7 @@
 import MultipeerConnectivity
 import SwiftUI
 
-/// Trading with an iPhone nearby: find it, put up a Pokémon from the bank, see the other's,
+/// Trading with an iPhone nearby: find it, put up a creature from the bank, see the other's,
 /// both confirm.
 struct TradeView: View {
     @ObservedObject var bank: BankStore
@@ -140,7 +140,7 @@ struct TradeView: View {
                     NavigationLink {
                         TradePicker(entries: bank.entries) { trade.offer($0) }
                     } label: {
-                        Label("Choisir un Pokémon", systemImage: "plus.circle")
+                        Label("Choisir un monstre", systemImage: "plus.circle")
                     }
                     .disabled(bank.entries.isEmpty)
                 }
@@ -148,7 +148,7 @@ struct TradeView: View {
                 Text("Tu donnes")
             } footer: {
                 if bank.entries.isEmpty {
-                    Text("Ta banque est vide : dépose d'abord un Pokémon depuis la boîte d'un jeu.")
+                    Text("Ta banque est vide : dépose d'abord un monstre depuis la boîte d'un jeu.")
                 }
             }
 
@@ -187,12 +187,12 @@ struct TradeView: View {
         switch (trade.iConfirmed, trade.theyConfirmed) {
         case (true, false): return "En attente de \(peer)…"
         case (false, true): return "\(peer) a validé : à toi."
-        default: return "L'échange se fait quand vous avez validé tous les deux. Changer de Pokémon annule les validations."
+        default: return "L'échange se fait quand vous avez validé tous les deux. Changer de monstre annule les validations."
         }
     }
 }
 
-/// The bank, to pick the Pokémon to give.
+/// The bank, to pick the creature to give.
 private struct TradePicker: View {
     let entries: [BankEntry]
     let pick: (BankEntry) -> Void

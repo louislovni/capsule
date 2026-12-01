@@ -72,7 +72,7 @@ const struct pd_battle_layout pd_battle_layout_monomyth = {
     .maxHp = 0x2E, .status = 0x30, .speciesMask = 0xFFFF, .personality = 0x40, .otId = 0x38,
     .ability = 0x0E, .item = 0x20, .stats = 0x22, .stages = 0x04, .facts = true,
 };
-// Pokemon Quetzal: a 0x68-byte plaintext struct (expansion's, bit-packed HP and status), egg flag in the IV word.
+// monster Quetzal: a 0x68-byte plaintext struct (expansion's, bit-packed HP and status), egg flag in the IV word.
 const struct pd_party_layout pd_party_layout_quetzal = {
     .size = 0x68, .status = 0x24, .level = 0x58, .hp = 0x23, .maxHp = 0x5A, .flags = 0x13, .eggMask = 0x04,
     .plainBox = 0x28, .plainSpeciesMask = 0xFFFF, .plainItemMask = 0xFFFF, .plainExp = true, .hpBits = 10,
@@ -621,7 +621,7 @@ static const struct known_rom KNOWN_ROMS[] = {
     {NULL, NULL, PD_GAME_NONE, NULL, PD_GUIDE_NONE},
 };
 
-// ---- Pokémon Éclat Pourpre V2.0.0 ----
+// ---- monster Éclat Pourpre V2.0.0 ----
 // Mickey's French hack, built on the *French* FireRed (BPRF rev 0, its header changed to BPRE): BPRF's RAM and code, its
 // data tables repointed and grown (980 species to the Gen 7 ones and forms, Fairy as type 23, 430 items). The tables were
 // found by the literal pools: each word that held a French FireRed table's address holds the hack's at the same place
@@ -821,7 +821,7 @@ static void identify(struct pd_game* g) {
     for (size_t i = 0; i < sizeof RETAIL_SHA1S / sizeof *RETAIL_SHA1S; i++)
         if (!strcmp(RETAIL_SHA1S[i], g->sha1)) { g->shinyBelow = 8; g->retail = true; return; }
     if (retail_dump(g)) { g->shinyBelow = 8; g->retail = true; return; }
-    // Retail as Universal Pokemon Randomizer ZX left it (the app's RandomizedRetail): retail's config and guide, what the
+    // Retail as Universal monster Randomizer ZX left it (the app's RandomizedRetail): retail's config and guide, what the
     // randomizer changed read from the ROM.
     g->randomized = pd_randomized_match(g);
     if (g->randomized) {

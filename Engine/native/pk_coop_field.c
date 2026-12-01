@@ -68,8 +68,8 @@ int pk_coop_join_kind(struct mCore* core) {
                        | PK_COOP_BT_FRONTIER | COOP_EM_BATTLE_TYPE_MULTI | COOP_EM_BATTLE_TYPE_INGAME_PARTNER;
         return saved == COOP_EM_CB2_EndWildBattle && !(flags & never) ? 1 : 0;
     }
-    // One trainer (TRAINER, or TRAINER | DOUBLE for a trainer whose record is a double battle) with two or more Pokemon:
-    // the link start gives it both foe halves (pk_coop_link_start_single_party). A one-Pokemon trainer has no
+    // One trainer (TRAINER, or TRAINER | DOUBLE for a trainer whose record is a double battle) with two or more monster:
+    // the link start gives it both foe halves (pk_coop_link_start_single_party). A one-monster trainer has no
     // co-op (the user's call).
     if (flags == COOP_EM_BATTLE_TYPE_TRAINER || flags == (COOP_EM_BATTLE_TYPE_TRAINER | COOP_EM_BATTLE_TYPE_DOUBLE)) {
         uint32_t id = core->busRead16(core, COOP_EM_gTrainerBattleOpponent_A);

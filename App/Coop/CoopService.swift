@@ -1,7 +1,7 @@
 import Foundation
 import Network
 
-/// Co-op ("Jouer à deux"): PokeDaisy's co-op link, so two players of Pokémon Emerald see each other on the map. The
+/// Co-op ("Jouer à deux"): PokeDaisy's co-op link, so two players of Emerald see each other on the map. The
 /// protocol is in C (Core/coop, the same bytes as PokeDaisy's Android app); this class owns what C can't: the TCP
 /// listener advertised on the Wi-Fi (Bonjour `_pdcoop._tcp`), the browser that finds the other devices, the
 /// connections, and the hand-off of presence updates to and from the game's core.

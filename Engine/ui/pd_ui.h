@@ -113,7 +113,7 @@ struct pd_settings {
     bool libraryRecent;  // the library's SORT: LAST PLAYED; off = NAME
     bool reusableTms;    // REUSABLE TMS: a TM stays in the bag after it teaches (ReusableTms.kt's patch)
     bool instantText;    // INSTANT TEXT: a text box's words at once (InstantText.kt's patch)
-    bool tradeEvos;      // TRADE EVOS: the summary's EVOLVE for a Pokémon that evolves by trading
+    bool tradeEvos;      // TRADE EVOS: the summary's EVOLVE for a monster that evolves by trading
     int sceneSpeed[5];   // SCENE SPEEDS (BATTLE, TEXT, MENU, BIKE, SURF) while FF is off: an index into PD_SCENE_SPEEDS, 0 = SAME
 };
 
@@ -158,7 +158,7 @@ enum pd_action {
     PD_ACTION_RESTART_GAME,
     PD_ACTION_ITEM_PICK, // USE / GIVE: who it can go to (ui.itemId, ui.itemGive) is wanted
     PD_ACTION_ITEM_APPLY, // ... and the pick: ui.itemSlot, ui.itemMove
-    PD_ACTION_ITEM_TAKE, // TAKE from ui.summarySlot's Pokémon
+    PD_ACTION_ITEM_TAKE, // TAKE from ui.summarySlot's monster
     PD_ACTION_UNDO_SAVE,
     PD_ACTION_UNDO_LOAD,
     PD_ACTION_BOX_WITHDRAW, // the PC: ui.boxShown, ui.boxSlot
@@ -474,10 +474,10 @@ struct pd_ui {
     int summaryLearnRow, summaryLearnLast;
     bool summaryStats; // STATS replaces MOVES, as in MonDetailScreen
     bool summaryInfo;  // INFO (EXP, held item, type matchups) replaces them
-    bool summarySwitching; // SWITCH: the party in the summary's place, the Pokemon tapped trades places with it
+    bool summarySwitching; // SWITCH: the party in the summary's place, the monster tapped trades places with it
     bool summaryCanSwitch; // ... offered (set by the party tab from the host)
     int switchFrom, switchTo; // PD_ACTION_PARTY_SWAP's slots
-    bool summaryEvolve;       // the summary's EVOLVE (TRADE EVOS): its Pokémon evolves by trading now
+    bool summaryEvolve;       // the summary's EVOLVE (TRADE EVOS): its monster evolves by trading now
     bool viewExpand; // VIEW's pick-list offers EXPAND (this game can)
     // BOXES: what the host read (NULL = the tab isn't here), the box asked for, the picked slot and the box summary.
     const struct pd_boxes* boxes;
@@ -511,7 +511,7 @@ struct pd_ui {
     int dexPickKind; // PD_OVERLAY_DEX_PICK's: 1 TYPE, 2 NAME
     int scenePick;   // PD_OVERLAY_PICK_SCENE's row: enum pd_scene
     // NUZLOCKE: its list's scroll, and the change PD_ACTION_NUZLOCKE_EDIT carries (enum pd_nuz_edit, the encounter's area
-    // or the Pokémon's personality, the outcome).
+    // or the monster's personality, the outcome).
     int nuzScroll;
     bool nuzlockeAvailable; // the host follows this game (the tab, under MORE)
     int nuzEdit, nuzArea, nuzValue;

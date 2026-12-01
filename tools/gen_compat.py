@@ -12,7 +12,8 @@ What each game gets in Capsule:
   game, its save the official layout), "no" (a hack whose save is laid out its own way).
 Versions come from the site's compat.json. Titles and checksums only: never where to get a game.
 """
-import json, os, re, sys
+import json
+import os, re, sys
 
 fork = sys.argv[1]
 src = open(os.path.join(fork, "3ds/core/pd_game.c"), encoding="utf-8").read()
@@ -192,6 +193,15 @@ games = [g for g in games if french_or_english(g)]
 for g in games:
     if g.get("base") is None:
         g.pop("base", None)
+
+# The titles without the series' name (a trademark): "Emerald", "Version Rouge Feu", "Unbound"...
+SERIES = re.compile(r"^(Pok[eé]mon|POK[EéÉ]MON) (- )?")
+for g in games:
+    g["title"] = SERIES.sub("", g["title"])
+    if isinstance(g.get("base"), dict):
+        for k in ("title", "official"):
+            if isinstance(g["base"].get(k), str):
+                g["base"][k] = SERIES.sub("", g["base"][k])
 
 order = {"GBA": 0, "GB": 1, "DS": 2}
 games.sort(key=lambda g: (order[g["console"]], g["kind"] != "official", g["title"], g.get("version", "")))

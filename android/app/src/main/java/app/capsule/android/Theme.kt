@@ -69,7 +69,7 @@ object Capsule {
     val panel = Color(0xFF171513)
     val cream = Color(0xFFF4EFE9)
     val ink = Color(0xFF18241D)
-    /** Buttons and links: the Pokédex's arrows' orange. */
+    /** Buttons and links: the dex's arrows' orange. */
     val accent = Color(0xFFF5854A)
     val danger = Color(0xFFFF8A80)
 
@@ -149,7 +149,7 @@ object Capsule {
     fun darker(c: Color, t: Float) = mix(c, Color.Black, t)
     fun lighter(c: Color, t: Float) = mix(c, Color.White, t)
 
-    fun platform(game: Game) = when (game.console) { "GB" -> "Game Boy"; "GBC" -> "Game Boy Color"; "NDS" -> "Nintendo DS"; else -> "GBA" }
+    fun platform(game: Game) = when (game.console) { "GB" -> "Game Boy"; "GBC" -> "Game Boy Color"; "NDS" -> "DS"; else -> "GBA" }
 
     /** "Sauvé il y a 3 min", "Sauvé le 17 nov.", or "Pas encore de sauvegarde". */
     fun savedLine(file: java.io.File, now: Long = System.currentTimeMillis()): String {

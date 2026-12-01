@@ -23,7 +23,7 @@ enum NameLookup {
     }
 }
 
-/// A decoded Pokémon, in Swift terms.
+/// A decoded creature, in Swift terms.
 struct MonSummary: Equatable {
     let species: Int
     let nickname: String
@@ -49,7 +49,7 @@ struct MonSummary: Equatable {
         status = mon.status
     }
 
-    /// Game Boy Pokémon (generations 1 and 2). `species` is the Pokédex number.
+    /// Game Boy creature (generations 1 and 2). `species` is the dex number.
     init(gb mon: PKGBMon) {
         species = Int(mon.dex)
         nickname = stringFromCField(mon.nickname)

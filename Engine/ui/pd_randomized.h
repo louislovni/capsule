@@ -1,4 +1,4 @@
-// Randomized retail (the app's RandomizedRetail): English FireRed rev 0 / 1 and Emerald as Universal Pokemon Randomizer ZX
+// Randomized retail (the app's RandomizedRetail): English FireRed rev 0 / 1 and Emerald as Universal monster Randomizer ZX
 // leaves them. Bytes [0, end) with the species names folded to capitals and every site the randomizer may write zeroed hash
 // to sha1: such a ROM is retail's code, RAM and table addresses with the randomizer's data in them, so it runs on retail's
 // config and what the randomizer changed is read from the ROM (types, moves, the type chart, the GUIDE's items, trades and

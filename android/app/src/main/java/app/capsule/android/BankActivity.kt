@@ -66,8 +66,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The bank (every game's Pokémon kept outside the games, the same as the iPhone's through the account), a game's
- * PC beside it to move them in and out, and the Pokédex of everything caught. */
+/** The bank (every game's creature kept outside the games, the same as the iPhone's through the account), a game's
+ * PC beside it to move them in and out, and the dex of everything caught. */
 class BankActivity : ComponentActivity() {
     private lateinit var library: GameLibrary
     private lateinit var bank: BankStore
@@ -81,7 +81,7 @@ class BankActivity : ComponentActivity() {
         setContent {
             CapsuleTheme {
                 when (screen) {
-                    SCREEN_DEX -> Pokedex()
+                    SCREEN_DEX -> Encyclopedia()
                     SCREEN_TRANSFER -> rom?.let { path -> library.games().firstOrNull { it.file.path == path } }?.let { Transfer(it) }
                         ?: BankList()
                     else -> BankList()
@@ -122,7 +122,7 @@ class BankActivity : ComponentActivity() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
-                        Caption(if (entries.size == 1) "1 POKÉMON" else "${entries.size} POKÉMON")
+                        Caption(if (entries.size == 1) "1 MONSTRE" else "${entries.size} MONSTRES")
                         bank.lastError?.let { Text(it, color = Color(0xFFFF8A80), fontSize = 13.sp) }
                         if (Cloud.email(this@BankActivity) != null)
                             Text("La même banque que sur ton iPhone et ton PC : elle suit ton compte Capsule.",
@@ -145,7 +145,7 @@ class BankActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.height(12.dp))
                         }
-                        if (entries.isEmpty()) Text("La banque est vide. Ouvre le PC d'un jeu ci-dessus pour y déposer des Pokémon.",
+                        if (entries.isEmpty()) Text("La banque est vide. Ouvre le PC d'un jeu ci-dessus pour y déposer des monstres.",
                             color = Color.White.copy(alpha = 0.7f))
                     }
                 }
@@ -160,7 +160,7 @@ class BankActivity : ComponentActivity() {
         Column(Modifier.fillMaxWidth().background(tint(e.generation), RoundedCornerShape(22.dp)).clickable(onClick = onClick)
             .padding(12.dp)) {
             Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
-                if (dex != null) PokemonSprite(dex, Modifier.size(80.dp), shiny = e.isShiny)
+                if (dex != null) MonSprite(dex, Modifier.size(80.dp), shiny = e.isShiny)
                 else if (e.isEgg) Text("🥚", fontSize = 34.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -181,7 +181,7 @@ class BankActivity : ComponentActivity() {
             title = { Text(e.displayName) },
             text = {
                 Column {
-                    dex?.let { PokemonSprite(it, Modifier.size(120.dp).align(Alignment.CenterHorizontally), shiny = e.isShiny) }
+                    dex?.let { MonSprite(it, Modifier.size(120.dp).align(Alignment.CenterHorizontally), shiny = e.isShiny) }
                     dex?.let { Text("N° national ${"%03d".format(it)}") }
                     if (info != null && info.level > 0) Text("Niveau ${info.level}")
                     Text("Dresseur ${e.trainerName}")
@@ -240,8 +240,8 @@ class BankActivity : ComponentActivity() {
                             }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(if (side == 0) "Touche un Pokémon pour le déposer dans la banque."
-                            else "Touche un Pokémon pour le faire venir dans ce jeu.",
+                        Text(if (side == 0) "Touche un monstre pour le déposer dans la banque."
+                            else "Touche un monstre pour le faire venir dans ce jeu.",
                             color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
                     }
                     if (side == 0) {
@@ -258,7 +258,7 @@ class BankActivity : ComponentActivity() {
                         val compatible = bank.entries.filter { it.generation == s.generation }
                         val dexOf = bankDex
                         item(key = "bankcap$version") {
-                            Caption(if (compatible.isEmpty()) "AUCUN POKÉMON DE CETTE GÉNÉRATION DANS LA BANQUE" else "${compatible.size} POUR CE JEU",
+                            Caption(if (compatible.isEmpty()) "AUCUN MONSTRE DE CETTE GÉNÉRATION DANS LA BANQUE" else "${compatible.size} POUR CE JEU",
                                 Modifier.padding(top = 14.dp, bottom = 4.dp))
                         }
                         items(compatible, key = { it.id }) { e ->
@@ -281,7 +281,7 @@ class BankActivity : ComponentActivity() {
                             val entry = BankEntry.make(m, st.generation, game.id)
                             try { bank.add(entry) } catch (e: Exception) { return@withContext "La banque n'a pas pu être enregistrée : ${e.message}" }
                             try { st.remove(m); st.write(); null } catch (e: Exception) {
-                                // The save wasn't changed: the Pokémon goes back out of the bank.
+                                // The save wasn't changed: the creature goes back out of the bank.
                                 runCatching { bank.remove(entry) }
                                 reopen()
                                 e.message
@@ -303,7 +303,7 @@ class BankActivity : ComponentActivity() {
                         error = withContext(Dispatchers.IO) {
                             try { st.deposit(e.data); st.write() } catch (x: Exception) { reopen(); return@withContext x.message }
                             try { bank.remove(e); null } catch (x: Exception) {
-                                "Le Pokémon est arrivé dans le jeu, mais la banque n'a pas pu être mise à jour : il y figure encore."
+                                "Le monstre est arrivé dans le jeu, mais la banque n'a pas pu être mise à jour : il y figure encore."
                             }
                         }
                         reload()
@@ -322,7 +322,7 @@ class BankActivity : ComponentActivity() {
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).background(Capsule.panel, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick).padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-                if (dex != null) PokemonSprite(dex, Modifier.fillMaxSize(), shiny = shiny)
+                if (dex != null) MonSprite(dex, Modifier.fillMaxSize(), shiny = shiny)
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -334,15 +334,15 @@ class BankActivity : ComponentActivity() {
         }
     }
 
-    // ---- The Pokédex
+    // ---- The dex
 
     @Composable
-    private fun Pokedex() {
+    private fun Encyclopedia() {
         var records by remember { mutableStateOf<Map<Int, Dex.Record>?>(null) }
         var region by remember { mutableIntStateOf(0) }
         var shown by remember { mutableStateOf<Int?>(null) }
         LaunchedEffect(Unit) { records = withContext(Dispatchers.IO) { Dex.scan(this@BankActivity) } }
-        Page("Pokédex") { inner ->
+        Page("Encyclopédie") { inner ->
             val all = records
             if (all == null) {
                 Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -382,7 +382,7 @@ class BankActivity : ComponentActivity() {
                         }
                         // Caught: in colour (shiny when one is); seen: faded; never met: a silhouette (as on iPhone).
                         Box(Modifier.size(64.dp).alpha(if (owned || r == null) 1f else 0.45f), contentAlignment = Alignment.Center) {
-                            PokemonSprite(dex, Modifier.fillMaxSize(), shiny = owned && r?.shiny == true, known = r != null)
+                            MonSprite(dex, Modifier.fillMaxSize(), shiny = owned && r?.shiny == true, known = r != null)
                         }
                         Text(name, color = if (owned) Color.White else Color.White.copy(alpha = 0.5f), fontSize = 13.sp,
                             fontWeight = if (owned) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
@@ -399,7 +399,7 @@ class BankActivity : ComponentActivity() {
                         var shiny by remember(dex) { mutableStateOf(r?.owned == true && r?.shiny == true) }
                         Box(Modifier.fillMaxWidth().height(140.dp).clickable(enabled = r?.owned == true) { shiny = !shiny },
                             contentAlignment = Alignment.Center) {
-                            PokemonSprite(dex, Modifier.size(140.dp), shiny = shiny, known = r != null)
+                            MonSprite(dex, Modifier.size(140.dp), shiny = shiny, known = r != null)
                         }
                         if (r?.owned == true) Text(if (shiny) "Chromatique (touche pour la couleur normale)" else "Touche pour voir sa couleur chromatique",
                             color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally))

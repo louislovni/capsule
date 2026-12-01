@@ -78,7 +78,7 @@ void lib_list_draw(struct pd_library* l, struct pd_canvas* c, struct lib_list* l
                    const char* empty2);
 void lib_list_move(struct lib_list* list, int dx, int dy, int columns, int viewH, bool grid);
 int lib_list_hit(const struct lib_list* list, int hit); // the index a HIT_ROW tap picked, -1 = none
-// A game's lead Pokémon icon from its card (cached per game), NULL = none yet.
+// A game's lead monster icon from its card (cached per game), NULL = none yet.
 const uint32_t* lib_lead_icon(struct pd_library* l, int game);
 // The game's card (read once while it's the one the cursor is on); NULL = none.
 const struct pd_game_card* lib_card(struct pd_library* l, int game);
@@ -98,7 +98,7 @@ void lib_saves_draw_top(struct pd_library* l, struct pd_canvas* c);
 // Whether the save tools take a drag (their lists) and B (an open save): the library leaves those to them.
 bool lib_saves_busy(const struct pd_library* l);
 struct lib_list* lib_saves_list(struct pd_library* l);
-// The scroll of the list the save tools show now (a Pokémon's rows, the bag, a pick-list), NULL = none: a drag moves it.
+// The scroll of the list the save tools show now (a monster's rows, the bag, a pick-list), NULL = none: a drag moves it.
 int* lib_saves_scroll(struct pd_library* l);
 // An open save with changes not written yet (START asks before closing the app over them), and that question.
 bool lib_saves_unsaved(const struct pd_library* l);

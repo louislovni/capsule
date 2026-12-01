@@ -1,6 +1,6 @@
 /* Co-op on FireRed / LeafGreen (Capsule): trades only, the joined battles are Emerald's. A struct coop_api whose battle calls
  * all refuse (no install, no link battle, no story join) and whose trade calls - the free field, the partner's START menu, the
- * Pokémon written in with the Pokédex's SEEN / CAUGHT, the trade evolution, the save - are the FireRed engine's own functions,
+ * monster written in with the Pokédex's SEEN / CAUGHT, the trade evolution, the save - are the FireRed engine's own functions,
  * called through pk_call. Every address and each callee's CRC is the cart's own (pd_coop_frlg_gen.h, scripts/gen_coop_frlg.py:
  * English FireRed / LeafGreen 1.0, French FireRed). Included by pd_coop_battle.inc. GPL-3.0. */
 

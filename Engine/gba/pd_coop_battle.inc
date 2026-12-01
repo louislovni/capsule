@@ -92,7 +92,7 @@ static const struct coop_api {
   int (*release_script)(struct mCore *);
   int (*trade_mon)(struct mCore *, int, const uint8_t *);
   int (*evolve_trade)(struct mCore *, int);
-  uint32_t battleMoves; /* gBattleMoves (the PP check of a partner's Pokémon) */
+  uint32_t battleMoves; /* gBattleMoves (the PP check of a partner's monster) */
   /* this player's party and save blocks (the trade side): gPlayerParty, gPlayerPartyCount, gSaveBlock1Ptr, gSaveBlock2Ptr,
    * SaveBlock1's gameStats[GAME_STAT_SAVED_GAME] and SaveBlock2's encryptionKey offsets */
   uint32_t party, partyCount, sb1Ptr, sb2Ptr, savedStatOff, keyOff;
@@ -424,7 +424,7 @@ static bool cb_mon_ok(const uint8_t *mon) {
   return level >= 1 && level <= 100 && hp <= maxHp;
 }
 
-/* The first three Pokémon of the party that can fight (CoopBattle.ableSlots): their slots, and their bytes packed. */
+/* The first three monster of the party that can fight (CoopBattle.ableSlots): their slots, and their bytes packed. */
 static int cb_able(const uint8_t *party, int count, int slots[3], uint8_t *packed) {
   int n = 0;
   for (int i = 0; i < count && n < 3; i++) {

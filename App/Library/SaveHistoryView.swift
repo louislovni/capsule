@@ -58,7 +58,7 @@ struct SaveHistoryView: View {
                     }
                 }
             }
-            .navigationTitle(PokedexStore.gameTitle(game.name))
+            .navigationTitle(DexStore.gameTitle(game.name))
             .capsuleScreen()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

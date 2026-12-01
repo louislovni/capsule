@@ -107,7 +107,7 @@ struct pd_gb_team {
     struct pd_gb_mon mons[6];
 };
 extern const struct pd_gb_team pd_gb_teams_yellow[], pd_gb_teams_red[], pd_gb_teams_blue[], pd_gb_teams_yellow_legacy[];
-// Gen 1's wild Pokémon by wCurMap (GuideGen1Gen.kt's WILD tables, the app's Gen1World): grass / cave and surfing slots
+// Gen 1's wild monster by wCurMap (GuideGen1Gen.kt's WILD tables, the app's Gen1World): grass / cave and surfing slots
 // (level, species; WildMonEncounterSlotChances' odds by slot), the super rod's (percent of a cast, species, level); the old
 // and good rods are the same everywhere there's water. map -1 ends.
 struct pd_gb_wild {
@@ -122,7 +122,7 @@ extern const struct pd_gb_fish pd_gb_old_rod_yellow_legacy, pd_gb_good_rod_yello
 // Crystal (GuideCrystalGen.kt, the app's CrystalWorld), by wMapGroup << 8 | wMapNumber: grass / cave slots per time of day
 // (morning, day, night: 7 each, rates apiece), surfing (3 slots, levels up to +4), the map's fish group and rock smash
 // set; the fish groups' OLD / GOOD / SUPER ROD rows (odds of 256, species, level; species 0 = a time-of-day group whose
-// day / night Pokémon pd_gb_time_fish_crystal holds, by the level byte), the rock sets' rows (percent, species, level).
+// day / night monster pd_gb_time_fish_crystal holds, by the level byte), the rock sets' rows (percent, species, level).
 struct pd_gb2_wild {
     int32_t key;
     uint8_t rates[3], grass[21][2];

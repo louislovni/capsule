@@ -255,7 +255,7 @@ int pk_battle_menu_sign_why(void);
  * while they agree: never mid-fade). 1 = done, 0 = not now (ask again on a later frame). */
 int pk_look_refresh(struct mCore* core, const uint8_t* pal);
 
-/** FOLLOWER: the Pokémon's six 32x32 frames (south, south step, north, north step, west, west step: 3072 bytes) and its
+/** FOLLOWER: the monster's six 32x32 frames (south, south step, north, north step, west, west step: 3072 bytes) and its
  * palette (32 bytes); NULL = none. Any thread before the frame, emu thread in practice. */
 void pk_follower_set(const uint8_t* frames, const uint8_t* pal);
 
@@ -287,7 +287,7 @@ int pk_wide_lights(int x0, int y0, int x1, int y1, int* out, int max);
 // Capsule: the map's items - out: item, kind (0 a ball, 1 hidden, 2 a person's gift), taken (1 / 0); their count.
 int pk_wide_items(struct mCore* core, int* out, int max);
 
-/** BATTLE SPRITES: the OAM entries drawing these tile numbers (a battle's Pokémon) are left out of the frames from the
+/** BATTLE SPRITES: the OAM entries drawing these tile numbers (a battle's monster) are left out of the frames from the
  * next on (n = 0: none); pk_wide_battle_seen gives where each was in the last frame: tile, centre x, y (GBA screen
  * pixels), w, h, and its affine x / y scale (256 = 1), 7 ints an entry. A frontend draws its own pictures there.
  * centres: per battler, its sprite's centre while the game keeps it invisible (0x7FFF, 0x7FFF while not, or NULL): a
@@ -363,7 +363,7 @@ enum {
 };
 int pk_wide_last_battle_ways(void);
 
-/** The Game Boy's EXPAND (pk_wide_gb.c: Pokémon Yellow's overworld past its 160 x 144 screen). Every pk_wide_* call
+/** The Game Boy's EXPAND (pk_wide_gb.c: monster Yellow's overworld past its 160 x 144 screen). Every pk_wide_* call
  * above hands over to these while a Game Boy game is configured; the frame is then 160 x 144 and the views are in its
  * pixels. */
 #define PK_WIDE_GB_W 160

@@ -11,7 +11,7 @@ struct mCore;
 int pk_coop_on_free_field(struct mCore* core);
 
 // What a joined battle needs to know. 0 = not joinable, 1 = an ordinary wild battle, 2 = two trainers' battle, 3 = one trainer with
-// two or more Pokemon (never a one-Pokemon trainer: no co-op); always 0
+// two or more monster (never a one-monster trainer: no co-op); always 0
 // unless pk_coop_battle_starting().
 int pk_coop_join_kind(struct mCore* core);
 // The opponent ids [A, B] of a kind-2 battle, [A, 0] of a kind-3 one (both 0 otherwise).

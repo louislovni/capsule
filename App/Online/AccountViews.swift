@@ -79,7 +79,7 @@ struct AccountView: View {
             }
             .disabled(account.busy)
         } footer: {
-            Text("Ton compte sert à ajouter des amis avec un code et à échanger des Pokémon de ta banque à distance. Seuls ton prénom et ton code ami sont visibles des autres joueurs.")
+            Text("Ton compte sert à ajouter des amis avec un code et à échanger des monstres de ta banque à distance. Seuls ton prénom et ton code ami sont visibles des autres joueurs.")
         }
     }
 
@@ -395,7 +395,7 @@ struct RemoteTradeView: View {
                     if let mine = trade.myOffer {
                         BankEntryRow(entry: mine)
                     } else {
-                        Label("Choisir un Pokémon", systemImage: "plus.circle")
+                        Label("Choisir un monstre", systemImage: "plus.circle")
                     }
                 }
                 .disabled(bank.entries.isEmpty)
@@ -403,7 +403,7 @@ struct RemoteTradeView: View {
                 Text("Tu donnes")
             } footer: {
                 if bank.entries.isEmpty {
-                    Text("Ta banque est vide : dépose d'abord un Pokémon depuis la boîte d'un jeu.")
+                    Text("Ta banque est vide : dépose d'abord un monstre depuis la boîte d'un jeu.")
                 }
             }
 
@@ -446,7 +446,7 @@ struct RemoteTradeView: View {
         switch (trade.iConfirmed, trade.theyConfirmed) {
         case (true, false): return "En attente de \(trade.friendName)… Tu peux quitter cet écran : l'échange reste dans « Échanges en cours »."
         case (false, true): return "\(trade.friendName) a validé : à toi."
-        default: return "L'échange se fait quand vous avez validé tous les deux. Changer de Pokémon annule les validations."
+        default: return "L'échange se fait quand vous avez validé tous les deux. Changer de monstre annule les validations."
         }
     }
 }

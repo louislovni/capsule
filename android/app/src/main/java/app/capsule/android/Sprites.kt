@@ -26,7 +26,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** The Pokédex's pictures: the same as the iPhone's (PokedexStore.sprite, the Black / White sprites of the PokeAPI
+/** The Pokédex's pictures: the same as the iPhone's (DexStore.sprite, the Black / White sprites of the PokeAPI
  * sprites project), fetched once and kept in the app's cache folder; none ships with the app. */
 object Sprites {
     private const val BASE = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/"
@@ -71,9 +71,9 @@ object Sprites {
     }
 }
 
-/** A Pokémon's sprite, pixel-sharp; [known] false draws its silhouette (seen, not caught). Nothing while it loads. */
+/** A creature's sprite, pixel-sharp; [known] false draws its silhouette (seen, not caught). Nothing while it loads. */
 @Composable
-fun PokemonSprite(dex: Int, modifier: Modifier = Modifier, shiny: Boolean = false, known: Boolean = true) {
+fun MonSprite(dex: Int, modifier: Modifier = Modifier, shiny: Boolean = false, known: Boolean = true) {
     val context = LocalContext.current
     var image by remember(dex, shiny) { mutableStateOf(Sprites.cached(dex, shiny)) }
     LaunchedEffect(dex, shiny) { if (image == null) image = Sprites.load(context, dex, shiny) }

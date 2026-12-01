@@ -667,7 +667,7 @@ struct GameView: View {
     }
 
     /// AMBIANCE's page: the weather and lights over the picture, HeartGold's weather (the game's own, or coming and going
-    /// by itself), Black / White's seasons and the following Pokémon.
+    /// by itself), Black / White's seasons and the following creature.
     @ViewBuilder
     private var ambienceMenu: some View {
         let noCart = DSWeather.cartURL() == nil
@@ -726,12 +726,12 @@ struct GameView: View {
                 Label("Saisons", systemImage: "leaf")
             }
             .pickerStyle(.menu)
-            // HeartGold / SoulSilver's following Pokémon: the party's lead walks behind the player.
+            // HeartGold / SoulSilver's following creature: the party's lead walks behind the player.
             Toggle(isOn: Binding(get: { follower }, set: { on in
                 follower = on
                 session.setFollower(on)
             })) {
-                Label(noCart ? "Pokémon qui suit (ajoute HeartGold/SoulSilver)" : "Pokémon qui suit", systemImage: "pawprint")
+                Label(noCart ? "Monstre qui suit (ajoute la cartouche DS)" : "Monstre qui suit", systemImage: "pawprint")
             }
             .disabled(noCart)
         }
@@ -766,7 +766,7 @@ struct GameView: View {
                 .font(.largeTitle)
             Text("Ce fichier n'a pas pu être lancé")
                 .font(.headline)
-            Text("Vérifie qu'il s'agit bien d'une ROM Game Boy Advance (.gba), Game Boy (.gb), Game Boy Color (.gbc) ou Nintendo DS (.nds), non compressée.")
+            Text("Vérifie qu'il s'agit bien d'une ROM GBA (.gba), Game Boy (.gb), Game Boy Color (.gbc) ou DS (.nds), non compressée.")
                 .font(.subheadline)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)

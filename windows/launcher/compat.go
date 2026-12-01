@@ -277,7 +277,7 @@ func writeCompat(dir string) error {
 			row("G", mark+m.file, "Reconnu : "+m.match.name()+`\n`+compatDetails(*m.match, owned, m.sha))
 		}
 	}
-	for _, c := range []struct{ id, name string }{{"GBA", "GAME BOY ADVANCE"}, {"GB", "GAME BOY / COLOR"}, {"DS", "NINTENDO DS"}} {
+	for _, c := range []struct{ id, name string }{{"GBA", "GAME BOY ADVANCE"}, {"GB", "GAME BOY / COLOR"}, {"DS", "DS"}} {
 		var list []compatGame
 		for _, g := range file.Games {
 			if g.Console == c.id {

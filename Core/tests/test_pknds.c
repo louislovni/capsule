@@ -1,6 +1,6 @@
 /* Tests of the DS (generations 4 and 5) structure and save code.
  *
- * Sample Pokemon in tests/data come from PKHeX's test suite (GPL v3); they are
+ * Sample creature in tests/data come from PKHeX's test suite (GPL v3); they are
  * stored decrypted, so they are encrypted here the way the games store them.
  * Saves are synthetic: built with the layouts and checksums, then checked
  * against an independent reading of the bytes.
@@ -315,7 +315,7 @@ int main(void) {
 	test_samples(mon4, mon5);
 	test_gen4(&kPt, mon4);
 	test_gen4(&kHGSS, mon4);
-	/* A generation 5 Pokemon is refused by a generation 4 save. */
+	/* A generation 5 creature is refused by a generation 4 save. */
 	uint8_t* sav = make_gen4(&kPt, 0);
 	PKNDSSave* s = pk_nds_save_open(sav, PK_NDS_SAVE_SIZE, NULL);
 	CHECK(s && pk_nds_put_box_mon(s, 0, 0, mon5) == PK_ERR_INVALID_MON);

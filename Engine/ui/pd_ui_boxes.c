@@ -1,6 +1,6 @@
 // BOXES (BoxesScreen.kt): the PC's boxes read live, drawn in our own pieces in the PC's colours (PcColors, BoxWallpapers,
-// from FireRed's and Emerald's screens): the PKMN DATA panel on the left, the box on the right, its 30 Pokémon over its
-// wallpaper. A box Pokémon's summary has the PC's button: WITHDRAW, or SWAP with six in the party; a party one's DEPOSIT.
+// from FireRed's and Emerald's screens): the PKMN DATA panel on the left, the box on the right, its 30 monster over its
+// wallpaper. A box monster's summary has the PC's button: WITHDRAW, or SWAP with six in the party; a party one's DEPOSIT.
 #include <stdio.h>
 #include <string.h>
 
@@ -180,7 +180,7 @@ static void panel(struct pd_canvas* c, const struct pd_game* g, const struct pd_
 static const struct pd_mon* column[PD_PARTY_SIZE];
 static int columnSlots[PD_PARTY_SIZE];
 
-// The summary's column: six of the box's Pokémon, the shown one among them.
+// The summary's column: six of the box's monster, the shown one among them.
 static int fill_column(const struct pd_boxes* b, int shown, int* at) {
     int all[PD_BOX_SLOTS], n = 0, here = 0;
     for (int i = 0; i < PD_BOX_SLOTS; i++) {
@@ -300,7 +300,7 @@ bool ui_boxes_act(struct pd_ui* ui, int id, const struct pd_snapshot* s) {
         }
         return true;
     }
-    // A party Pokémon's DEPOSIT, from the PARTY tab's summary.
+    // A party monster's DEPOSIT, from the PARTY tab's summary.
     if (ui->tab == PD_TAB_PARTY) {
         if (id == HIT_SUMMARY_PC) {
             ui->boxDepositing = true;

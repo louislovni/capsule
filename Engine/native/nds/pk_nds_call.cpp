@@ -157,7 +157,7 @@ const CallFns ORIGIN_HEARTGOLD = {
 };
 
 // Black (IRBO rev 0). There's no decomp, so these were traced in the running game with nds_dump's `watch` (the ARM9's
-// writes to the GameSystem's event, their registers and stack): the PC's furniture, a Pokémon Center nurse and FLY
+// writes to the GameSystem's event, their registers and stack): the PC's furniture, a monster Center nurse and FLY
 // from the party menu, each followed back to the function that made the event.
 //
 // Gen 5's GameSystem runs one GMEVENT at a time (+0x18). Every frame with none, GameSystem_Main calls its event check
@@ -173,7 +173,7 @@ struct Gen5Fns {
     u32 returnZero;       // an ARM9 `movs r0, #0; bx lr` (Thumb)
     u32 setEvent;         // GameSystem_SetEvent(gs, event): str r1, [r0, #0x18]
     u32 scriptEvent;      // (gs, script id, object, -): a field script's event (overlay 10) - the nurse's and the PC's
-    u32 pcScript;         // the Pokémon Center PC's script (what the field's check starts for A at Accumula's PC)
+    u32 pcScript;         // the monster Center PC's script (what the field's check starts for A at Accumula's PC)
     // FLDSKILL (overlay 10): the party menu fills a check work from the field map, asks the skill's test, then the
     // skill's event (the X menu's event changes into it). Skill 4 is FLY: its test = the zone allows flying (the zone
     // header's +0x1E bit 13; outdoors), its event flies to the zone in the use parameters' word - landing where the
@@ -610,7 +610,7 @@ static int gen5Action(const PkNdsCallMemory& mem, const PkNdsFieldGame* game, co
         return postGen5(mem, f, gs, o, false);
     }
     case PK_NDS_ACTION_FLY: {
-        // arg0 = the party slot of the Pokémon that flies, arg1 = the zone to fly to
+        // arg0 = the party slot of the monster that flies, arg1 = the zone to fly to
         PkNdsSkill sk = {};
         sk.initCheck = f.skillInitCheck;
         sk.canUse = f.skillCanUse;

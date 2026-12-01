@@ -38,7 +38,7 @@ static void tidy(const char* file, char* out, int len) {
     out[o] = 0;
 }
 
-// A cart in its No-Intro name ("Pokemon - FireRed Version (USA)", "Pocket Monsters - Ruby (Japan)") is retail; anything else
+// A cart in its No-Intro name ("monster - FireRed Version (USA)", "Pocket Monsters - Ruby (Japan)") is retail; anything else
 // the app knows by hash is a hack.
 static bool retail_entry(const struct pd_game_entry* e) {
     return !strncmp(e->file, "Pokemon - ", 10) || !strncmp(e->file, "Pocket Monsters - ", 18);
@@ -84,7 +84,7 @@ const struct pd_game_entry* lib_entry(const struct pd_library_game* g) {
     return e ? e : entry_by_file(g->file);
 }
 
-// A GBA Pokémon game's header code (BPR / BPG / BPE / AXV / AXP and the hacks' own few): one the app doesn't know by hash is
+// A GBA monster game's header code (BPR / BPG / BPE / AXV / AXP and the hacks' own few): one the app doesn't know by hash is
 // a hack (an unknown build, or a cart edited).
 static bool pokemon_code(const char* code) {
     static const char* const CODES[] = { "BPR", "BPG", "BPE", "AXV", "AXP", "MON", "PUV" };

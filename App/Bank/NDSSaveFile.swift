@@ -31,7 +31,7 @@ final class NDSSaveFile: PCStorage {
 
     var generation: Int { Int(pk_nds_save_generation(handle)) }
 
-    /// An hg-engine hack's save (Chaos Purple): 30 boxes, its own Pokémon past ARCEUS.
+    /// An hg-engine hack's save (Chaos Purple): 30 boxes, its own creature past ARCEUS.
     var isHgEngine: Bool { pk_nds_save_hg_engine(handle) }
 
     var gameFamily: String {
@@ -58,12 +58,12 @@ final class NDSSaveFile: PCStorage {
     var boxCount: Int { Int(pk_nds_box_count(handle)) }
 
     var footnote: String? {
-        var lines = ["Les Pokémon retirés vont dans la première place libre, en commençant par la boîte sélectionnée dans le jeu."]
+        var lines = ["Les monstres retirés vont dans la première place libre, en commençant par la boîte sélectionnée dans le jeu."]
         if generation == 5 && boxCount < 24 {
             lines.append("\(boxCount) boîtes sont débloquées pour l'instant : le jeu en ajoute quand elles se remplissent.")
         }
         if generation == 4 {
-            lines.append("Seuls les Pokémon de la 4e génération (jusqu'au n° 493) et leurs objets et capacités connus du jeu peuvent y entrer.")
+            lines.append("Seuls les monstres de la 4e génération (jusqu'au n° 493) et leurs objets et capacités connus du jeu peuvent y entrer.")
         }
         return lines.joined(separator: " ")
     }
@@ -113,7 +113,7 @@ final class NDSSaveFile: PCStorage {
         return (Int(box), Int(slot))
     }
 
-    /// What of this Pokémon the game doesn't have (a ROM hack's Pokémon, move, talent or item past the official
+    /// What of this creature the game doesn't have (a ROM hack's creature, move, talent or item past the official
     /// game's last one), or nil when it can go in. The saves the bank opens are the official games' layouts, so
     /// their limits are the official games'.
     private func missingFromGame(_ raw: Data) -> String? {
@@ -122,14 +122,14 @@ final class NDSSaveFile: PCStorage {
             pk_nds_mon_decode(Int32(generation), bytes.bindMemory(to: UInt8.self).baseAddress, raw.count, &mon)
         }
         guard decoded else { return nil }
-        // An hg-engine hack holds every official Pokémon, move and talent: the core checks what's left.
+        // An hg-engine hack holds every official creature, move and talent: the core checks what's left.
         if isHgEngine { return nil }
         let gen5 = generation == 5
         let lastSpecies = gen5 ? 649 : 493, lastMove = gen5 ? 559 : 467
         let lastAbility = gen5 ? 164 : 123, lastItem = gen5 ? 638 : 536
         let species = Int(mon.storedSpecies)
         if species > lastSpecies {
-            return "Ce Pokémon n'existe pas dans ce jeu."
+            return "Ce monstre n'existe pas dans ce jeu."
         }
         let moves = [mon.moves.0, mon.moves.1, mon.moves.2, mon.moves.3].map(Int.init)
         if let move = moves.first(where: { $0 > lastMove }) {
@@ -174,11 +174,11 @@ struct NDSSaveError: LocalizedError {
 
     var errorDescription: String? {
         switch Int(code) {
-        case Int(PK_ERR_SIZE): return "Ce fichier n'est pas une sauvegarde Pokémon DS (512 Ko attendus). Lance le jeu et sauvegarde une fois depuis son menu."
-        case Int(PK_ERR_NO_SLOT): return "Ce fichier n'a pas le format d'une sauvegarde Pokémon Diamant, Perle, Platine, HeartGold, SoulSilver, Noire, Blanche, Noire 2 ou Blanche 2, ou la partie n'a pas encore été sauvegardée. Par prudence, la banque n'y touche pas."
+        case Int(PK_ERR_SIZE): return "Ce fichier n'est pas une sauvegarde DS compatible (512 Ko attendus). Lance le jeu et sauvegarde une fois depuis son menu."
+        case Int(PK_ERR_NO_SLOT): return "Ce fichier n'a pas le format d'une sauvegarde DS compatible (4e ou 5e génération), ou la partie n'a pas encore été sauvegardée. Par prudence, la banque n'y touche pas."
         case Int(PK_ERR_CHECKSUM): return "Le PC de cette sauvegarde est abîmé (sommes de contrôle incorrectes). Par prudence, la banque n'y touche pas."
         case Int(PK_ERR_RANGE): return "Cette boîte n'est pas utilisable."
-        case Int(PK_ERR_INVALID_MON): return "Ce Pokémon ne peut pas aller dans ce jeu : il est illisible, ou lui-même, son objet ou une de ses capacités n'existe pas dans ce jeu."
+        case Int(PK_ERR_INVALID_MON): return "Ce monstre ne peut pas aller dans ce jeu : il est illisible, ou lui-même, son objet ou une de ses capacités n'existe pas dans ce jeu."
         case Int(PK_ERR_OCCUPIED): return "Plus de place dans les boîtes du PC."
         default: return "Erreur inconnue (\(code))."
         }
@@ -201,11 +201,11 @@ extension NDSSaveFile {
         }
     }
 
-    /// The game's own Pokédex: National numbers caught and seen.
-    func pokedexFlags() -> (caught: Set<Int>, seen: Set<Int>)? {
+    /// The game's own dex: National numbers caught and seen.
+    func dexFlags() -> (caught: Set<Int>, seen: Set<Int>)? {
         var caught = [UInt8](repeating: 0, count: Int(PK_DEX_FLAG_BYTES))
         var seen = caught
-        guard pk_nds_pokedex(handle, &caught, &seen) else { return nil }
+        guard pk_nds_dex(handle, &caught, &seen) else { return nil }
         func numbers(_ bits: [UInt8]) -> Set<Int> {
             var out = Set<Int>()
             for index in 0..<(bits.count * 8) where bits[index / 8] & (1 << (index % 8)) != 0 {
@@ -217,7 +217,7 @@ extension NDSSaveFile {
     }
 }
 
-/// A Pokémon the target game doesn't have: it stays in the bank.
+/// A creature the target game doesn't have: it stays in the bank.
 struct GameLacksError: LocalizedError {
     let reason: String
     var errorDescription: String? { reason + " Il reste dans la banque." }

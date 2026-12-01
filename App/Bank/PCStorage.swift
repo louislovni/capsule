@@ -1,6 +1,6 @@
 import Foundation
 
-/// A Pokémon in a PC box, ready to list.
+/// A creature in a PC box, ready to list.
 struct BoxedMon: Identifiable {
     let box: Int
     let slot: Int
@@ -26,7 +26,7 @@ struct BoxedMon: Identifiable {
 
 /// The PC boxes of one save file, whatever the generation.
 protocol PCStorage: AnyObject {
-    /// 1, 2 or 3. The bank only moves Pokémon between games of the same generation.
+    /// 1, 2 or 3. The bank only moves creature between games of the same generation.
     var generation: Int { get }
     var gameFamily: String { get }
     var summaryLine: String { get }
@@ -35,7 +35,7 @@ protocol PCStorage: AnyObject {
     var footnote: String? { get }
     func boxName(_ box: Int) -> String
     func listMons(inBox box: Int) -> [BoxedMon]
-    /// Puts a Pokémon (bank data) in the first free place. Returns where.
+    /// Puts a creature (bank data) in the first free place. Returns where.
     func deposit(_ raw: Data) throws -> (box: Int, slot: Int)
     func remove(_ mon: BoxedMon) throws
     func write() throws
@@ -93,7 +93,7 @@ final class GBSaveFile: PCStorage {
 
     var footnote: String? {
         let unusable = (0..<boxCount).filter { !pk_gb_box_usable(handle, Int32($0)) }
-        var lines = ["Boîte sélectionnée dans le jeu : \(boxName(currentBox)). Les Pokémon retirés y vont en priorité."]
+        var lines = ["Boîte sélectionnée dans le jeu : \(boxName(currentBox)). Les monstres retirés y vont en priorité."]
         if !unusable.isEmpty {
             lines.append("Les autres boîtes ne sont prêtes qu'après un premier changement de boîte dans le jeu : seule la boîte en cours est utilisable pour l'instant.")
         }
@@ -170,10 +170,10 @@ struct GBSaveError: LocalizedError {
 
     var errorDescription: String? {
         switch Int(code) {
-        case Int(PK_ERR_SIZE): return "Ce fichier n'est pas une sauvegarde Pokémon Game Boy (taille inattendue)."
-        case Int(PK_ERR_NO_SLOT): return "Ce fichier n'a pas le format d'une sauvegarde Pokémon Rouge, Bleu, Jaune, Or, Argent ou Cristal (version occidentale), ou la partie n'a pas encore été sauvegardée. Par prudence, la banque n'y touche pas."
+        case Int(PK_ERR_SIZE): return "Ce fichier n'est pas une sauvegarde Game Boy compatible (taille inattendue)."
+        case Int(PK_ERR_NO_SLOT): return "Ce fichier n'a pas le format d'une sauvegarde Game Boy compatible (1re ou 2e génération, version occidentale), ou la partie n'a pas encore été sauvegardée. Par prudence, la banque n'y touche pas."
         case Int(PK_ERR_RANGE): return "Cette boîte n'est pas utilisable."
-        case Int(PK_ERR_INVALID_MON): return "Ce Pokémon est illisible et ne peut pas être transféré."
+        case Int(PK_ERR_INVALID_MON): return "Ce monstre est illisible et ne peut pas être transféré."
         case Int(PK_ERR_OCCUPIED): return "Plus de place dans les boîtes du PC."
         default: return "Erreur inconnue (\(code))."
         }
@@ -195,11 +195,11 @@ extension GBSaveFile {
         }
     }
 
-    /// The game's own Pokédex: National numbers caught and seen.
-    func pokedexFlags() -> (caught: Set<Int>, seen: Set<Int>)? {
+    /// The game's own dex: National numbers caught and seen.
+    func dexFlags() -> (caught: Set<Int>, seen: Set<Int>)? {
         var caught = [UInt8](repeating: 0, count: Int(PK_DEX_FLAG_BYTES))
         var seen = caught
-        guard pk_gb_pokedex(handle, &caught, &seen) else { return nil }
+        guard pk_gb_dex(handle, &caught, &seen) else { return nil }
         func numbers(_ bits: [UInt8]) -> Set<Int> {
             var out = Set<Int>()
             for index in 0..<(bits.count * 8) where bits[index / 8] & (1 << (index % 8)) != 0 {

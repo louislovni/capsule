@@ -29,8 +29,8 @@
 #define PC_MONS_OFFSET 4
 #define PC_NAMES_OFFSET (PC_MONS_OFFSET + PK_BOX_COUNT * PK_BOX_SLOTS * PK_BOX_MON_SIZE)
 
-/* CFRU's expanded PC (Pokémon Unbound): the storage spans whole sections (0xFF0 bytes each, the last 0x450), its
- * Pokémon are 58-byte records in the clear (CompressedPokemon), 19 boxes in place (the other 6 are elsewhere, left
+/* CFRU's expanded PC (Unbound): the storage spans whole sections (0xFF0 bytes each, the last 0x450), its
+ * creature are 58-byte records in the clear (Compressedcreature), 19 boxes in place (the other 6 are elsewhere, left
  * alone). The bank sees them as ordinary 80-byte structures, converted both ways. */
 #define CFRU_CHUNK 0xFF0
 #define CFRU_LAST_CHUNK 0x450
@@ -455,7 +455,7 @@ size_t pk_save_write(const PKSave* save, uint8_t* out, size_t outSize) {
 	return save->size;
 }
 
-/* ---------- Team and Pokedex ---------- */
+/* ---------- Team and dex ---------- */
 
 int pk_save_party(const PKSave* save, uint8_t* out) {
 	if (!save || !out) return 0;
@@ -474,7 +474,7 @@ int pk_save_party(const PKSave* save, uint8_t* out) {
 	return n;
 }
 
-bool pk_save_pokedex(const PKSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]) {
+bool pk_save_dex(const PKSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]) {
 	if (!save) return false;
 	memset(caught, 0, PK_DEX_FLAG_BYTES);
 	memset(seen, 0, PK_DEX_FLAG_BYTES);

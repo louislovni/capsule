@@ -5,7 +5,7 @@ import UIKit
 
 /// What two phones say to each other during a trade.
 enum TradeMessage: Codable {
-    /// The Pokémon this side puts up (nil: none any more).
+    /// The creature this side puts up (nil: none any more).
     case offer(BankEntry?)
     /// This side agrees to give `mine` for `theirs`. Only counts while both offers are still those.
     case confirm(mine: UUID, theirs: UUID)
@@ -14,7 +14,7 @@ enum TradeMessage: Codable {
 }
 
 /// A trade with an iPhone nearby (Bluetooth / Wi-Fi, no server): both phones look for each
-/// other, one invites, the other accepts; each puts up a Pokémon from its bank, both confirm
+/// other, one invites, the other accepts; each puts up a creature from its bank, both confirm
 /// the same pair, and each bank swaps its own for the other's.
 final class TradeSession: NSObject, ObservableObject {
     enum Phase: Equatable {

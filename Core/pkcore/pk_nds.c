@@ -1,4 +1,4 @@
-/* Pokemon of the DS games (generations 4 and 5): the 136-byte structure and
+/* creature of the DS games (generations 4 and 5): the 136-byte structure and
  * the PC boxes of the save files.
  *
  * Layouts follow PKHeX (https://github.com/kwsch/PKHeX, GPL v3):
@@ -299,7 +299,7 @@ static const Gen4Layout kGen4[] = {
 	{PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, false},
 	{PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, false},
 	/* hg-engine over the US HeartGold (Chaos Purple): its bag grown, the general block to 0xFFA0; 30 boxes
-	 * (0x1000 each), then the current box (0x1E000) and the 30 names (0x1E008); the Pokedex at 0x14A8 (a bit per
+	 * (0x1000 each), then the current box (0x1E000) and the 30 names (0x1E008); the dex at 0x14A8 (a bit per
 	 * species id: caught +4, seen +0x400). Checked on a Chaos Purple save. */
 	{PK_NDS_HGSS, 0xFFA0, 0x10000, 0x1E4FC, 0x10, 0x64, true},
 };
@@ -490,7 +490,7 @@ bool pk_nds_box_mon(const PKNDSSave* s, int box, int slot, uint8_t* raw) {
 	return true;
 }
 
-/* What the game can hold: a newer Pokemon, move or item would break it. */
+/* What the game can hold: a newer creature, move or item would break it. */
 static bool fits_game(const PKNDSSave* s, const PKNDSMon* mon) {
 	unsigned maxItem, maxMove, maxAbility;
 	switch (s->game) {
@@ -503,7 +503,7 @@ static bool fits_game(const PKNDSSave* s, const PKNDSMon* mon) {
 	case PK_NDS_BW: maxItem = 632, maxMove = 559, maxAbility = 164; break;
 	default: maxItem = 638, maxMove = 559, maxAbility = 164; break;
 	}
-	/* A hack's Pokemon past ARCEUS (or one of its forms) only into a game of the same engine. */
+	/* A hack's creature past ARCEUS (or one of its forms) only into a game of the same engine. */
 	if (s->generation == 4 && !s->hgEngine && mon->storedSpecies > 493) return false;
 	if (mon->heldItem > maxItem || mon->ability > maxAbility) return false;
 	for (int i = 0; i < 4; ++i)
@@ -651,7 +651,7 @@ bool pk_nds_set_species(int generation, uint8_t* raw, uint16_t species, uint16_t
 	return true;
 }
 
-/* ---------- Team and Pokedex ---------- */
+/* ---------- Team and dex ---------- */
 
 int pk_nds_party(const PKNDSSave* s, uint8_t* out) {
 	if (!s || !out) return 0;
@@ -684,7 +684,7 @@ static void or_bits(uint8_t* out, const uint8_t* in, size_t bytes, size_t maxDex
 	for (size_t i = last + 1; i < PK_DEX_FLAG_BYTES; ++i) out[i] = 0;
 }
 
-bool pk_nds_pokedex(const PKNDSSave* s, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]) {
+bool pk_nds_dex(const PKNDSSave* s, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t seen[PK_DEX_FLAG_BYTES]) {
 	if (!s) return false;
 	memset(caught, 0, PK_DEX_FLAG_BYTES);
 	memset(seen, 0, PK_DEX_FLAG_BYTES);

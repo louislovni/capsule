@@ -1338,7 +1338,7 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
     snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
   }
   pd_settings_load(&settings, settingsPath);
-  settings.wildOff = false; // Capsule: WILD left the ring, so wild Pokémon are always on (none left switched off)
+  settings.wildOff = false; // Capsule: WILD left the ring, so wild monster are always on (none left switched off)
   pd_look_apply(&game, &settings); // DARK MODE (pd_game_detect applied the game's windows with no settings)
   autoRunFlip = 0;
   // A resident frontend loads the core again in the same process: nothing of the last game may survive.
@@ -1551,7 +1551,7 @@ static void hud_focus_start(void) {
 
 /* Capsule: PokeDaisy's companion off (retro_pd_companion_off). What would open it - X, a HUD part, the quick menu's row -
  * asks the frontend for its own companion instead (retro_pd_assist_request): tab 0 team (slot), 1 the place's wild
- * Pokemon, 2 the bag, 3 the map. */
+ * monster, 2 the bag, 3 the map. */
 static bool companionOff, hudHidden; /* hudHidden: the app draws its own HUD (retro_pd_hud_hidden) */
 static int assistReqTab = -1, assistReqSlot;
 static bool assist_instead(int tab, int slot) {
@@ -2825,7 +2825,7 @@ static struct {
 } bsMon[4];
 static bool bsDouble;
 static bool bsActive; /* drawn over the last frame: the canvas takes the slow path */
-/* Which battler sprites show a Pokémon (a trainer's picture doesn't), by the anims SetMultiuseSpriteTemplateToPokemon
+/* Which battler sprites show a monster (a trainer's picture doesn't), by the anims SetMultiuseSpriteTemplateToPokemon
  * gives them: a foe's gMonFrontAnimsPtrTable[species] (the table found in the ROM from a wild battle's foe, its first
  * pointer that fits), the player's side gAnims_MonPic (learnt as the first anims there that aren't the trainer's back
  * picture's, which a battle opens with). */
@@ -2860,7 +2860,7 @@ static bool bs_is_form(int species, int national) {
   return known[species] == 2;
 }
 
-/* gMonFrontAnimsPtrTable from a foe known to be a Pokémon: [anims] at [species]'s entry, every entry a ROM pointer. */
+/* gMonFrontAnimsPtrTable from a foe known to be a monster: [anims] at [species]'s entry, every entry a ROM pointer. */
 static void bs_find_front(uint32_t anims, int species) {
   // Capsule: a scan of the whole ROM (32 MB for a hack): once per anims, not every frame of a battle where it finds
   // nothing (FireRed and its hacks: one anims for every foe, no table) - that slowed a fast-forwarded battle to a crawl.
@@ -2930,7 +2930,7 @@ static void bs_after_run(void) {
     uint8_t type[4] = {0};
     pd_lr_read_memory(core, game.cfg->battleTypeFlags, type, 4);
     // A link battle (a joined co-op battle: four battlers, the two players' trainers' back pictures at the start) is
-    // animated too (only drawn here, the game runs the same): its Pokémon's back pictures are learnt at a pick only.
+    // animated too (only drawn here, the game runs the same): its monster's back pictures are learnt at a pick only.
     const bool link = type[0] & 0x02;
     // Capsule: the battle decided (a catch's nickname, the win's last words): the game's own pictures again (its
     // sprites move on their own then, the animated ones would stay where they were).
@@ -2961,7 +2961,7 @@ static void bs_after_run(void) {
       pk_wide_battle_hide(tiles, centres, 0);
       return;
     }
-    // Waiting for the player's pick: every battler's picture is its Pokémon's (a battle resumed from a state never
+    // Waiting for the player's pick: every battler's picture is its monster's (a battle resumed from a state never
     // showed the trainers), so what's learnt from the start can be learnt here too.
     int waitingFor = -1;
     enum pd_battle_state st = (bsMonBack && (bsFrontTable || bsMonFront)) ? PD_BATTLE_NONE
@@ -2973,7 +2973,7 @@ static void bs_after_run(void) {
         continue;
       if (!(pos[b] & 1) && !bsMonBack && ((!link && bsTrainerBack && anims[b] != bsTrainerBack) || picking))
         bsMonBack = anims[b];
-      // A wild battle's foe is its Pokémon from the start - but its first frames can hold another picture's anims: the
+      // A wild battle's foe is its monster from the start - but its first frames can hold another picture's anims: the
       // table is looked for again with each new anims (once each), and FireRed's one anims is only learnt at a pick.
       if ((pos[b] & 1) && !bsFrontTable && (!(type[0] & 0x08) || picking)) {
         bs_find_front(anims[b], sp[0] | sp[1] << 8);
@@ -3024,7 +3024,7 @@ static void bs_after_run(void) {
       if (!bws_has(national, bsMon[b].back))
         continue;
       if (bsMon[b].gap < 0) {
-        // The game's picture's lowest row: where its Pokémon stands (64 x 64, 4bpp, 1D).
+        // The game's picture's lowest row: where its monster stands (64 x 64, 4bpp, 1D).
         uint8_t px[2048];
         if (pd_lr_read_memory(core, 0x06010000u + tile * 32u, px, sizeof px)) {
           for (int row = 63; row >= 0 && bsMon[b].gap < 0; row--)
@@ -3185,7 +3185,7 @@ static int amb_dynamic(int season) {
   return r < 88 ? DSW_RAIN : DSW_STORM;
 }
 
-/* FOLLOWER: the cart HeartGold / SoulSilver's following Pokémon come from (empty: off), and which one is loaded. */
+/* FOLLOWER: the cart HeartGold / SoulSilver's following monster come from (empty: off), and which one is loaded. */
 static char followCart[1024];
 static int followKey = -1;
 static bool followShown;
@@ -3327,7 +3327,7 @@ static void amb_after_run(void) {
   }
   // The map's colours: in on the field outdoors (eased, mostly while a door's or a menu's fade comes back), off at once
   // elsewhere (a menu's own green windows are BG palettes too). A new season on the field fades the old one out first.
-  // In a battle outdoors its backdrop takes the season too (its grass, trees and the ground under the Pokémon).
+  // In a battle outdoors its backdrop takes the season too (its grass, trees and the ground under the monster).
   const bool battleOut = haveGame && PD_BE_IS_GBA() && wideSupported && snap.valid && snap.inBattle && !COMPANION_OVER &&
                          !quickOpen && amb_outdoors();
   const bool colours = season >= 0 && (field || battleOut);

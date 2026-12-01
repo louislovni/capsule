@@ -55,11 +55,11 @@ enum { PK_COOP_LINK_IDLE, PK_COOP_LINK_SETUP, PK_COOP_LINK_BATTLE, PK_COOP_LINK_
 // the blocks one direction sent, from 0: a block whose seq isn't the next one is a stale or lost one and is refused.
 enum {
     PK_COOP_LINKB_HEADER = 1,   // the link battler header (version signature 0x0300, health flags, Enigma berry)
-    PK_COOP_LINKB_PARTY,        // one to two of the sender's own Pokémon (100 bytes each), gPlayerParty's blocks
-    PK_COOP_LINKB_ENEMY,        // one to two of gEnemyParty's Pokémon (the master's are the ones that count)
+    PK_COOP_LINKB_PARTY,        // one to two of the sender's own monster (100 bytes each), gPlayerParty's blocks
+    PK_COOP_LINKB_ENEMY,        // one to two of gEnemyParty's monster (the master's are the ones that count)
     PK_COOP_LINKB_SEED,         // the recorded battle's RNG seed (4 bytes)
     PK_COOP_LINKB_BUFFER,       // one battle controller message: [buffer id][battler][attacker][target][u16 size][absent][effect][data]
-    PK_COOP_LINKB_MPARTY,       // the three Pokémon the party showcase screen shows of the sender (struct MultiPartnerMenuPokemon x 3)
+    PK_COOP_LINKB_MPARTY,       // the three monster the party showcase screen shows of the sender (struct MultiPartnerMenuPokemon x 3)
     PK_COOP_LINKB_COUNT
 };
 #define PK_COOP_LINK_WIRE_HEADER 4
@@ -97,7 +97,7 @@ void pk_coop_link_uninstall(struct mCore* core);                       // reset,
 const char* pk_coop_link_refused(void);
 int  pk_coop_link_installed(void);
 void pk_coop_link_forget(void);                                        // forgets it all without touching the core (the app's teardown already took the ROM changes out)
-// Starts the link battle from the field: the head patches in, the link players, the first three able Pokémon of the party
+// Starts the link battle from the field: the head patches in, the link players, the first three able monster of the party
 // (backed up, put back by reset), on the master the two AI trainers' parties, then the game's own CB2_InitBattle with the
 // tower multi's battle flags. 1 = the game is entering the link battle; 0 = refused or no pk_call-safe frame right now (nothing
 // changed: ask again on a later frame).
@@ -106,9 +106,9 @@ int  pk_coop_link_begin(struct mCore* core, const struct pk_coop_link_setup* set
 // + PK_COOP_LINK_BLOCK_MAX.
 int  pk_coop_link_take(struct mCore* core, uint8_t* out, int cap);
 // Writes a wire block into the game's receive buffer of the other player and sets its received flag: 1 = written; 0 = refused
-// (not in a link battle, a stale seq, a kind, size or content the game could never have sent - a Pokemon with a species, move, item or PP
+// (not in a link battle, a stale seq, a kind, size or content the game could never have sent - a monster with a species, move, item or PP
 // out of range, an egg, a controller answer the sender may not give: on the master the partner answers only for its own battler (2),
-// with an action 0-3, a move slot and target 0-3, or one of its own live Pokemon at party slot 3-5, never a command - or the game
+// with an action 0-3, a move slot and target 0-3, or one of its own live monster at party slot 3-5, never a command - or the game
 // hasn't read the last block yet: ask again). A refused block changes nothing in the game.
 int  pk_coop_link_give(struct mCore* core, const uint8_t* block, int size);
 int  pk_coop_link_state(struct mCore* core);                           // PK_COOP_LINK_*
@@ -128,11 +128,11 @@ void pk_coop_link_original_bytes(uint32_t addr, uint8_t* dst, int len);
 // Needs pk_coop_install (the join offer's rules, pk_coop_join_kind) and pk_coop_link_install.
 //
 // The host: 1 while its game is held where a joined battle is offered (Task_BattleStart running - the transition has usually
-// started by then, one frame in - two trainers, or one trainer with 2+ Pokemon) and the bridge is idle: the moment
+// started by then, one frame in - two trainers, or one trainer with 2+ monster) and the bridge is idle: the moment
 // pk_coop_battle_starting / the app's CoopGuards.hold freezes the frames at. They stay held until pk_coop_link_host_go or the app gives the offer up.
 int pk_coop_link_host_hold(struct mCore* core);
 // The host's start once the partner said yes (`partner` = the partner's name, gender and OT id; master / kind / trainer ids are
-// filled in here from the held battle): the task is destroyed, pk_coop_link_begin runs as the master (the first three able Pokemon,
+// filled in here from the held battle): the task is destroyed, pk_coop_link_begin runs as the master (the first three able monster,
 // the trainers' parties, two trainers' halves of gEnemyParty or one trainer's split 0 2 4 / 1 3 5), then gMain.savedCallback is the
 // script's CB2_EndTrainerBattle again and gTrainerBattleOpponent_A / _B are the real ids. 1 = the game enters the link battle;
 // 0 = refused, the held battle exactly as it was (flags, callbacks, ids, enemy party): it goes on as the game's own solo battle.
@@ -153,7 +153,7 @@ int  pk_coop_link_start_patches_in(struct mCore* core);
 void pk_coop_link_start_patches_out(struct mCore* core);
 extern int pk_coop_link_test_fail;   // headless tests only: begin refuses after it has written everything (mgba_dump linkforcefail)
 // Called by pk_coop_link_begin / reset: the real trainer ids into the game, a single trainer's party split between the two foe
-// halves (master only; 1 = done, 0 = not a trainer with 2+ Pokemon), the host's saved values forgotten.
+// halves (master only; 1 = done, 0 = not a trainer with 2+ monster), the host's saved values forgotten.
 void pk_coop_link_start_ids(struct mCore* core, const struct pk_coop_link_setup* setup);
 int  pk_coop_link_start_single_party(struct mCore* core, pk_coop_call_fn call, uint16_t trainer);
 void pk_coop_link_start_forget(void);
@@ -161,7 +161,7 @@ void pk_coop_link_start_forget(void);
 // The wild kind's per-battle code patches (*in = how many went in); 1 = all in, 0 = nothing in (refused).
 int  pk_coop_link_wild_patches_in(struct mCore* core, int* in);
 void pk_coop_link_wild_patches_out(struct mCore* core, int* in);
-// The host's two wild Pokémon rolled from the map's table into gEnemyParty slots 0 and 3 (the rest zeroed): 1 = rolled.
+// The host's two wild monster rolled from the map's table into gEnemyParty slots 0 and 3 (the rest zeroed): 1 = rolled.
 int  pk_coop_link_wild_roll(struct mCore* core, pk_coop_call_fn call);
 // ---- task 6: story battles (pk_coop_link_story.c) ----
 // The story RAM (outside the bridge's area: begin zeroes that): state, the picked slots, the pick script (scripts/coop_link_emerald.s).
@@ -199,10 +199,10 @@ void pk_coop_link_drop_tick(struct mCore* core);
 // the game leaves the battle loop (the field has allocated nothing yet); a later poll leaks that battle's screens instead (pk_coop_link_drop_leaks counts them).
 int pk_coop_link_drop_leaks(struct mCore* core);
 // --- task 4: EXP, the BAG and catching in a joined link battle (pk_coop_link_rewards.c; scripts/coop_link_emerald.s's `task 4` block) ---
-// begin puts the rewards' patches in with the link's, reset takes them out. With them, a foe that faints gives each side's Pokémon a
-// single battle's full EXP (the master gives a partner Pokémon's EXP to its own copy too, the partner's game to its own), items
+// begin puts the rewards' patches in with the link's, reset takes them out. With them, a foe that faints gives each side's monster a
+// single battle's full EXP (the master gives a partner monster's EXP to its own copy too, the partner's game to its own), items
 // can be used from the BAG (a medicine / X item of the partner's: from the partner's own bag, applied to the master's copy of the
-// Pokémon as well), and a ball is thrown at the one wild foe left (two foes up, or the wrong one: refused, the ball stays in the bag).
+// monster as well), and a ball is thrown at the one wild foe left (two foes up, or the wrong one: refused, the ball stays in the bag).
 // A catch isn't put in a party or box of the temporary link party: it waits in the rewards' RAM for pk_coop_link_caught.
 #define PK_COOP_LINK_REWARDS 0x0203E400u     // struct pk_coop_link_rewards, inside the bridge's RAM (zeroed with it)
 struct pk_coop_link_rewards {
@@ -210,10 +210,10 @@ struct pk_coop_link_rewards {
     uint8_t caughtBy;      // 0 nothing caught, 1 the host threw the ball, 2 the partner did
     uint8_t patchesIn;     // how many of the rewards' ROM patches are in (pk_coop_link_rewards_in)
     uint8_t swallowed;     // partner-made controller commands the partner's SendBlock swallowed (counted, not sent)
-    uint8_t boxFrames;     // the partner Pokemon's level-up box: frames since its last automatic A press
+    uint8_t boxFrames;     // the partner monster's level-up box: frames since its last automatic A press
     uint8_t thrower;       // who threw the ball being handled + 1 (the ball wrapper), for the catch commands
     uint8_t pad[3];
-    uint8_t caught[100];   // the caught foe's struct Pokemon, as the host's game had it (its nickname, its ball; no OT of the catcher's yet)
+    uint8_t caught[100];   // the caught foe's struct monster, as the host's game had it (its nickname, its ball; no OT of the catcher's yet)
     uint32_t otId[2];      // the host's and the partner's trainer ID (pk_coop_link_begin), whoever's game this is: what a catch is re-keyed to
 };
 // Called by begin once the link players are in: who is the master here, this game's trainer ID and the other player's.
@@ -222,7 +222,7 @@ int  pk_coop_link_rewards_in(struct mCore* core);            // 1 = in, 0 = refu
 void pk_coop_link_rewards_out(struct mCore* core);
 const char* pk_coop_link_rewards_refused(void);
 void pk_coop_link_rewards_original_bytes(uint32_t addr, uint8_t* dst, int len);   // like pk_coop_link_original_bytes, for its head patches
-// What was caught during the battle: 0 nothing, 1 the host's ball, 2 the partner's; the Pokémon's 100 bytes in `mon`. Read it before
+// What was caught during the battle: 0 nothing, 1 the host's ball, 2 the partner's; the monster's 100 bytes in `mon`. Read it before
 // pk_coop_link_reset (which zeroes the area); the catcher's own game gives it to itself after the battle (pk_coop_give_mon: its OT,
 // name and gender, the Pokédex) - never the other game.
 int  pk_coop_link_caught(struct mCore* core, uint8_t mon[100]);
@@ -235,7 +235,7 @@ struct pk_coop_link_merge {
     uint8_t count;     // the pre-battle party's size, put back
     uint8_t matched;   // how many of them came out of the battle (found by personality + OT id; the rest are the set-aside reserves)
     uint8_t leveled;   // bit i: original slot i went up a level in the battle (an evolution may be waiting)
-    uint8_t able;      // 1 = some Pokemon of the whole restored party can fight
+    uint8_t able;      // 1 = some monster of the whole restored party can fight
 };
 // The party back as a merge (see pk_coop_link.c); idempotent. Safe to call whenever; a battle that never ended merges what it has.
 void pk_coop_link_restore(struct mCore* core, struct pk_coop_link_merge* out);
@@ -244,12 +244,12 @@ int  pk_coop_link_drained(struct mCore* core);                    // 1 = every b
 // After every frame (the app takes its core lock around it like pk_coop_tick: it writes the game): the first frame the bridge is ENDED
 // (before the game's own IsPlayerDefeated / CB2_WhiteOut look at the party) it snapshots the outcome and merges the party back; from then on
 // each frame the game is on a free field it does the next step: the prize (WON, a TRAINERS battle: both trainers', no x2; SINGLE: that
-// trainer's own), the trainers' flags, one evolution scene per leveled Pokemon, a blackout (WON / RAN / caught with nothing in the whole
+// trainer's own), the trainers' flags, one evolution scene per leveled monster, a blackout (WON / RAN / caught with nothing in the whole
 // party able to fight; a LOST battle with an able reserve is no blackout). No result is ready until all of it ran.
 // MUST run after EVERY frame (a missed frame can miss the one before the game's own white-out check), under the core WRITE lock (it
 // writes game RAM and calls the game).
 void pk_coop_link_tick(struct mCore* core);
-int  pk_coop_link_mon_item(struct mCore* core, uint32_t mon);   // the held item of the struct Pokemon at `mon` (Amulet Coin check)
+int  pk_coop_link_mon_item(struct mCore* core, uint32_t mon);   // the held item of the struct monster at `mon` (Amulet Coin check)
 // The result, 16 bytes once the whole end ran, the party is back and the outbox is empty (so a reset loses nothing): returns 16, else 0.
 // [0] version 1; [1] outcome (gBattleOutcome: 1 won, 2 lost, 3 drew, 4 ran, 7 caught; 0 = the battle never reached its end);
 // [2] flags: b0 blackout (a white-out was started), b1 two trainers' battle, b2 link lost (no prize, no flags); [3] leveled bits (original slots);

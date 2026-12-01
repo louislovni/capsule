@@ -1,7 +1,7 @@
 // PokeDaisy — the Game Boy games' field actions: PC anywhere, FLY and WILD ENCOUNTERS on Yellow and Crystal
 // (GbField.kt has the games' side). Most of it is RAM the game reads itself (Crystal's queued map script, its
 // encounter cooldown, Yellow's fly warp and encounter rates), written between frames with pk_gb_write. Yellow's PC has
-// no such queue: it's the Pokémon Center PC's own text, which the game shows when the overworld loop calls
+// no such queue: it's the monster Center PC's own text, which the game shows when the overworld loop calls
 // PrintPredefTextID (in the text's ROM bank: through the game's Bankswitch) - pk_gb_call_at makes that call from the loop.
 
 #include "pk_gb_field.h"

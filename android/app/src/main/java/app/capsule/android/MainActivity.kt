@@ -75,7 +75,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The library: the games copied into Capsule, as cartridges; + adds some (a ROM or a .zip), a long press opens its PC (the bank) or removes it.
- * The bar: the bank, the Pokédex and the Capsule account (the iPhone's), whose saves and bank follow it. */
+ * The bar: the bank, the dex and the Capsule account (the iPhone's), whose saves and bank follow it. */
 class MainActivity : ComponentActivity() {
     private lateinit var library: GameLibrary
 
@@ -166,10 +166,10 @@ class MainActivity : ComponentActivity() {
                 val bank = remember(bankVersion) { BankStore.get(this@MainActivity).entries.size }
                 Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        HomeTile(Icons.Filled.MenuBook, "Pokédex", "$caught / ${Dex.MAX}", caught / Dex.MAX.toFloat(), Modifier.weight(1f)) {
+                        HomeTile(Icons.Filled.MenuBook, "Encyclopédie", "$caught / ${Dex.MAX}", caught / Dex.MAX.toFloat(), Modifier.weight(1f)) {
                             BankActivity.open(this@MainActivity, BankActivity.SCREEN_DEX)
                         }
-                        HomeTile(Icons.Filled.Inventory2, "Banque", when (bank) { 0 -> "La banque est vide"; 1 -> "1 Pokémon en banque"; else -> "$bank Pokémon en banque" },
+                        HomeTile(Icons.Filled.Inventory2, "Banque", when (bank) { 0 -> "La banque est vide"; 1 -> "1 monstre en banque"; else -> "$bank monstres en banque" },
                             null, Modifier.weight(1f)) { BankActivity.open(this@MainActivity, BankActivity.SCREEN_BANK) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** The home screen's Pokédex, bank, co-op and account tiles. */
+    /** The home screen's dex, bank, co-op and account tiles. */
     @Composable
     private fun HomeTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, progress: Float?,
                          modifier: Modifier, onClick: () -> Unit) {

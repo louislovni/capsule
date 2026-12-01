@@ -3,13 +3,13 @@
 // can't be used", no balls); for a joined battle each is allowed and made right for two games, one of which only plays the other's
 // battle (the master, the host's game, runs the engine; the partner's game runs its own player's controller):
 //
-//   EXP    the skip of Cmd_getexp is lifted; each side's Pokémon get a single battle's full EXP (the master's wrapper of Cmd_getexp),
-//          the partner's Pokémon get theirs in the partner's game (its controller) and in the master's copy of them (so the level-up
-//          text and the stats are right); a partner Pokémon's moves are learned in the partner's own game, after the battle;
+//   EXP    the skip of Cmd_getexp is lifted; each side's monster get a single battle's full EXP (the master's wrapper of Cmd_getexp),
+//          the partner's monster get theirs in the partner's game (its controller) and in the master's copy of them (so the level-up
+//          text and the stats are right); a partner monster's moves are learned in the partner's own game, after the battle;
 //   BAG    the refusal is lifted; the item comes out of the bag of the game whose player used it; a partner's medicine / X item is
-//          applied to the master's copy of its Pokémon by the master's engine as well;
-//   CATCH  a ball goes only at the one wild foe that is left (the game's own refusal for a ball at a trainer's Pokémon stays); the
-//          caught Pokémon waits in the rewards' RAM (pk_coop_link_caught), to be given to the thrower's own game after the battle.
+//          applied to the master's copy of its monster by the master's engine as well;
+//   CATCH  a ball goes only at the one wild foe that is left (the game's own refusal for a ball at a trainer's monster stays); the
+//          caught monster waits in the rewards' RAM (pk_coop_link_caught), to be given to the thrower's own game after the battle.
 //
 // Everything is a ROM change through pk_cheats (so the Poller's hash and RetroAchievements' still see the file's bytes) that goes in
 // with the bridge's own (begin) and out with them (reset): two literals of the engine's battle-type tests, one instruction, three
@@ -83,7 +83,7 @@ struct rw_patch {
       COOP_EM_ItemUseInBattle_PPRecovery | 1u, COOP_EM_LINK_ENTRY_PPITEM | 1u, 4 }
 _Static_assert(COOP_EM_PP_ITEM_COUNT == 5, "sRwPatches lists five PP items");
 static const struct rw_patch sRwPatches[] = {
-    // The engine's battle-type tests: no EXP / "items can't be used" for a link battle or a Frontier one; a Pokémon of slots 3-5 is
+    // The engine's battle-type tests: no EXP / "items can't be used" for a link battle or a Frontier one; a monster of slots 3-5 is
     // never boosted as a traded one (it is not traded in its own game)
     { COOP_EM_RW_GETEXP_SKIP_MASK, COOP_EM_RW_GETEXP_SKIP_MASK_ORIG, COOP_EM_RW_GETEXP_SKIP_MASK_NEW, 4 },
     { COOP_EM_RW_BAG_MASK, COOP_EM_RW_BAG_MASK_ORIG, COOP_EM_RW_BAG_MASK_NEW, 4 },
@@ -202,7 +202,7 @@ int pk_coop_link_caught(struct mCore* core, uint8_t mon[100]) {
         return 0;
     }
     for (uint32_t b = 0; b < 100; b++) mon[b] = (uint8_t) core->busRead8(core, RWRAM(caught) + b);
-    // (The foe is a stranger's Pokémon) (its OT ID keys its encrypted substructures: personality ^ OT ID). The game that gives it to
+    // (The foe is a stranger's monster) (its OT ID keys its encrypted substructures: personality ^ OT ID). The game that gives it to
     // itself (GiveMonToPlayer) writes its own trainer's ID, name and gender into it - which only keeps it readable when that ID is
     // already the one the substructures are keyed by - so it is made the catcher's first: OT ID changed, every substructure word
     // XORed with old ^ new (the checksum, the sum of the decrypted words, holds). The trainer IDs are the ones begin was given (the

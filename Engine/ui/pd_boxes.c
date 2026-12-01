@@ -152,7 +152,7 @@ void pd_boxes_read(struct pd_boxes* b, const struct pd_game* g, pd_read_fn read,
             if (cfru) {
                 if (!decode_cfru(g, r, m)) continue;
             } else {
-                // The record is a struct Pokemon's first part: the party fields read as nothing.
+                // The record is a struct monster's first part: the party fields read as nothing.
                 static uint8_t mon[128];
                 memset(mon, 0, sizeof(mon));
                 memcpy(mon, r, (size_t) rec);

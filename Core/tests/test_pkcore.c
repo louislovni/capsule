@@ -203,7 +203,7 @@ static void test_save(void) {
 	uint8_t* pc = calloc(1, 33744);
 	memset(file, 0xFF, SIZE);
 
-	/* Box 3 is called "BOITE 4"; one Pokemon in box 0 slot 0 and one in box 13 slot 29. */
+	/* Box 3 is called "BOITE 4"; one creature in box 0 slot 0 and one in box 13 slot 29. */
 	const uint8_t boxName[] = { 0xBC, 0xC9, 0xC3, 0xCE, 0xBF, 0x00, 0xA5, 0xFF, 0xFF };
 	memcpy(pc + 4 + 420 * 80 + 3 * 9, boxName, 9);
 	uint8_t monA[80], monB[80], monC[80];

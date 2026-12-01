@@ -27,7 +27,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Capsule cherche les appareils proches pour échanger des Pokémon entre banques et pour jouer à deux.</string>
+	<string>Capsule cherche les appareils proches pour échanger des monstres entre banques et pour jouer à deux.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_capsule-trade._tcp</string>

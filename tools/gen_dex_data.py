@@ -3,9 +3,9 @@
 height, weight, category, abilities, evolutions and where to catch them in the
 generation 1-5 games. Source: PokeAPI's CSV files (BSD 3-Clause), https://github.com/PokeAPI/pokeapi
 
-    python3 tools/gen_pokedex_data.py /path/to/pokeapi/data/v2/csv
+    python3 tools/gen_dex_data.py /path/to/pokeapi/data/v2/csv
 
-writes windows/launcher/ui/data/pokedex-data.json (the PC window) and App/Pokedex/pokedex-data.json (the app).
+writes windows/launcher/ui/data/dex-data.json (the PC window) and App/Dex/dex-data.json (the app).
 """
 import csv
 import json
@@ -184,7 +184,7 @@ def main(base):
     }
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    for path in ("windows/launcher/ui/data/pokedex-data.json", "App/Pokedex/pokedex-data.json"):
+    for path in ("windows/launcher/ui/data/dex-data.json", "App/Dex/dex-data.json"):
         with open(os.path.join(root, path), "w", encoding="utf-8") as f:
             f.write(text)
     print(f"{len(out)} species, {len(text) // 1024} KiB")

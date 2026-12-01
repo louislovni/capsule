@@ -189,7 +189,7 @@ enum pd_battle_state pd_battle_state_read(const struct pd_config* cfg, pd_read_f
 // become spaces and control codes are skipped.
 void pd_gen3_text(const uint8_t* src, size_t maxLen, char* out, size_t outLen);
 
-// Decodes one struct Pokemon (100 bytes); false for an empty slot.
+// Decodes one struct monster (100 bytes); false for an empty slot.
 bool pd_decode_party_mon(const uint8_t* raw, struct pd_mon* out);
 // ... by a config's layout (struct pd_party_layout; a plaintext box where the checksum fails).
 bool pd_decode_party_mon_l(const uint8_t* raw, const struct pd_party_layout* l, struct pd_mon* out);

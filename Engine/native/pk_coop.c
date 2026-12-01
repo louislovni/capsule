@@ -25,7 +25,7 @@ static const struct { const char* name; uint32_t addr, crc; } sCoopCrcs[] = {
     COOP_FN(CB2_EvolutionSceneUpdate),
     COOP_FN(CB2_InitBattle),
     COOP_FN(ScriptContext_SetupScript),   // the story lock's and the story join's hook
-    COOP_FN(GetMonData),                  // a joined wild battle's second Pokemon is rolled by the game's own functions
+    COOP_FN(GetMonData),                  // a joined wild battle's second monster is rolled by the game's own functions
     COOP_FN(TryGenerateWildMon),
     COOP_FN(GetCurrentMapWildMonHeaderId),
 #undef COOP_FN

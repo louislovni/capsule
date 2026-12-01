@@ -568,7 +568,7 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
     }
 
     /** The bank: the cloud's merged in when it changed since the last sync; this one goes up when the cloud's lacks
-     * something of it (a Pokémon, or one gone). */
+     * something of it (a creature, or one gone). */
     private fun Store.syncBank(bank: BankStore, doc: Doc?, manifest: JSONObject): String? {
         var line: String? = null
         var cloudHasAll = false

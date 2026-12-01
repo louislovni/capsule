@@ -1,7 +1,7 @@
 /* PokeDaisy - PC anywhere, FLY and WILD ENCOUNTERS on the Game Boy games: a C port of the app's GbField.kt (Red / Blue,
  * Yellow in five languages, PureRed / PureBlue 2.7.6, Crystal rev 0 / rev 1 / AU), each the game's own way in:
  *
- * - Gen 1: the PC is the Pokemon Center PC tile's routine, called through the game's Bankswitch from its overworld loop
+ * - Gen 1: the PC is the monster Center PC tile's routine, called through the game's Bankswitch from its overworld loop
  *   right after the frame wait (pk_gb_call_at); FLY is what the town map's A leaves for the loop (the destination, its
  *   fly-warp bits, Yellow's Pikachu hidden); encounters roll against the map's grass / water rates, held at 0 and put
  *   back from the map's wild data in ROM.

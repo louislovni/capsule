@@ -15,7 +15,7 @@ struct quick_item {
   bool off;          // WILD ENCOUNTERS switched off: an OFF tag (QuickTile's)
   bool lit;          // FF running
   const char *why;   // why it can't run now (dimmed), or NULL
-  int species;       // FLY's icon: the Pokémon that would carry the player (0 = none)
+  int species;       // FLY's icon: the monster that would carry the player (0 = none)
   int item;          // REPEL's / BIKE's icon: the bag's own item (0 = none)
   const char *label; // in place of the action's name (BIKE's GET OFF while riding), or NULL
 };
