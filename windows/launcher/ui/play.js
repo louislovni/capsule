@@ -371,8 +371,8 @@ const game = (() => {
     return [
       { key: "look", name: "Rendu de l'image", value: (LOOKS.find((l) => l[0] === opts.look) || LOOKS[0])[1], hint: fx ? "" : "Demande WebGL 2" },
       { key: "difficulty", name: "Difficulté des dresseurs", value: DIFFICULTIES[opts.difficulty || 0],
-        hint: ["Comme le jeu", "IV au maximum, le dresseur ouvre avec son meilleur monstre contre le tien, pas de changement quand le sien tombe",
-          "Pareil, plus des EV sur leurs meilleures stats"][opts.difficulty || 0] + " · jeux GBA d'origine" },
+        hint: ["Comme le jeu", "IV au maximum, le dresseur ouvre avec son meilleur monstre contre le tien, pas de changement quand le sien tombe, champions d'arène +50 % de l'écart avec ton niveau le plus haut",
+          "Pareil, plus des EV sur leurs meilleures stats, champions d'arène +75 % de l'écart"][opts.difficulty || 0] + " · jeux GBA d'origine" },
       { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },

@@ -4,6 +4,9 @@
  * game would have sent the first of its list. The game's own AI picks its replacements by the same reasoning already
  * (GetMostSuitableMonToSwitchInto). The third generation's retail carts, any language; never a link, a co-op, a
  * Frontier or a tutorial battle, nor a wild one. Included by pd_libretro.c after pd_events.inc.
+ * A gym leader's monsters also come up towards the player's highest level: half the gap (DIFFICILE), three quarters
+ * (EXTRÊME), rounded up - a level 10 against a level 20 becomes 15, or 18. The leader is known by its trainer's entry
+ * in the cart's gTrainers (found once by its shape, then by the team the game just built from it) and its name.
  * And on both the battle style is SET (« Défini ») in a trainer battle: when its monster faints, the game doesn't offer
  * the player to switch. The player's own choice is put back as the battle ends.
  *   retro_pd_difficulty(level)  0 normal, 1 difficile, 2 extrême
@@ -133,6 +136,151 @@ static void df_battle_style(bool force) {
     core->busWrite8(core, sb2 + 0x15, (uint8_t)(b | 2));
 }
 
+/* GYM LEADERS. The cart's gTrainers, found once: the longest run of 0x28-byte entries that read as trainers (party
+ * flags, a name, up to 6 monsters, a party in the cart). 0 = not found. And the gym leaders' trainer class: the one most
+ * of the entries named as this region's leaders have (FireRed also names placeholder trainers after Hoenn's leaders,
+ * Emerald a trainer after Sabrina, and other trainers share a leader's name). */
+static uint32_t dfTrainers, dfTrainerCount;
+static int dfLeaderClass = -1;
+static const unsigned char *dfRom; /* the cart they were found in */
+static bool dfTrainersLooked;
+
+static uint32_t df_rom32(uint32_t off) { return off + 4 <= romLen ? (uint32_t)romData[off] | (uint32_t)romData[off + 1] << 8 | (uint32_t)romData[off + 2] << 16 | (uint32_t)romData[off + 3] << 24 : 0; }
+
+static bool df_trainer_ok(uint32_t off) {
+  if (off + 0x28 > romLen || romData[off] > 3)
+    return false;
+  uint32_t dbl = df_rom32(off + 0x18), ai = df_rom32(off + 0x1C), n = df_rom32(off + 0x20), party = df_rom32(off + 0x24);
+  if (dbl > 1 || ai > 0xFFFF || n > 6 || party < 0x08000000u || party - 0x08000000u >= romLen)
+    return false;
+  for (int i = 0; i < 12; i++)
+    if (romData[off + 4 + (uint32_t)i] == 0xFF)
+      return true;
+  return false;
+}
+
+static void df_trainer_name(uint32_t off, char out[16]);
+static bool df_leader_name(const char *name);
+
+static void df_find_trainers(void) {
+  dfTrainersLooked = true, dfTrainers = dfTrainerCount = 0, dfLeaderClass = -1, dfRom = romData;
+  if (!romData || romLen < 0x100000)
+    return;
+  for (uint32_t off = 0; off + 0x28 <= romLen; off += 4) {
+    if (!df_trainer_ok(off))
+      continue;
+    uint32_t n = 1;
+    while (df_trainer_ok(off + n * 0x28))
+      n++;
+    if (n > dfTrainerCount)
+      dfTrainers = off, dfTrainerCount = n;
+    off += (n - 1) * 0x28;
+  }
+  if (dfTrainerCount < 200) {
+    dfTrainers = dfTrainerCount = 0;
+    return;
+  }
+  int count[256] = {0}, most = 0;
+  for (uint32_t t = 0; t < dfTrainerCount; t++) {
+    char name[16];
+    df_trainer_name(dfTrainers + t * 0x28, name);
+    if (!df_leader_name(name))
+      continue;
+    int c = romData[dfTrainers + t * 0x28 + 1];
+    if (++count[c] > most)
+      most = count[c], dfLeaderClass = c;
+  }
+}
+
+/* The gym leaders' names as the carts write them (English, French; letters only, accents as their plain letter). */
+static const char *const DF_LEADERS_HOENN[] = {"ROXANNE", "BRAWLY", "WATTSON", "FLANNERY", "NORMAN", "WINONA",
+                                                "TATELIZA", "JUAN", "WALLACE", "BASTIEN", "VOLTERE", "ADRIANE",
+                                                "ALIZEE", "LEVYTATIA", NULL};
+static const char *const DF_LEADERS_KANTO[] = {"BROCK", "MISTY", "LTSURGE", "ERIKA", "KOGA", "SABRINA", "BLAINE",
+                                                "GIOVANNI", "PIERRE", "ONDINE", "MAJORBOB", "MORGANE", "AUGUSTE", NULL};
+
+static bool df_leader_name(const char *name) {
+  for (const char *const *l = ev_family() == EV_FRLG ? DF_LEADERS_KANTO : DF_LEADERS_HOENN; *l; l++)
+    if (!strcmp(name, *l))
+      return true;
+  return false;
+}
+
+/* A trainer entry's name, its letters only (the third generation's charset: A-Z, a-z, a few accented capitals). */
+static void df_trainer_name(uint32_t off, char out[16]) {
+  int n = 0;
+  for (int i = 0; i < 12 && n < 15; i++) {
+    uint8_t c = romData[off + 4 + (uint32_t)i];
+    if (c == 0xFF)
+      break;
+    if (c >= 0xBB && c <= 0xD4)
+      out[n++] = (char)('A' + c - 0xBB);
+    else if (c >= 0xD5 && c <= 0xEE)
+      out[n++] = (char)('A' + c - 0xD5);
+    else if (c >= 0x01 && c <= 0x03)
+      out[n++] = 'A';
+    else if (c == 0x04)
+      out[n++] = 'C';
+    else if (c >= 0x05 && c <= 0x08)
+      out[n++] = 'E';
+  }
+  out[n] = 0;
+}
+
+/* Is the team the game just built a gym leader's? Its trainer: the entry whose party reads as these monsters, in
+ * order (species, level); a party's monsters are 8 bytes each, 14 or 16 with their own moves (both read). */
+static bool df_is_leader(const struct df_mon team[6], const bool have[6]) {
+  if (!dfTrainersLooked || dfRom != romData)
+    df_find_trainers();
+  if (!dfTrainerCount)
+    return false;
+  int n = 0;
+  for (int i = 0; i < 6; i++)
+    n += have[i];
+  if (!n)
+    return false;
+  for (uint32_t t = 0; t < dfTrainerCount; t++) {
+    uint32_t off = dfTrainers + t * 0x28;
+    if (df_rom32(off + 0x20) != (uint32_t)n)
+      continue;
+    uint32_t party = df_rom32(off + 0x24) - 0x08000000u;
+    int flags = romData[off];
+    const int strides[3] = {(flags & 1) ? 16 : 8, (flags & 1) ? 14 : 8, 0};
+    for (int k = 0; k < 2 && strides[k]; k++) {
+      bool same = true;
+      for (int i = 0, j = 0; i < 6 && same; i++) {
+        if (!have[i])
+          continue;
+        uint32_t e = party + (uint32_t)(j++ * strides[k]);
+        if (e + 6 > romLen || romData[e + 2] != team[i].level ||
+            (int)(romData[e + 4] | romData[e + 5] << 8) != team[i].species)
+          same = false;
+      }
+      if (!same)
+        continue;
+      char name[16];
+      df_trainer_name(off, name);
+      return romData[off + 1] == dfLeaderClass && df_leader_name(name);
+    }
+  }
+  return false;
+}
+
+/* A gym leader's monster brought up towards the player's highest level: the gap times pct, rounded up; its EXP
+ * with it (its growth rate's for the level). */
+static void df_level_up(struct df_mon *m, int top, int pct) {
+  if (top <= m->level)
+    return;
+  int level = m->level + ((top - m->level) * pct + 99) / 100;
+  if (level > 100)
+    level = 100;
+  uint32_t exp = pd_save_exp_for(m->species, level);
+  if (exp)
+    df_put32(m->box.data + 4, exp);
+  m->level = level;
+  m->raw[0x54] = (uint8_t)level;
+}
+
 /* Each frame: a trainer battle that just made its team gets it strengthened, once. */
 static void df_after_frame(void) {
   if (!difficulty || !df_game()) {
@@ -180,6 +328,18 @@ static void df_after_frame(void) {
     return;
   }
   dfDone = sig;
+  // A gym leader: its team towards the player's highest level.
+  if (df_is_leader(team, have)) {
+    int top = 0;
+    for (int i = 0; i < 6; i++) {
+      struct df_mon mine;
+      if (df_mon_at(cfg->playerParty + (uint32_t)i * 100, &mine) && mine.level > top)
+        top = mine.level;
+    }
+    for (int i = 0; i < 6; i++)
+      if (have[i])
+        df_level_up(&team[i], top, difficulty >= 2 ? 75 : 50);
+  }
   for (int i = 0; i < 6; i++)
     if (have[i])
       df_strengthen(cfg->enemyParty + (uint32_t)i * 100, &team[i]);
