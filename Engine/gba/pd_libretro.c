@@ -3137,7 +3137,10 @@ static void bs_draw(void) {
         bsMon[b].rest = (float)e[2];
       float moved = bsMon[b].rest >= 0 ? (float)e[2] - bsMon[b].rest : 0;
       ground = g0 + moved;
-      bottom = g0 + 1;
+      // Its ground moves with it (a fainted one, dropping out of sight, keeps the game's picture: its HP above), so one
+      // the game shows lower down stays in sight: Unbound's caught monster, shown again in the middle as it's sent to
+      // the PC, was cut off at its old ground and gone.
+      bottom = (moved > 0 ? ground : g0) + 1;
     }
     if (bsMon[b].back && bottom > 112)
       bottom = 112; // the player's own stands on the text box
