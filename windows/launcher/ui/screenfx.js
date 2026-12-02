@@ -201,9 +201,10 @@ void main() {
       float k = night * strength;
       color *= mix(1.0, 0.5, smoothstep(0.2, 0.85, d) * k);
       float pool = smoothstep(0.42, 0.0, d);
-      color = color * (1.0 + pool * k * 0.55) + vec3(0.24, 0.15, 0.05) * pool * k * 0.5;
+      float lit = 1.0 - smoothstep(0.45, 0.8, luma(color)); // what's bright already isn't brightened more
+      color = color * (1.0 + pool * k * 0.55 * lit) + vec3(0.24, 0.15, 0.05) * pool * k * 0.5 * lit;
       vec3 g = glow(uv, ts, 0.72, true);
-      color += g * vec3(1.0, 0.82, 0.5) * k * 0.45;
+      color += g * vec3(1.0, 0.82, 0.5) * k * 0.45 * lit;
       int count = int(ud.w + 0.5);
       vec2 p = uv * tex;
       float unit = tex.y / 160.0;

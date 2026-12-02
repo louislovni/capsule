@@ -15,6 +15,7 @@ static float feetX, feetY;
 static bool natureOn = true;
 void nat_set_on(bool on) { natureOn = on; }
 static int natureRain;                       // DYNAMIC WEATHER's rain heard: 0 none, 1 rain, 2 storm
+static bool natureOnFoot = true;               // not surfing: footprints and splashes left
 static bool natureSnow;                      // DYNAMIC WEATHER's snow: the wind heard, footprints
 static int glowK, glowRgb;                   // sunrise / sunset glow (eased 0..256) and its colour
 static float birdsWant, cricketsWant, windWant; // what's heard: 0..1
@@ -49,6 +50,8 @@ static int nature_season(int season) {
   const int m = tmv.tm_mon; // Mar-May spring, Jun-Aug summer, Sep-Nov autumn, Dec-Feb winter
   return m >= 2 && m <= 4 ? SEASON_SPRING : m >= 5 && m <= 7 ? SEASON_SUMMER : m >= 8 && m <= 10 ? SEASON_AUTUMN : SEASON_WINTER;
 }
+void nat_on_foot(bool onFoot) { natureOnFoot = onFoot; }
+
 void nat_after_run(bool outdoors, bool clear, int season, int rain, bool snow) {
   natureRain = natureOn && outdoors ? rain : 0;
   natureSnow = natureOn && outdoors && snow;
@@ -124,7 +127,7 @@ static void nature_steps(float camX, float camY, int scale) {
     if (steps[i].age > 0)
       steps[i].x -= camX, steps[i].y -= camY;
   const float moved = fabsf(camX) + fabsf(camY);
-  if ((natureRain || natureSnow) && moved > 0 && moved < 8.f * scale) {
+  if ((natureRain || natureSnow) && natureOnFoot && moved > 0 && moved < 8.f * scale) {
     stepWalked += moved;
     if (stepWalked >= 8.f * scale) { // each half tile: a foot
       stepWalked = 0;

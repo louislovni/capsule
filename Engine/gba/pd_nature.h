@@ -23,6 +23,8 @@ void nat_set_on(bool on);
 /* After each frame: [outdoors] on the field outside; [clear] and no weather; the SEASONS' [season] (SEASON_NONE: the
  * calendar's); [rain] 0 / 1 rain / 2 storm, [snow]: DYNAMIC WEATHER's. */
 void nat_after_run(bool outdoors, bool clear, int season, int rain, bool snow);
+/* The player on foot (not surfing): only then do steps leave footprints and splashes. */
+void nat_on_foot(bool onFoot);
 void nat_draw(const struct nat_target *t);
 /* A lightning flash: its thunder heard a moment later. */
 void nat_thunder(void);

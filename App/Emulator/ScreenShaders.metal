@@ -277,10 +277,13 @@ fragment float4 screen_fragment(ScreenOut in [[stage_in]], texture2d<float> fram
             // Darker away from the player, a warm pool of light round them (lit as by a lantern).
             color *= mix(1.0, 0.5, smoothstep(0.2, 0.85, d) * k);
             float pool = smoothstep(0.42, 0.0, d);
-            color = color * (1.0 + pool * k * 0.55) + float3(0.24, 0.15, 0.05) * pool * k * 0.5;
+            // What's bright already (a lit shop front, a roof the game keeps lit at night) isn't brightened more: the
+            // light falls on the dark around it.
+            float lit = 1.0 - smoothstep(0.45, 0.8, luma(color));
+            color = color * (1.0 + pool * k * 0.55 * lit) + float3(0.24, 0.15, 0.05) * pool * k * 0.5 * lit;
             // Only the brightest warm spots glow, softly (lower, roofs and people lit up like lamps).
             float3 g = glow(frame, linear, uv, texel_size, 0.72, true);
-            color += g * float3(1.0, 0.82, 0.5) * k * 0.45;
+            color += g * float3(1.0, 0.82, 0.5) * k * 0.45 * lit;
             // The real lights: the houses' windows lit from inside, a warm pool before each open door.
             int count = int(u.d.w + 0.5);
             float2 p = uv * tex;

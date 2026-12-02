@@ -3372,6 +3372,8 @@ static void amb_after_run(void) {
   else
     ambCamH = ambCamV = -1, ambCamDx = ambCamDy = 0;
   ambSeasonDrawn = outside && fine && ambKind < 0 && ambSeasonShown >= 0 && ambSeasonShown != SEASON_SUMMER ? ambSeasonShown : -1;
+  // Surfing leaves no footprints on the water.
+  nat_on_foot(!((fieldFlags & PK_FIELD_KNOWN) && (fieldFlags & PK_FIELD_SURF)));
   nat_after_run(outside && !snap.inBattle, outside && fine && ambKind < 0 && !snap.inBattle, season,
                    ambSky && (ambKind == DSW_RAIN || ambKind == DSW_STORM) ? (ambKind == DSW_STORM ? 2 : 1) : 0,
                    outside && !snap.inBattle && ambSky && ambKind == DSW_SNOW);
