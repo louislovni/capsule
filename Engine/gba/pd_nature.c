@@ -127,7 +127,8 @@ static void nature_steps(float camX, float camY, int scale) {
     if (steps[i].age > 0)
       steps[i].x -= camX, steps[i].y -= camY;
   const float moved = fabsf(camX) + fabsf(camY);
-  if ((natureRain || natureSnow) && natureOnFoot && moved > 0 && moved < 8.f * scale) {
+  // Rain only: in the snow the prints read as a line of flakes along the way walked, so none are left.
+  if (natureRain && natureOnFoot && moved > 0 && moved < 8.f * scale) {
     stepWalked += moved;
     if (stepWalked >= 8.f * scale) { // each half tile: a foot
       stepWalked = 0;
