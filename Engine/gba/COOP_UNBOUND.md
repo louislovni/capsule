@@ -73,13 +73,15 @@ switches in its next monster. What it took:
 LinkOpponentBufferExecCompleted in any link battle, which turned the host's AI battler into a link opponent. That
 function is hooked too (LINKOPPDONE): on the host the AI keeps its own controller.
 
+**Step 2: done.** A whole battle against two AI trainers is played to the end: both games go back to the field,
+and each player's party comes back with its three as the battle left them. The animation "hang" was the test's: its
+first move did nothing to a Flying foe, so the battle never ended.
+
 **Next:**
-- A move animation that never ends on either game ("Piétisol", Bulldoze: a spread move) leaves both controllers in
-  DoMoveAnimation. Single-target moves animate fine. Check CFRU's spread-move animation state (gNewBS) and what the
-  partner's game lacks without the battle script.
-- The battle's end (outcome, back to the field, the party kept).
-- The real trainers (CFRU's CreateNPCTrainerParty on the host, the parties sent with the offer), and the AI
-  trainers' names and pictures.
+- The real trainers: CFRU's CreateNPCTrainerParty on the host, the parties sent with the offer. Then the AI
+  trainers' names and pictures, and the trainer flag and prize on the host.
+- Plugging it into pd_coop_battle.inc's offer / join flow (COOP_FRLG's battle calls).
+- Wild battles, EXP, catching.
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
 They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.

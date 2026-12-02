@@ -18,6 +18,7 @@ static struct {
   bool installed, active, master, ctrlSet, ended;
   int patches;
   uint8_t backup[6 * FRL_MON];
+  uint8_t partyCount;
   uint8_t ai[6 * FRL_MON]; /* the opponents' side as gEnemyParty will hold it */
   uint8_t out[FRL_Q][FRL_BLOCK];
   int outLen[FRL_Q], outHead, outCount;
@@ -152,6 +153,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl.frames = 0;
   memcpy(frl.ai, ai, sizeof frl.ai);
   frl_get(FRL_gPlayerParty, frl.backup, sizeof frl.backup);
+  frl.partyCount = frl_r8(FRL_gPlayerPartyCount);
   /* the bridge's RAM */
   for (uint32_t b = 0; b < 8; b++)
     frl_w8(FRL_RAM + b, 0);
@@ -227,7 +229,11 @@ static void frl_finish(void) {
   frl_w8(FRL_RAM, 0);
   frl_w8(FRL_gReceivedRemoteLinkPlayers, 0);
   frl_w32(FRL_gLinkStatus, 0);
-  frl_put(FRL_gPlayerParty, frl.backup, sizeof frl.backup); /* step 1: the party as it was */
+  /* the party as it was, with this player's three as the battle left them (HP, status, PP): the host's are the battle
+   * party's first three, the partner's its last three (link id 2) */
+  frl_get(FRL_gPlayerParty + (frl.master ? 0u : 3u) * FRL_MON, frl.backup, 3 * FRL_MON);
+  frl_put(FRL_gPlayerParty, frl.backup, sizeof frl.backup);
+  frl_w8(FRL_gPlayerPartyCount, frl.partyCount);
   frl.active = false;
 }
 
@@ -305,6 +311,8 @@ RETRO_API int retro_pd_test_frl_begin(int master) {
   uint8_t ai[600], name[8] = {0xBB, 0xFF, 0, 0, 0, 0, 0, 0};
   frl_get(FRL_gPlayerParty, ai, 3 * FRL_MON);
   memcpy(ai + 3 * FRL_MON, ai, 3 * FRL_MON);
+  for (int i = 1; i < 6 && getenv("PD_FRL_WEAK"); i++) /* all the first one, whose type the players' first move hits */
+    memcpy(ai + i * FRL_MON, ai, FRL_MON);
   for (int i = 0; i < 6 && getenv("PD_FRL_WEAK"); i++)
     for (int o = 0x56; o <= 0x62; o += 2)
       if (o != 0x58)
