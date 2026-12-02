@@ -364,6 +364,32 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
       ab_fmt(&b, "%s{\"methodId\":%d,\"method\":", methods++ ? "," : "", m);
       ab_str(&b, pd_tr(pd_wild_method_name(m)));
       ab_raw(&b, ",\"mons\":[");
+      // A monster's forms as one (Unbound's four Pumpkaboo, its Flabébé): their odds added up, under the first form.
+      int n = 0;
+      for (int i = 0; i < w.count[m]; i++) {
+        struct pd_wild x = w.mons[m][i];
+        int nat = pd_dex_national(&game, x.species), j = 0;
+        while (j < n && (nat <= 0 || pd_dex_national(&game, w.mons[m][j].species) != nat))
+          j++;
+        if (j < n) {
+          struct pd_wild *y = &w.mons[m][j];
+          y->pct += x.pct;
+          if (x.minLv < y->minLv)
+            y->minLv = x.minLv;
+          if (x.maxLv > y->maxLv)
+            y->maxLv = x.maxLv;
+        } else {
+          w.mons[m][n++] = x;
+        }
+      }
+      w.count[m] = n;
+      for (int i = 1; i < n; i++) { // highest odds first again (stable)
+        struct pd_wild x = w.mons[m][i];
+        int j = i;
+        for (; j > 0 && w.mons[m][j - 1].pct < x.pct; j--)
+          w.mons[m][j] = w.mons[m][j - 1];
+        w.mons[m][j] = x;
+      }
       for (int i = 0; i < w.count[m]; i++) {
         const struct pd_wild *x = &w.mons[m][i];
         int national = pd_dex_national(&game, x->species);
