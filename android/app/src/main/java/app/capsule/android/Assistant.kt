@@ -402,7 +402,10 @@ private fun ZonePage(data: Assist.Data) {
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         data.wild.forEach { method ->
             item(key = "m${method.id}") { SmallCaps(Assist.methodName(method), Modifier.padding(top = 8.dp)) }
-            items(method.wild, key = { "w${method.id}_${it.national}_${it.minLevel}" }) { w ->
+            // keyed by place in the list: a species' forms share their national number and levels (Unbound's
+            // Flabébé), and a key used twice stops the app
+            items(method.wild.size, key = { "w${method.id}_$it" }) { k ->
+                val w = method.wild[k]
                 Row(Modifier.fillMaxWidth().panel(18).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         if (w.national > 0) MonSprite(w.national, Modifier.size(48.dp))
