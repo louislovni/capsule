@@ -473,7 +473,72 @@ RETRO_API int retro_pd_assist_map(uint32_t *out, int cap, int *w, int *h) {
   for (int y = 0; y < H; y++)
     for (int x = 0; x < W; x++)
       out[y * W + x] = 0xFF000000u | (art->page[page][(t + y) * art->w + l + x] & 0xFFFFFF);
+  // Co-op: each partner where they stand (their map's section and place, from the cart's map headers), their head with
+  // a ring of their own colour round it, under the player's.
+#ifndef PD_ARMGBA
+  static const uint32_t RING[PD_COOP_SLOTS] = {0x3A8DFF, 0xFF8A2A, 0x34C759};
+  for (int i = PD_COOP_SLOTS - 1; i >= 0; i--) {
+    struct coop_update u;
+    if (!sm_last(&sms[i], coopNow, &u))
+      continue;
+    int mapsec = -1, mapType = 0, mw = 0, mh = 0;
+    uint8_t hdr[0x18], lay[8];
+    uint32_t at = PD_BE_IS_GBA() ? pk_wide_map_header(core, u.group, u.num) : 0; // WIDE's gMapGroups (Unbound's too)
+    if (!at && game.cfg->dexMapGroups) {
+      uint8_t ptr[4];
+      if (pd_lr_read_memory(core, game.cfg->dexMapGroups + (uint32_t)u.group * 4, ptr, 4) &&
+          pd_lr_read_memory(core, (ptr[0] | ptr[1] << 8 | ptr[2] << 16 | (uint32_t)ptr[3] << 24) + (uint32_t)u.num * 4, ptr, 4))
+        at = ptr[0] | ptr[1] << 8 | ptr[2] << 16 | (uint32_t)ptr[3] << 24;
+    }
+    if (at && pd_lr_read_memory(core, at, hdr, sizeof hdr)) {
+      mapsec = hdr[0x14];
+      mapType = hdr[0x17];
+      uint32_t layout = hdr[0] | hdr[1] << 8 | hdr[2] << 16 | (uint32_t)hdr[3] << 24;
+      if (pd_lr_read_memory(core, layout, lay, sizeof lay))
+        mw = lay[0] | lay[1] << 8, mh = lay[4] | lay[5] << 8;
+    }
+    int ppage = 0;
+    struct pd_tile_rect rr;
+    if (mapsec < 0 || pd_map_tiles(&game, mapsec, &ppage, &rr, 1) < 1 || ppage != page)
+      continue;
+    int px = rr.x, py = rr.y;
+    bool outdoors = mapType == 1 || mapType == 2 || mapType == 3 || mapType == 5 || mapType == 6;
+    if (outdoors && mw > 0 && mh > 0) {
+      int sw = mw / rr.w, sh = mh / rr.h;
+      int dx = u.fx / 16 / (sw > 1 ? sw : 1), dy = u.fy / 16 / (sh > 1 ? sh : 1);
+      px += dx < 0 ? 0 : dx > rr.w - 1 ? rr.w - 1 : dx;
+      py += dy < 0 ? 0 : dy > rr.h - 1 ? rr.h - 1 : dy;
+    }
+    int pg = u.female ? 1 : 0;
+    int hx = px * 8 + 4 - 8 - l, hy = py * 8 + 4 - 8 - t;
+    for (int y = -1; y <= 16; y++) // the ring: a circle round the head
+      for (int x = -1; x <= 16; x++) {
+        int ddx = 2 * x - 15, ddy = 2 * y - 15, d2 = ddx * ddx + ddy * ddy;
+        int qx = hx + x, qy = hy + y;
+        bool ring = d2 >= 15 * 15 && d2 <= 19 * 19, dot = !art->hasHead[u.female ? 1 : 0] && d2 < 9 * 9;
+        if ((ring || dot) && qx >= 0 && qy >= 0 && qx < W && qy < H)
+          out[qy * W + qx] = 0xFF000000u | (dot && d2 >= 7 * 7 ? 0xFFFFFF : RING[i]); // no head art: a dot of the colour
+      }
+    if (art->hasHead[pg])
+      for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 16; x++) {
+          uint32_t c = art->head[pg][y * 16 + x];
+          int qx = hx + x, qy = hy + y;
+          if (c != PD_MAP_CLEAR && qx >= 0 && qy >= 0 && qx < W && qy < H)
+            out[qy * W + qx] = 0xFF000000u | (c & 0xFFFFFF);
+        }
+  }
+#endif
   int gender = snap.gender == 1 ? 1 : 0;
+  if (here && !art->hasHead[gender]) { // a map without the heads' art (a hack's): the player a red dot ringed white
+    int cx = tx * 8 + 4 - l, cy = ty * 8 + 4 - t;
+    for (int y = -6; y <= 6; y++)
+      for (int x = -6; x <= 6; x++) {
+        int d2 = x * x + y * y, qx = cx + x, qy = cy + y;
+        if (d2 <= 30 && qx >= 0 && qy >= 0 && qx < W && qy < H)
+          out[qy * W + qx] = 0xFF000000u | (d2 >= 17 ? 0xFFFFFF : 0xE8402A);
+      }
+  }
   if (here && art->hasHead[gender]) {
     // The head's 16 x 16 centred on its 8 x 8 tile, as the game draws it.
     int hx = tx * 8 + 4 - 8 - l, hy = ty * 8 + 4 - 8 - t;

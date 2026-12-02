@@ -5701,6 +5701,18 @@ static bool giftOf(uint32_t script, int* item, int* flag) {
     return false;
 }
 
+uint32_t pk_wide_map_header(struct mCore* core, int group, int num) {
+    if (!core || !C[PK_WIDE_MAP_GROUPS] || group < 0 || group > 255 || num < 0 || num > 255) return 0;
+    struct GBA* const keepG = G;
+    const bool keepBad = badRead;
+    G = (struct GBA*) core->board;
+    uint32_t arr = r32((uint32_t) C[PK_WIDE_MAP_GROUPS] + 4 * (uint32_t) group) ^ (uint32_t) C[PK_WIDE_MAP_GROUPS_XOR];
+    uint32_t hdr = arr ? r32(arr + 4 * (uint32_t) num) : 0;
+    G = keepG;
+    badRead = keepBad;
+    return hdr;
+}
+
 int pk_wide_items(struct mCore* core, int* out, int max) {
     if (!core || !lightCam.ok || max <= 0) return 0;
     struct GBA* const keepG = G;
