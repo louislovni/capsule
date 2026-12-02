@@ -1118,6 +1118,9 @@ static int bsTileN;
 static uint16_t bsDispcnt;        // DISPCNT with a battler's BG copy left out (0: none this frame)
 static int bsOam[8], bsOamN;
 static uint16_t bsSavedAttr0[8];
+static uint8_t bsFront[160][240];
+static bool bsFrontAny;
+static void battleFrontMask(const uint16_t* oam, const bool* battler, int bPrio, int bIndex);
 static int bsSeen[8][7], bsSeenN;   // tile, centre x, y, w, h, x / y scale (x256), last frame
 
 static void battleHideBegin(struct GBAVideoRenderer* r) {
@@ -1189,6 +1192,19 @@ static void battleHideBegin(struct GBAVideoRenderer* r) {
         oam[i * 4] = (uint16_t) ((a0 & ~0x300) | 0x200);
         r->writeOAM(r, (uint32_t) i * 4);
     }
+    // What's in front of them: against the battlers' best priority and their last entry.
+    bsFrontAny = false;
+    if (bsOamN) {
+        bool battler[128] = { false };
+        int bPrio = 3, bIndex = 0;
+        for (int k = 0; k < bsOamN; k++) {
+            battler[bsOam[k]] = true;
+            int p = (oam[bsOam[k] * 4 + 2] >> 10) & 3;
+            if (p < bPrio) bPrio = p;
+            if (bsOam[k] > bIndex) bIndex = bsOam[k];
+        }
+        battleFrontMask(oam, battler, bPrio, bIndex);
+    }
 }
 
 // DS WEATHER (pk_wide_weather_hide): the game's own weather sprites - every OAM entry in these OBJ palettes - left out of
@@ -1242,6 +1258,74 @@ void pk_wide_battle_hide(const uint16_t* tiles, const int16_t* centres, int n) {
         bsCentres[i][1] = centres ? centres[2 * i + 1] : 0x7FFF;
     }
 }
+
+// The sprites in front of the battlers (pk_wide_battle_front): each one's opaque pixels, worked out from the OAM and the
+// OBJ tiles at the frame's start (their priority, their place in the OAM: a lower entry of the same priority, or a
+// better priority, is drawn over them).
+
+static void battleFrontMask(const uint16_t* oam, const bool* battler, int bPrio, int bIndex) {
+    bsFrontAny = false;
+    memset(bsFront, 0, sizeof bsFront);
+    static const uint8_t sizes[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}}, {{16, 8}, {32, 8}, {32, 16}, {64, 32}},
+                                           {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
+    const uint8_t* vram = (const uint8_t*) hookGba->video.vram;
+    const uint16_t disp = hookGba->memory.io[0];
+    const bool oneD = (disp & 0x40) != 0;
+    const uint32_t objBase = (disp & 7) >= 3 ? 0x14000u : 0x10000u;
+    for (int i = 0; i < 128; i++) {
+        if (battler[i]) continue;
+        uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1], a2 = oam[i * 4 + 2];
+        if ((a0 & 0x300) == 0x200 || (a0 >> 14) == 3) continue;   // off
+        if (((a0 >> 10) & 3) == 2) continue;                       // the OBJ window: not drawn
+        int prio = (a2 >> 10) & 3;
+        if (!(prio < bPrio || (prio == bPrio && i < bIndex))) continue;
+        int w = sizes[a0 >> 14][a1 >> 14][0], h = sizes[a0 >> 14][a1 >> 14][1];
+        bool affine = (a0 & 0x100) != 0, dbl = (a0 & 0x300) == 0x300, c256 = (a0 & 0x2000) != 0;
+        int bw = dbl ? w * 2 : w, bh = dbl ? h * 2 : h;
+        int x = a1 & 0x1FF, y = a0 & 0xFF;
+        if (x >= 240) x -= 512;
+        if (y >= 160) y -= 256;
+        int pa = 256, pb = 0, pc = 0, pd = 256;
+        if (affine) {
+            int g = (a1 >> 9) & 31;
+            pa = (int16_t) oam[g * 16 + 3], pb = (int16_t) oam[g * 16 + 7];
+            pc = (int16_t) oam[g * 16 + 11], pd = (int16_t) oam[g * 16 + 15];
+        }
+        int tile = a2 & 0x3FF;
+        int rowTiles = oneD ? (w / 8) * (c256 ? 2 : 1) : 32;
+        for (int sy = 0; sy < bh; sy++) {
+            int Y = y + sy;
+            if (Y < 0 || Y >= 160) continue;
+            for (int sx = 0; sx < bw; sx++) {
+                int X = x + sx;
+                if (X < 0 || X >= 240) continue;
+                int tx, ty;
+                if (affine) {
+                    int dx = sx - bw / 2, dy = sy - bh / 2;
+                    tx = ((pa * dx + pb * dy) >> 8) + w / 2;
+                    ty = ((pc * dx + pd * dy) >> 8) + h / 2;
+                    if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+                } else {
+                    tx = (a1 & 0x1000) ? w - 1 - sx : sx;
+                    ty = (a1 & 0x2000) ? h - 1 - sy : sy;
+                }
+                int t = tile + (ty / 8) * rowTiles + (tx / 8) * (c256 ? 2 : 1);
+                uint32_t at = objBase + (uint32_t) (t & 0x3FF) * 32u;
+                int px;
+                if (c256) {
+                    uint32_t o = at + (uint32_t) ((ty & 7) * 8 + (tx & 7));
+                    px = o < 0x18000 ? vram[o] : 0;
+                } else {
+                    uint32_t o = at + (uint32_t) ((ty & 7) * 4 + (tx & 7) / 2);
+                    px = o < 0x18000 ? (vram[o] >> ((tx & 1) * 4)) & 15 : 0;
+                }
+                if (px) bsFront[Y][X] = 1, bsFrontAny = true;
+            }
+        }
+    }
+}
+
+const uint8_t* pk_wide_battle_front(void) { return bsFrontAny && bsSeenN ? &bsFront[0][0] : NULL; }
 
 int pk_wide_battle_seen(int* out, int max) {
     int n = bsSeenN < max ? bsSeenN : max;

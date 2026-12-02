@@ -3079,6 +3079,30 @@ static void bs_draw(void) {
     ox = (CW - (int)gameW * scale) / 2;
     oy = (CH - (int)gameH * scale) / 2;
   }
+  // What the game showed in front of the battlers (a move's effects, an ability's pop-up, a health box) stays in front:
+  // those pixels kept as they are and put back over the pictures.
+  const uint8_t *front = pk_wide_battle_front();
+  static uint32_t *kept;
+  static size_t keptCap;
+  size_t nk = 0;
+  if (front) {
+    size_t need = (size_t)CW * CH;
+    if (keptCap < need) {
+      free(kept);
+      kept = malloc(need * sizeof *kept);
+      keptCap = kept ? need : 0;
+    }
+    if (kept)
+      for (int gy = 0; gy < 160; gy++)
+        for (int gx = 0; gx < 240; gx++) {
+          if (!front[gy * 240 + gx])
+            continue;
+          for (int yy = oy + gy * scale; yy < oy + (gy + 1) * scale; yy++)
+            for (int xx = ox + gx * scale; xx < ox + (gx + 1) * scale; xx++)
+              if (xx >= 0 && yy >= 0 && xx < CW && yy < CH && nk < keptCap)
+                kept[nk++] = cvs[(size_t)yy * CW + xx];
+        }
+  }
   for (int i = 0; i < n; i++) {
     const int *e = seen + 7 * i;
     int b;
@@ -3129,6 +3153,18 @@ static void bs_draw(void) {
     if (bws_draw(bsMon[b].national, bsMon[b].back, bsMon[b].shiny, bsMon[b].t, cvs, CW, clip, ox + e[1] * scale,
                  oy + feet * scale, s))
       bsActive = true;
+  }
+  if (front && kept) { // the same walk: the kept pixels back
+    size_t k = 0;
+    for (int gy = 0; gy < 160; gy++)
+      for (int gx = 0; gx < 240; gx++) {
+        if (!front[gy * 240 + gx])
+          continue;
+        for (int yy = oy + gy * scale; yy < oy + (gy + 1) * scale; yy++)
+          for (int xx = ox + gx * scale; xx < ox + (gx + 1) * scale; xx++)
+            if (xx >= 0 && yy >= 0 && xx < CW && yy < CH && k < nk)
+              cvs[(size_t)yy * CW + xx] = kept[k++];
+      }
   }
 }
 #else

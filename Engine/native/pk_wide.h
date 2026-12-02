@@ -302,6 +302,10 @@ void pk_wide_weather_hide(uint16_t paletteMask);
  * mixed in by [strength] 0..256, as each frame starts drawing (with DAY AND NIGHT's tint, palette RAM untouched). */
 void pk_season_set(int kind, int strength);
 int pk_wide_battle_seen(int* out, int max);
+/** BATTLE SPRITES: the GBA screen's pixels (240 x 160, a row after another) where the last frame showed a sprite in front
+ * of the battlers' (a move's effects, an ability's pop-up, a health box): the frontend's pictures leave those be. NULL:
+ * none. */
+const uint8_t* pk_wide_battle_front(void);
 
 /** A game closed: FOLLOWER (its sprite, shown or not) and DAY AND NIGHT's tint go back to none, so the next game starts
  * without the last one's (they live here, not in the core, and the next game's engine starts from none). */
