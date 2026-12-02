@@ -25,16 +25,18 @@ type gameOptions struct {
 	Zoom int `json:"zoom"`
 	// DIFFICULTÉ (the GBA retail carts' trainers): 0 normal, 1 difficile, 2 extrême
 	Difficulty int `json:"difficulty"`
+	// VOLUME: the game's sound, 0 to 100 %, by 10
+	Volume int `json:"volume"`
 	// the carts found in roms/ (read only)
 	HaveBW   bool `json:"haveBW"`
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
-	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true}
+	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true, Volume: 100}
 	d, _ := os.ReadFile(filepath.Join(dir, "host.ini"))
 	for _, line := range strings.Split(string(d), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -74,6 +76,10 @@ func loadOptions(dir string) gameOptions {
 			if n >= 0 && n <= 2 {
 				o.Difficulty = n
 			}
+		case "volume":
+			if n >= 0 && n <= 100 {
+				o.Volume = n
+			}
 		}
 	}
 	return o
@@ -87,7 +93,7 @@ func (o gameOptions) save(dir string) {
 	d, _ := os.ReadFile(path)
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
 		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
-		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom), "difficulty": strconv.Itoa(o.Difficulty)}
+		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom), "difficulty": strconv.Itoa(o.Difficulty), "volume": strconv.Itoa(o.Volume)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -144,6 +150,11 @@ func (o *gameOptions) set(key string, v int) bool {
 			return false
 		}
 		o.Difficulty = v
+	case "volume":
+		if v < 0 || v > 100 {
+			return false
+		}
+		o.Volume = v
 	default:
 		return false
 	}

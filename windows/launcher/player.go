@@ -290,7 +290,13 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 				break
 			}
 			if out != nil {
-				out.write(samples[:k*2])
+				buf := samples[:k*2]
+				if opts.Volume < 100 { // VOLUME: the game's sound scaled
+					for i, s := range buf {
+						buf[i] = int16(int32(s) * int32(opts.Volume) / 100)
+					}
+				}
+				out.write(buf)
 			}
 		}
 		if asked, tab, slot := core.assistRequest(); asked {

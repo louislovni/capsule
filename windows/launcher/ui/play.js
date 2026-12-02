@@ -403,6 +403,7 @@ const game = (() => {
       { key: "difficulty", name: "Difficulté des dresseurs", value: DIFFICULTIES[opts.difficulty || 0],
         hint: ["Comme le jeu", "IV au maximum, le dresseur ouvre avec son meilleur monstre contre le tien, pas de changement quand le sien tombe, champions d'arène +50 % de l'écart avec ton niveau le plus haut",
           "Pareil, plus des EV sur leurs meilleures stats, champions d'arène +75 % de l'écart"][opts.difficulty || 0] + " · jeux GBA d'origine" },
+      { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },
       { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
@@ -438,12 +439,19 @@ const game = (() => {
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
     else if (it.key === "difficulty") send("o difficulty " + (((opts.difficulty || 0) + 1) % 3));
+    else if (it.key === "volume") send("o volume " + ((opts.volume ?? 100) <= 0 ? 100 : Math.max(0, Math.round(((opts.volume ?? 100) - 25) / 25) * 25)));
     else if (it.key === "zoom") send("o zoom " + ((opts.zoom || 0) >= 1 ? -2 : (opts.zoom || 0) + 1));
     else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
   function optsShown() { return !$("optSheet").hidden; }
   function openOpts() { $("optSheet").hidden = false; optSel = 0; listening = ""; send("o events"); drawOpts(); }
+  // VOLUME: the slider over the game (sent as it moves, kept by the player's host.ini)
+  $("playVolRange").addEventListener("input", (e) => {
+    $("playVolPct").textContent = e.target.value + " %";
+    send("o volume " + e.target.value);
+  });
+  $("playVolRange").addEventListener("change", (e) => e.target.blur()); // the keys back to the game
   $("playZoomOut").onclick = () => zoomBy(-1);
   $("playZoomIn").onclick = () => zoomBy(1);
   $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
@@ -536,6 +544,11 @@ const game = (() => {
     if (m.startsWith("o ")) {
       try { opts = JSON.parse(m.slice(2)); } catch (e) { return; }
       $("playOpts").hidden = false;
+      $("playVol").hidden = false;
+      if (document.activeElement !== $("playVolRange")) {
+        $("playVolRange").value = opts.volume ?? 100;
+        $("playVolPct").textContent = (opts.volume ?? 100) + " %";
+      }
       // the zoom is a GBA game's (its map)
       $("playZoomOut").hidden = $("playZoomIn").hidden = !!(state && /\.nds$/i.test(state.playing || ""));
       if (optsShown()) drawOpts();
@@ -581,6 +594,7 @@ const game = (() => {
     opts = null;
     evts = null;
     $("playOpts").hidden = true;
+    $("playVol").hidden = true;
     $("playZoomOut").hidden = $("playZoomIn").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
