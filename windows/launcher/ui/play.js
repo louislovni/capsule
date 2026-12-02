@@ -716,8 +716,8 @@ const game = (() => {
   return { canvas, connect, disconnect, keyLabel };
 })();
 
-// Plein écran (F11, anywhere): the window over the whole screen; in a game, the game alone in it ("Grand écran", a
-// double click on the game), its picture widened to the screen's shape (the core lays its view out for the slot).
+// Plein écran (F11, anywhere, or the "Grand écran" button): the window over the whole screen; in a game, the game alone
+// in it, its picture widened to the screen's shape (the core lays its view out for the slot).
 // The same again to come back.
 let full = false;
 let bigHintTimer = 0;
@@ -742,7 +742,6 @@ function setFull(on) {
   drawBig();
 }
 $("playBig").onclick = () => setFull(true);
-$("playCenter").addEventListener("dblclick", () => { if (full || bigAllowed()) setFull(!full); });
 document.addEventListener("keydown", (e) => {
   if (e.code !== "F11") return;
   e.preventDefault();
