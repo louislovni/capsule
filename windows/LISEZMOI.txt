@@ -19,7 +19,8 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
      droit (B) - sur DS la souris reste l'écran tactile -, A / E (L / R),
      Entrée (Start), Retour (Select), F (menu rapide), touches à changer
      dans les Options (Échap) : « Touche : … » puis la nouvelle touche, Tab (l'assistant, à droite), 1 / 2 (L2 / R2),
-     Espace maintenu (accélérer), F2 / F4 (sauver / charger l'état),
+     boutons x1 à x4 en haut (vitesse ; Espace passe de x1 à la dernière
+     vitesse rapide), F2 / F4 (sauver / charger l'état),
      - / + ou les boutons Dézoomer / Zoomer (voir plus ou moins de la
      carte, jeux GBA),
      F11 (plein écran, partout ; en jeu, le jeu seul avec ton équipe en

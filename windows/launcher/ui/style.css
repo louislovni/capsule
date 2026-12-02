@@ -407,3 +407,7 @@ body.dark .filters button.on, body.dark .pill.gold, body.dark .update button { c
 .chip.vol[hidden] { display: none; }
 .chip.vol input { width: 90px; accent-color: #e0662b; }
 .chip.vol span { min-width: 38px; font-variant-numeric: tabular-nums; }
+.chip.speed { display: inline-flex; align-items: center; gap: 2px; padding: 4px; }
+.chip.speed[hidden] { display: none; }
+.chip.speed button { border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; padding: 6px 10px; border-radius: 999px; cursor: pointer; }
+.chip.speed button.on { background: var(--pill); color: var(--cream); }

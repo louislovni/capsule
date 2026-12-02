@@ -118,7 +118,7 @@ function drawPlay() {
   const keyRow = inPage
     ? [[K("UP") + K("LEFT") + K("DOWN") + K("RIGHT"), "Déplacer"], [K("A") + " · clic", "A"], [K("B") + " · clic droit", "B"],
       [K("L") + " / " + K("R"), "L / R"], [K("START"), "Start"], [K("SELECT"), "Select"], [K("Y"), "Menu rapide"],
-      [K("X"), "Assistant"], ["Espace", "Accélérer"], ["F2 / F4", "État"], ["Échap", "Options et touches"]]
+      [K("X"), "Assistant"], ["Espace", "Vitesse x1 / rapide"], ["F2 / F4", "État"], ["Échap", "Options et touches"]]
     : [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["F", "Menu rapide"], ["F1", "Les touches"]];
   if (keys.dataset.row !== JSON.stringify(keyRow)) {
     keys.dataset.row = JSON.stringify(keyRow);
@@ -378,7 +378,7 @@ const game = (() => {
   canvas.height = 160;
   const g = fx ? null : canvas.getContext("2d", { alpha: false });
   let frameW = 240, frameH = 160;
-  let ws = null, image = null, held = 0, padHeld = 0, sent = -1, ff = false, sentFF = false, mouseDown = false, pending = null, waiting = 0;
+  let ws = null, image = null, held = 0, padHeld = 0, sent = -1, speed = 1, sentSpeed = 0, lastFast = 2, mouseDown = false, pending = null, waiting = 0;
   // JOUER ENSEMBLE (GBA games): the game's co-op page, as the player sends it ("c <json>": offered, row, open, title, rows)
   let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
@@ -452,6 +452,14 @@ const game = (() => {
     send("o volume " + e.target.value);
   });
   $("playVolRange").addEventListener("change", (e) => e.target.blur()); // the keys back to the game
+  // VITESSE: x1..x4, the buttons over the game (Espace: x1, or back to the last faster one)
+  function setSpeed(v) {
+    speed = v;
+    if (v > 1) lastFast = v;
+    document.querySelectorAll("#playSpeed button").forEach((b) => b.classList.toggle("on", +b.dataset.v === v));
+    sendKeys();
+  }
+  document.querySelectorAll("#playSpeed button").forEach((b) => b.addEventListener("click", () => { setSpeed(+b.dataset.v); b.blur(); }));
   $("playZoomOut").onclick = () => zoomBy(-1);
   $("playZoomIn").onclick = () => zoomBy(1);
   $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
@@ -462,7 +470,7 @@ const game = (() => {
   function sendKeys() {
     const k = (held | padHeld) & 0xFFFF;
     if (k !== sent) { sent = k; send("k " + k); }
-    if (ff !== sentFF) { sentFF = ff; send("f " + (ff ? 1 : 0)); }
+    if (speed !== sentSpeed) { sentSpeed = speed; send("f " + speed); }
   }
   // a frame: w, h, its RGBA, then the scene after it (a count and lr_scene's int32s, a count and lr_lights' 5 floats each)
   function draw(buf) {
@@ -512,7 +520,7 @@ const game = (() => {
     if (ws) return;
     ws = new WebSocket("ws://" + location.host + "/ws/game");
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { sent = -1; sentFF = !ff; sendKeys(); };
+    ws.onopen = () => { sent = -1; sentSpeed = 0; sendKeys(); };
     // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
     // lets two be on their way) - the pictures never come faster than they're drawn
     ws.onmessage = (e) => {
@@ -545,6 +553,7 @@ const game = (() => {
       try { opts = JSON.parse(m.slice(2)); } catch (e) { return; }
       $("playOpts").hidden = false;
       $("playVol").hidden = false;
+      $("playSpeed").hidden = false;
       if (document.activeElement !== $("playVolRange")) {
         $("playVolRange").value = opts.volume ?? 100;
         $("playVolPct").textContent = (opts.volume ?? 100) + " %";
@@ -595,11 +604,12 @@ const game = (() => {
     evts = null;
     $("playOpts").hidden = true;
     $("playVol").hidden = true;
+    $("playSpeed").hidden = true;
     $("playZoomOut").hidden = $("playZoomIn").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
     held = padHeld = 0;
-    ff = false;
+    setSpeed(1);
   }
 
   document.addEventListener("keydown", (e) => {
@@ -641,7 +651,7 @@ const game = (() => {
     }
     if (e.key === "-" || e.code === "NumpadSubtract") { e.preventDefault(); if (!e.repeat) zoomBy(-1); return; }
     if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") { e.preventDefault(); if (!e.repeat) zoomBy(1); return; }
-    if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }
+    if (e.code === "Space") { e.preventDefault(); if (!e.repeat) setSpeed(speed > 1 ? 1 : lastFast); return; } // x1 <-> the last faster
     if (e.code === "F2" || e.code === "F4") { e.preventDefault(); if (!e.repeat) send(e.code === "F2" ? "s" : "l"); return; }
     const k = keyOf(e);
     if (!k) return;
@@ -651,14 +661,13 @@ const game = (() => {
     sendKeys();
   });
   document.addEventListener("keyup", (e) => {
-    if (e.code === "Space") { ff = false; sendKeys(); return; }
     const k = downByCode[e.code] || keyOf(e);
     delete downByCode[e.code];
     if (!k) return;
     held &= ~k;
     sendKeys();
   });
-  window.addEventListener("blur", () => { held = 0; ff = false; sendKeys(); });
+  window.addEventListener("blur", () => { held = 0; sendKeys(); });
 
   // the pad, read each frame while the game shows
   function pads() {

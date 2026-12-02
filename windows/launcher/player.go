@@ -29,7 +29,7 @@ type audioOut interface {
 type player struct {
 	keys    atomic.Uint32
 	state   atomic.Int32 // a save state asked for: 1 save, 2 load (F2 / F4, pokedaisy.exe's keys)
-	ff      atomic.Bool
+	speed   atomic.Int32 // VITESSE: frames per tick, 1 (normal) to 4 (the page's x1..x4)
 	stopped atomic.Bool
 	panel   atomic.Pointer[string] // a new screen size for the core, picked up between frames
 
@@ -188,10 +188,10 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			core.setPointer(p.pointer.down, p.pointer.x, p.pointer.y)
 		}
 		p.mu.Unlock()
-		// fast-forward: three more frames, their sound dropped
-		runs := 1
-		if p.ff.Load() {
-			runs = 4
+		// VITESSE: x2..x4, the frames before the last without their picture
+		runs := int(p.speed.Load())
+		if runs < 1 {
+			runs = 1
 		}
 	options:
 		for {
@@ -326,7 +326,7 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			core.flushSave()
 		}
 		// pacing: the sound card's clock (a few buffers ahead), else the timer
-		if out != nil && !p.ff.Load() {
+		if out != nil && p.speed.Load() <= 1 {
 			for out.queued() > 3 && !p.stopped.Load() {
 				time.Sleep(time.Millisecond)
 			}
@@ -412,7 +412,7 @@ func (p *player) stop() {
 }
 
 // input: one message from the page: "k <keys>", "p <0|1> <x> <y>" (the touch screen, libretro's -32767..32767),
-// "f <0|1>" (fast-forward held), "s" / "l" (save / load the state, F2 / F4), "c ..." (the co-op panel), "o ..." (the options).
+// "f <1..4>" (the speed, x1..x4), "s" / "l" (save / load the state, F2 / F4), "c ..." (the co-op panel), "o ..." (the options).
 func (p *player) input(msg string) {
 	f := strings.Fields(msg)
 	if len(f) == 0 {
@@ -429,7 +429,14 @@ func (p *player) input(msg string) {
 	case "k":
 		p.keys.Store(uint32(n(1)) & 0xFFFF)
 	case "f":
-		p.ff.Store(n(1) != 0)
+		// "f <n>": the speed, x1..x4 (0 or 1: normal)
+		v := n(1)
+		if v < 1 {
+			v = 1
+		} else if v > 4 {
+			v = 4
+		}
+		p.speed.Store(int32(v))
 	case "s": // F2: save state
 		p.state.Store(1)
 	case "l": // F4: load state
