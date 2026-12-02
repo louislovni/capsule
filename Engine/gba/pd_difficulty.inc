@@ -195,7 +195,7 @@ static void df_find_trainers(void) {
 /* The gym leaders' names as the carts write them (English, French; letters only, accents as their plain letter). */
 static const char *const DF_LEADERS_HOENN[] = {"ROXANNE", "BRAWLY", "WATTSON", "FLANNERY", "NORMAN", "WINONA",
                                                 "TATELIZA", "JUAN", "WALLACE", "BASTIEN", "VOLTERE", "ADRIANE",
-                                                "ALIZEE", "LEVYTATIA", NULL};
+                                                "ALIZEE", "LEVYTATIA", "MARC", NULL};
 static const char *const DF_LEADERS_KANTO[] = {"BROCK", "MISTY", "LTSURGE", "ERIKA", "KOGA", "SABRINA", "BLAINE",
                                                 "GIOVANNI", "PIERRE", "ONDINE", "MAJORBOB", "MORGANE", "AUGUSTE", NULL};
 
