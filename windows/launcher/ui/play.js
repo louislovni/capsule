@@ -354,6 +354,13 @@ const game = (() => {
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
   let opts = null, optSel = 0, evts = null; // evts: ÉVÉNEMENTS ("e <json>": pd_events.inc's list)
   const LOOKS = [[0, "Original"], [2, "Télé CRT"]]; // options.go's LOOK values
+  const ZOOMS = [[-2, "Très dézoomé"], [-1, "Dézoomé"], [0, "Normal"], [1, "Zoomé"]]; // options.go's ZOOM
+  // ZOOM: one step farther (-1) or closer (+1), from the buttons or - / +
+  function zoomBy(d) {
+    if (!opts) return;
+    const z = Math.max(-2, Math.min(1, (opts.zoom || 0) + d));
+    if (z !== (opts.zoom || 0)) send("o zoom " + z);
+  }
   const SEASONS = ["Non", "5e génération (chaque mois)", "Calendrier", "Toujours le printemps", "Toujours l'été",
     "Toujours l'automne", "Toujours l'hiver", "Toutes les 20 minutes", "Selon le lieu"];
   function optItems() {
@@ -362,6 +369,7 @@ const game = (() => {
     const hg = opts.haveHGSS ? "" : "Mets une cartouche DS de 4e génération dans « roms »";
     return [
       { key: "look", name: "Rendu de l'image", value: (LOOKS.find((l) => l[0] === opts.look) || LOOKS[0])[1], hint: fx ? "" : "Demande WebGL 2" },
+      { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
       { key: "follower", name: "Monstre qui suit", on: opts.follower, hint: hg },
@@ -389,11 +397,14 @@ const game = (() => {
   function optToggle(it) {
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
+    else if (it.key === "zoom") send("o zoom " + ((opts.zoom || 0) >= 1 ? -2 : (opts.zoom || 0) + 1));
     else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
   function optsShown() { return !$("optSheet").hidden; }
   function openOpts() { $("optSheet").hidden = false; optSel = 0; send("o events"); drawOpts(); }
+  $("playZoomOut").onclick = () => zoomBy(-1);
+  $("playZoomIn").onclick = () => zoomBy(1);
   $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
   $("optClose").addEventListener("click", () => { $("optSheet").hidden = true; });
 
@@ -484,6 +495,8 @@ const game = (() => {
     if (m.startsWith("o ")) {
       try { opts = JSON.parse(m.slice(2)); } catch (e) { return; }
       $("playOpts").hidden = false;
+      // the zoom is a GBA game's (its map)
+      $("playZoomOut").hidden = $("playZoomIn").hidden = !!(state && /\.nds$/i.test(state.playing || ""));
       if (optsShown()) drawOpts();
       return;
     }
@@ -527,6 +540,7 @@ const game = (() => {
     opts = null;
     evts = null;
     $("playOpts").hidden = true;
+    $("playZoomOut").hidden = $("playZoomIn").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
     held = padHeld = 0;
@@ -562,6 +576,8 @@ const game = (() => {
       openOpts();
       return;
     }
+    if (e.key === "-" || e.code === "NumpadSubtract") { e.preventDefault(); if (!e.repeat) zoomBy(-1); return; }
+    if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") { e.preventDefault(); if (!e.repeat) zoomBy(1); return; }
     if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }
     if (e.code === "F2" || e.code === "F4") { e.preventDefault(); if (!e.repeat) send(e.code === "F2" ? "s" : "l"); return; }
     const k = BY_CODE[e.code];

@@ -23,6 +23,8 @@ type gameCore interface {
 	companionOff()
 	// hudHidden: the core's own HUD (its team, map and buttons over the picture) off: the page shows its own
 	hudHidden(hidden bool)
+	// zoom: the picture's zoom (lr_zoom: a GBA game's map), whole scales closer (+) or farther (-), 0 = as it fills
+	zoom(step int)
 	assistRequest() (asked bool, tab, slot int)
 	saveState(path string) bool
 	loadState(path string) bool

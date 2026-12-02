@@ -81,6 +81,7 @@ func (k *cgoCore) assist(buf []byte) int {
 
 func (k *cgoCore) companionOff()    { C.lr_companion_off(k.c, true) }
 func (k *cgoCore) hudHidden(h bool) { C.lr_hud_hidden(k.c, C.bool(h)) }
+func (k *cgoCore) zoom(step int)    { C.lr_zoom(k.c, C.int(step)) }
 
 func (k *cgoCore) assistRequest() (bool, int, int) {
 	var tab, slot C.int

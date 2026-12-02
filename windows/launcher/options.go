@@ -21,12 +21,14 @@ type gameOptions struct {
 	// WEATHER AND LIGHTS
 	Look      int  `json:"look"`
 	WeatherFx bool `json:"weatherFx"`
+	// ZOOM (a GBA game's map, EXPAND): -2 / -1 more of the map, 0 as it fills the screen, 1 closer
+	Zoom int `json:"zoom"`
 	// the carts found in roms/ (read only)
 	HaveBW   bool `json:"haveBW"`
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
@@ -62,6 +64,10 @@ func loadOptions(dir string) gameOptions {
 			}
 		case "weather_fx":
 			o.WeatherFx = n != 0
+		case "zoom":
+			if n >= -2 && n <= 1 {
+				o.Zoom = n
+			}
 		}
 	}
 	return o
@@ -75,7 +81,7 @@ func (o gameOptions) save(dir string) {
 	d, _ := os.ReadFile(path)
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
 		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
-		"weather_fx": b2s(o.WeatherFx)}
+		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -122,6 +128,11 @@ func (o *gameOptions) set(key string, v int) bool {
 		o.Look = v
 	case "weatherFx":
 		o.WeatherFx = v != 0
+	case "zoom":
+		if v < -2 || v > 1 {
+			return false
+		}
+		o.Zoom = v
 	default:
 		return false
 	}
@@ -173,4 +184,5 @@ func applyOptions(core gameCore, o *gameOptions, roms string) {
 	core.dynamicWeather(o.DynWeather)
 	core.nature(o.Nature)
 	core.follower(pick(o.Follower, hgss))
+	core.zoom(o.Zoom)
 }
