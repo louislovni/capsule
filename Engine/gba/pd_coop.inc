@@ -528,7 +528,24 @@ static struct {
   uint32_t lastSend;
   int sentGroup, sentNum;
   int32_t lastField[PK_PARTNER_SELF_N];
+  /* the status icons (version 4): this player's last sent, each partner's (and when heard), where each was drawn */
+  int sentStatus;
+  uint32_t lastStatus, lastKeyAt;
+  int status[PD_COOP_SLOTS];
+  uint32_t statusHeard[PD_COOP_SLOTS];
+  bool iconHave[PD_COOP_SLOTS];
+  int iconDx[PD_COOP_SLOTS], iconDy[PD_COOP_SLOTS];
+  /* this player on the last frame (the A menu's partner in front) */
+  bool selfOk;
+  int32_t self[PK_PARTNER_SELF_N];
 } cp;
+
+/* What a partner is doing, over their head (presence version 4: u8 4, u8 status, 18 bytes 0; an older app drops it). */
+enum { PD_COOP_ST_NONE, PD_COOP_ST_JOIN, PD_COOP_ST_BATTLE, PD_COOP_ST_MENU, PD_COOP_ST_IDLE, PD_COOP_ST_TRADE, PD_COOP_ST_N };
+#define PD_COOP_STATUS_SEND_MS 1000u
+#define PD_COOP_STATUS_STALE_MS 5000
+#define PD_COOP_IDLE_MS 30000u
+static int cb_busy_status(void); /* pd_coop_battle.inc's: JOIN (a battle the partner may join) / TRADE / NONE */
 static int coopAvailable = -1; // -1 not worked out for this game
 static uint32_t coopNow;      // the frontend's clock at its last retro_pd_coop_frame (the presence's own time)
 
@@ -590,6 +607,11 @@ RETRO_API void retro_pd_coop_receive_slot(int slot, const uint8_t *msg, size_t n
     memcpy(l->pal, pal, 32);
     if (l->parts == 3)
       l->have = true;
+    return;
+  }
+  if (n == PD_COOP_PRESENCE_SIZE && msg[0] == 4) { // what the partner is doing
+    if (msg[1] < PD_COOP_ST_N)
+      cp.status[slot] = msg[1], cp.statusHeard[slot] = now;
     return;
   }
   if (n == PD_COOP_PRESENCE_SIZE && msg[0] == 2 && msg[1] == 0) { // the partner's follower
@@ -707,6 +729,103 @@ static void coop_place_follower(int i, const struct coop_place *p, int map, uint
   pk_partner_companion_place_n(i, 1, fx, fy, frame, facing == 3);
 }
 
+/** The partner on the tile this player faces, both standing still on the same map: its slot, else -1 (the A menu). */
+static int coop_partner_faced(void) {
+  if (coopAvailable <= 0 || !cp.selfOk || !cp.self[PK_PARTNER_SELF_VALID])
+    return -1;
+  const int32_t *f = cp.self;
+  if (f[PK_PARTNER_SELF_FX] % 16 || f[PK_PARTNER_SELF_FY] % 16)
+    return -1;
+  int tx = f[PK_PARTNER_SELF_FX] / 16, ty = f[PK_PARTNER_SELF_FY] / 16, d = f[PK_PARTNER_SELF_FACING];
+  tx += d == 3 ? -1 : d == 4 ? 1 : 0;
+  ty += d == 1 ? 1 : d == 2 ? -1 : 0;
+  for (int i = 0; i < PD_COOP_SLOTS; i++) {
+    struct coop_update u;
+    if (!sm_last(&sms[i], coopNow, &u) || !u.valid || u.group != f[PK_PARTNER_SELF_GROUP] || u.num != f[PK_PARTNER_SELF_NUM])
+      continue;
+    if ((u.fx + 8) / 16 == tx && (u.fy + 8) / 16 == ty)
+      return i;
+  }
+  return -1;
+}
+
+/** This player's status for the partners' icons: a battle they may join, a trade, a battle, a menu or text box, idle. */
+static int coop_my_status(bool field, uint32_t now) {
+  if (held || !cp.lastKeyAt)
+    cp.lastKeyAt = now ? now : 1;
+  int busy = cb_busy_status();
+  if (busy)
+    return busy;
+  int scene = wideSupported ? pk_wide_scene() : PK_WIDE_SCENE_FIELD;
+  if ((fieldFlags & PK_FIELD_BATTLE) || snap.inBattle || scene == PK_WIDE_SCENE_BATTLE_START)
+    return PD_COOP_ST_BATTLE;
+  if (quickOpen || scene == PK_WIDE_SCENE_MENU || scene == PK_WIDE_SCENE_TEXT || scene == PK_WIDE_SCENE_OVERLAY)
+    return PD_COOP_ST_MENU;
+  if (field && (uint32_t)(now - cp.lastKeyAt) >= PD_COOP_IDLE_MS)
+    return PD_COOP_ST_IDLE;
+  return PD_COOP_ST_NONE;
+}
+
+/* The icons: a bubble (outline '#', fill '.') with a glyph ('X') in the status' colour; 13 x 12, its tail at the bottom. */
+static const char *const COOP_BUBBLE[12] = {
+    " ########### ", "#...........#", "#...........#", "#...........#", "#...........#", "#...........#",
+    "#...........#", "#...........#", "#...........#", " ########### ", "     #..#    ", "      ##     "};
+static const char *const COOP_GLYPH[PD_COOP_ST_N][7] = {
+    {0},
+    {"...X...", "..XXX..", "..XXX..", "...X...", "...X...", ".......", "...X..."},   /* JOIN: ! */
+    {"X.....X", ".X...X.", "..X.X..", "...X...", "..X.X..", "XX...XX", "XX...XX"},   /* BATTLE: crossed swords */
+    {".......", ".......", ".......", "X..X..X", ".......", ".......", "......."},   /* MENU: ... */
+    {"....XXX", ".....X.", "....XXX", "XXXX...", "..X....", ".X.....", "XXXX..."},   /* IDLE: zZ */
+    {"....X..", "XXXXXX.", "....X..", ".......", "..X....", ".XXXXXX", "..X...."},   /* TRADE: arrows */
+};
+static const uint32_t COOP_GLYPH_RGB[PD_COOP_ST_N] = {0, 0xFFFFFF, 0xD83020, 0x404850, 0x4060C8, 0x289850};
+
+static void coop_icon_plot(int x, int y, uint32_t rgb) {
+  if (x < 0 || y < 0 || x >= CW || y >= CH)
+    return;
+  if (direct565)
+    out565[(size_t)y * CW + x] = to565(rgb);
+  else
+    cvs[(size_t)y * CW + x] = rgb;
+}
+
+/** Each partner's status over their head, on the field (the camera keeps this player in the canvas' middle). */
+static void coop_draw_icons(void) {
+  if (coopAvailable <= 0 || !cvs)
+    return;
+  const int scale = wideReady ? game_scale(wideW, wideH) : game_scale(gameW, gameH);
+  if (scale <= 0)
+    return;
+  for (int i = 0; i < PD_COOP_SLOTS; i++) {
+    int st = cp.status[i];
+    if (!cp.shown[i] || !cp.iconHave[i] || st <= PD_COOP_ST_NONE || st >= PD_COOP_ST_N ||
+        coop_diff(coopNow, cp.statusHeard[i]) > PD_COOP_STATUS_STALE_MS)
+      continue;
+    if (st == PD_COOP_ST_JOIN && (coopNow / 250u) % 4 == 3)
+      continue; /* a battle to join blinks */
+    int fx = CW / 2 + cp.iconDx[i] * scale, fy = CH / 2 + 6 * scale + cp.iconDy[i] * scale;
+    int bob = st == PD_COOP_ST_IDLE ? (int)((coopNow / 400u) % 2) : 0;
+    int x0 = fx - 6 * scale, y0 = fy - (20 + 12 + bob) * scale;
+    uint32_t fill = st == PD_COOP_ST_JOIN ? 0xF08020 : 0xF8F8F8;
+    for (int r = 0; r < 12; r++)
+      for (int c = 0; c < 13; c++) {
+        char ch = COOP_BUBBLE[r][c];
+        uint32_t rgb;
+        if (ch == '#')
+          rgb = 0x283038;
+        else if (ch == '.') {
+          int gr = r - 1, gc = c - 3;
+          bool g = gr >= 0 && gr < 7 && gc >= 0 && gc < 7 && COOP_GLYPH[st][gr][gc] == 'X';
+          rgb = g ? COOP_GLYPH_RGB[st] : fill;
+        } else
+          continue;
+        for (int dy = 0; dy < scale; dy++)
+          for (int dx = 0; dx < scale; dx++)
+            coop_icon_plot(x0 + c * scale + dx, y0 + r * scale + dy, rgb);
+      }
+  }
+}
+
 RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
   if (!retro_pd_coop_available())
     return 0;
@@ -715,6 +834,9 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
                (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD);
   int32_t self[PK_PARTNER_SELF_N];
   bool haveSelf = pk_partner_self(core, self) != 0;
+  cp.selfOk = haveSelf && field;
+  if (haveSelf)
+    memcpy(cp.self, self, sizeof self);
   int group = haveSelf ? self[PK_PARTNER_SELF_GROUP] : -1, num = haveSelf ? self[PK_PARTNER_SELF_NUM] : -1;
   int sent = 0;
   if (out && (!cp.sentOnce || (uint32_t)(now - cp.lastSend) >= PD_COOP_SEND_MS || group != cp.sentGroup || num != cp.sentNum)) {
@@ -738,6 +860,16 @@ RETRO_API int retro_pd_coop_frame(uint32_t now, uint8_t *out) {
       out[0] = 3, out[1] = (uint8_t)(cp.lookHalf - 1), out[2] = cp.lookSeq;
       memcpy(out + 3, cp.lookPal + (cp.lookHalf - 1) * 16, 16);
       cp.lookHalf = cp.lookHalf == 1 ? 2 : 0;
+      cp.lastSend = now - PD_COOP_SEND_MS;
+      sent = 1;
+      goto placed;
+    }
+    int st = coop_my_status(field, now);
+    if (st != cp.sentStatus || (uint32_t)(now - cp.lastStatus) >= PD_COOP_STATUS_SEND_MS) {
+      cp.sentStatus = st;
+      cp.lastStatus = now;
+      memset(out, 0, PD_COOP_PRESENCE_SIZE);
+      out[0] = 4, out[1] = (uint8_t)st;
       cp.lastSend = now - PD_COOP_SEND_MS;
       sent = 1;
       goto placed;
@@ -802,7 +934,11 @@ placed:
       pk_partner_place_n(core, i, 1, p.fx, p.fy, p.frame, p.hflip, p.blob, p.bob);
       coop_place_follower(i, &p, group << 8 | num, now);
       cp.shown[i] = true;
+      cp.iconHave[i] = haveSelf;
+      cp.iconDx[i] = p.fx - self[PK_PARTNER_SELF_FX];
+      cp.iconDy[i] = p.fy - self[PK_PARTNER_SELF_FY] + (p.blob >= 0 ? p.bob : 0);
     } else if (cp.shown[i]) {
+      cp.iconHave[i] = false;
       pk_partner_place_n(core, i, 0, 0, 0, 0, 0, -1, 0);
       pk_partner_companion_place_n(i, 0, 0, 0, 0, 0);
       comps[i].fhave = comps[i].tracking = false;

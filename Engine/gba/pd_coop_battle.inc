@@ -133,9 +133,10 @@ static const struct coop_api *cb_api(void) {
     return &COOP_EN;
   if (!strcmp(game.sha1, "ca666651374d89ca439007bed54d839eb7bd14d0"))
     return &COOP_FR;
-  for (size_t i = 0; i < sizeof FRLG_CARTS / sizeof FRLG_CARTS[0]; i++)
-    if (!strcmp(game.sha1, FRLG_CARTS[i].sha1)) {
-      frlg = &FRLG_CARTS[i];
+  frlgCfru = game.guide == PD_GUIDE_UNBOUND && game.cfg && game.cfg->dexBlock == PD_DEX_SB1;
+  for (size_t i = 0; i <= sizeof FRLG_CARTS / sizeof FRLG_CARTS[0]; i++)
+    if (i == sizeof FRLG_CARTS / sizeof FRLG_CARTS[0] ? frlgCfru : !strcmp(game.sha1, FRLG_CARTS[i].sha1)) {
+      frlg = i == sizeof FRLG_CARTS / sizeof FRLG_CARTS[0] ? frlg_unbound() : &FRLG_CARTS[i];
       COOP_FRLG.battleMoves = frlg->gBattleMoves;
       COOP_FRLG.party = frlg->gPlayerParty, COOP_FRLG.partyCount = frlg->gPlayerPartyCount;
       COOP_FRLG.sb1Ptr = frlg->gSaveBlock1Ptr, COOP_FRLG.sb2Ptr = frlg->gSaveBlock2Ptr;
@@ -399,6 +400,15 @@ static int cb_party(uint8_t party[6 * CB_MON]) {
 /* CoopBattle.check: the only gate for a partner's untrusted bytes (checksum, no egg, species / item / moves / PP in range,
  * level 1..100, HP no more than max HP). */
 static bool cb_mon_ok(const uint8_t *mon) {
+  if (frlgCfru) { /* Unbound's plain record (no checksum: an encrypted one from another game has one) */
+    int species = mon[0x20] | mon[0x21] << 8, level = mon[0x54], hp = get16(mon + 0x56), maxHp = get16(mon + 0x58);
+    if (get16(mon + 0x1C) || (mon[0x13] & 4) || (mon[0x4B] & 0x40) || !species || !pd_dex_national(&game, species))
+      return false;
+    for (int i = 0; i < 4; i++)
+      if (get16(mon + 0x2C + 2 * i) >= 1000)
+        return false;
+    return level >= 1 && level <= 100 && maxHp > 0 && hp <= maxHp;
+  }
   struct pd_box_mon b;
   pd_box_mon_read(&b, mon);
   if (!b.checksumOk || pd_box_mon_bad_egg(&b) || pd_box_mon_egg(&b) || (mon[19] & 4))
@@ -1481,8 +1491,60 @@ static void cb_status(void) {
 /* The game is held while the partner is asked / starts (no frame runs). */
 static bool cb_hold(void) { return (cb.phase == CBP_H_ASKING && cb.kind != CB_STORY) || cb.phase == CBP_H_WAIT || tr_hold(); }
 
+/* The A menu: A in front of a partner on the free field (TRADE ...). */
+enum { AM_TRADE, AM_CLOSE, AM_N };
+static struct {
+  bool open;
+  int slot, sel, skip;
+} am;
+
+static bool am_free(void) {
+  int scene = wideSupported ? pk_wide_scene() : PK_WIDE_SCENE_FIELD;
+  return scene == PK_WIDE_SCENE_FIELD && !quickOpen && !(fieldFlags & PK_FIELD_BATTLE) && !snap.inBattle && !tr.phase &&
+         cb.phase == CBP_IDLE && !lb.active && !lb.pumping;
+}
+
+/* Before the frame: opens on A in front of a partner (the game never sees that A), then its keys. */
+static void am_tick(void) {
+  if (!am.open) {
+    if (down(A) && am_free()) {
+      int slot = coop_partner_faced();
+      if (slot >= 0) {
+        am.open = true, am.slot = slot, am.sel = 0, am.skip = 1;
+        if (slot != coopFocus && !cb_focus_locked()) { /* the trade goes with the partner in front */
+          coopFocus = slot;
+          cb_focus_changed();
+        }
+      }
+    }
+    return;
+  }
+  if (am.skip > 0) {
+    am.skip--;
+    return;
+  }
+  if (!am_free()) {
+    am.open = false;
+    return;
+  }
+  if (down(UP) || down(DOWN))
+    am.sel = (am.sel + 1) % AM_N;
+  else if (down(B))
+    am.open = false;
+  else if (down(A)) {
+    if (am.sel == AM_TRADE) {
+      if (!tr_why()) {
+        am.open = false;
+        tr_start();
+      }
+    } else {
+      am.open = false;
+    }
+  }
+}
+
 /* The overlay takes the keys while it asks. */
-static bool cb_takes_keys(void) { return cb.phase == CBP_P_PROMPT || cb_hold(); }
+static bool cb_takes_keys(void) { return cb.phase == CBP_P_PROMPT || cb_hold() || am.open; }
 
 static uint32_t cb_clock(void) {
   struct timespec t;
@@ -1493,9 +1555,10 @@ static uint32_t cb_clock(void) {
 /* Every tick, before the frame (held or not). */
 static void cb_before_frame(void) {
   const struct coop_api *api = cb_api();
+  cbNow = cb_clock();
+  am_tick();
   if (!api)
     return;
-  cbNow = cb_clock();
   tr_tick();
   cb_status();
   switch (cb.phase) {
@@ -1576,7 +1639,7 @@ static void cb_before_frame(void) {
 
 /* Something to draw over the game this frame. */
 static bool cb_overlay(void) {
-  return cb_api() && (tr.phase || cb.phase == CBP_P_PROMPT || cb.phase == CBP_H_ASKING || cb.phase == CBP_H_WAIT ||
+  return am.open || cb_api() && (tr.phase || cb.phase == CBP_P_PROMPT || cb.phase == CBP_H_ASKING || cb.phase == CBP_H_WAIT ||
                       (lb.active && lb.down && !lb.endedSeen) || (cb.phase == CBP_S_ARMED && cb.armDownAt) || (cbNotice[0] && (int32_t)(cbNoticeUntil - cbNow) > 0));
 }
 
@@ -1615,7 +1678,45 @@ static void cb_blit(const uint32_t *px, int w, int y0, int y1, int s) {
     }
 }
 
+/* The A menu's box: the partner's name if known, TRADE (or why not), CANCEL. */
+static void am_draw(void) {
+  int s = canvasScale > 0 ? canvasScale : 1, w = CW / s, h = CH / s;
+  static uint32_t apx[1024 * 1024 / 4];
+  if (w * h > (int)(sizeof apx / sizeof apx[0]))
+    return;
+  struct pd_canvas small;
+  pd_canvas_init(&small, w, h, apx);
+  for (int i = 0; i < w * h; i++)
+    apx[i] = 0xFF00FF;
+  const char *why = tr_why();
+  char title[48] = "YOUR FRIEND", name[24];
+  if (cb.other.name[0] && cb.other.name[0] != 0xFF) {
+    cb_name_text(cb.other.name, name, sizeof name);
+    if (name[0])
+      snprintf(title, sizeof title, "%s", name);
+  }
+  int boxW = w - 40 < 150 ? w - 40 : 150, boxH = why ? 58 : 46, x = (w - boxW) / 2, y = h * 2 / 5 - boxH / 2;
+  pd_fill(&small, x, y, boxW, boxH, 0x203048);
+  pd_fill(&small, x + 1, y + 1, boxW - 2, boxH - 2, 0x304870);
+  pd_text_fit(&small, x + 6, y + 3, boxW - 12, title, 0xF8E070, PD_NO_SHADOW);
+  char l[64];
+  snprintf(l, sizeof l, "%s TRADE", am.sel == AM_TRADE ? ">" : " ");
+  pd_text_fit(&small, x + 6, y + 17, boxW - 12, l, why ? 0x9098A8 : 0xFFFFFF, PD_NO_SHADOW);
+  int yy = y + 29;
+  if (why) {
+    pd_text_fit(&small, x + 14, yy, boxW - 20, why, 0x9098A8, PD_NO_SHADOW);
+    yy += 12;
+  }
+  snprintf(l, sizeof l, "%s CANCEL", am.sel == AM_CLOSE ? ">" : " ");
+  pd_text_fit(&small, x + 6, yy, boxW - 12, l, 0xFFFFFF, PD_NO_SHADOW);
+  cb_blit(apx, w, y, y + boxH, s);
+}
+
 static void cb_draw(void) {
+  if (am.open) {
+    am_draw();
+    return;
+  }
   if (!cb_api())
     return;
   if (tr.phase) {
@@ -1687,6 +1788,7 @@ static void cb_draw(void) {
 
 /* The game closed or changed: nothing carries over (a running link battle was left by the frontend's stop). */
 static void cb_game_changed(void) {
+  memset(&am, 0, sizeof am);
   memset(&tr, 0, sizeof tr);
   memset(&cb, 0, sizeof cb);
   cb.token = (uint32_t)rand() % 1000u; /* two players reaching a story spot together: the shorter wait offers */
@@ -1739,7 +1841,21 @@ static void cb_focus_changed(void) {
   cb.partnerStory = 0;
 }
 
+/* pd_coop.inc's status icon: a battle being offered to the partner (it may join), a trade under way, else none. */
+static int cb_busy_status(void) {
+  if (!cb_api())
+    return PD_COOP_ST_NONE;
+  if ((cb.phase == CBP_H_ASKING && cb.kind != CB_STORY) || cb.phase == CBP_H_WAIT)
+    return PD_COOP_ST_JOIN;
+  if (cb.phase == CBP_RUNNING || lb.active)
+    return PD_COOP_ST_BATTLE;
+  if (tr.phase)
+    return PD_COOP_ST_TRADE;
+  return PD_COOP_ST_NONE;
+}
+
 #else
+static void coop_draw_icons(void) {}
 static const char *cb_trade_why(void) { return ""; }
 static void cb_trade_start(void) {}
 static void cb_before_frame(void) {}

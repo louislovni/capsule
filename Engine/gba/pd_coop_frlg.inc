@@ -7,6 +7,22 @@
 #include "pd_coop_frlg_gen.h"
 
 static const struct frlg_cart *frlg; /* the running cart's (set by cb_api) */
+/* Unbound (CFRU on English FireRed 1.0): the same engine where it kept FireRed's code, its party plain (no encryption, no
+ * checksum: G A E M in order), its Pokédex flags by National number in SaveBlock1 (the config's dexSeenOff / dexCaughtOff),
+ * its own START menu. Built from FireRed's row with the two functions CFRU hooks (their hook's bytes: this release's). */
+static bool frlgCfru;
+static struct frlg_cart FRLG_UNBOUND;
+static const struct frlg_cart *frlg_unbound(void) {
+  if (!FRLG_UNBOUND.sha1) {
+    FRLG_UNBOUND = FRLG_CARTS[0]; /* FireRed (USA, Europe) 1.0 */
+    FRLG_UNBOUND.name = "Unbound";
+    FRLG_UNBOUND.crc_SpeciesToNationalPokedexNum = 0x23F3988Eu;
+    FRLG_UNBOUND.crc_GetEvolutionTargetSpecies = 0x6C8AF53Fu; /* ldr r3, =0x089E0CF5; bx r3: CFRU's, same arguments */
+    FRLG_UNBOUND.Task_StartMenuHandleInput = FRLG_UNBOUND.StartCB_HandleInput = 0; /* its own START menu: free field only */
+  }
+  FRLG_UNBOUND.sha1 = game.sha1;
+  return &FRLG_UNBOUND;
+}
 static pk_coop_call_fn frlgCall;
 static pk_coop_cap_fn frlgCap;
 
@@ -72,7 +88,7 @@ static int frlg_partner_free(struct mCore *core_) {
     return 0;
   if (((uint32_t)core_->busRead32(core_, frlg->gMain + FRLG_MAIN_CALLBACK2) & ~1u) != frlg->CB2_Overworld ||
       (core_->busRead8(core_, frlg->gPaletteFade + FRLG_FADE_ACTIVE) & 0x80) ||
-      (core_->busRead8(core_, frlg->gMain + FRLG_MAIN_IN_BATTLE) & 2) ||
+      (core_->busRead8(core_, frlg->gMain + FRLG_MAIN_IN_BATTLE) & 2) || !frlg->StartCB_HandleInput ||
       ((uint32_t)core_->busRead32(core_, frlg->sStartMenuCallback) & ~1u) != frlg->StartCB_HandleInput)
     return 0;
   for (uint32_t t = 0; t < 16; t++) {
@@ -97,6 +113,21 @@ static int frlg_trade_mon(struct mCore *core_, int slot, const uint8_t *mon) {
   for (uint32_t i = 0; i < FRLG_MON_SIZE; i++)
     core_->busWrite8(core_, FRLG_SCRATCH + i, mon[i]);
   uint32_t species = 0, nat = 0;
+  if (frlgCfru) { /* plain: the species is the first word of G; the Pokédex flags written as CFRU keeps them */
+    species = (uint32_t)(mon[0x20] | mon[0x21] << 8);
+    nat = species ? (uint32_t)pd_dex_national(&game, (int)species) : 0;
+    uint32_t sb1 = (uint32_t)core_->busRead32(core_, frlg->gSaveBlock1Ptr);
+    const struct pd_config *cfg = game.cfg;
+    if (!nat || !cfg || !cfg->dexBytes || nat > (uint32_t)cfg->dexBytes * 8u || sb1 < 0x02000000u || sb1 >= 0x02040000u)
+      return -1;
+    uint32_t byte = (nat - 1) / 8, bit = 1u << ((nat - 1) % 8);
+    core_->busWrite8(core_, sb1 + cfg->dexSeenOff + byte, (uint8_t)(core_->busRead8(core_, sb1 + cfg->dexSeenOff + byte) | bit));
+    core_->busWrite8(core_, sb1 + cfg->dexCaughtOff + byte, (uint8_t)(core_->busRead8(core_, sb1 + cfg->dexCaughtOff + byte) | bit));
+    const uint32_t at = frlg->gPlayerParty + (uint32_t)slot * FRLG_MON_SIZE;
+    for (uint32_t i = 0; i < FRLG_MON_SIZE; i++)
+      core_->busWrite8(core_, at + i, mon[i]);
+    return 1;
+  }
   bool ok = FRLG_CALL(GetMonData2, FRLG_SCRATCH, FRLG_MON_DATA_SPECIES, 0, 0, &species) && (species &= 0xFFFFu) >= 1 &&
             species <= 411 && FRLG_CALL(SpeciesToNationalPokedexNum, species, 0, 0, 0, &nat);
   for (uint32_t i = 0; i < FRLG_MON_SIZE; i++)

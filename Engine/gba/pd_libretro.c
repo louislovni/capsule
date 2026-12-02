@@ -2642,6 +2642,7 @@ RETRO_API void retro_run(void) {
       draw_game();
     bs_draw();
     amb_draw();
+    coop_draw_icons(); // what each co-op partner is doing, over their head
     const bool gb = PD_BE_IS_GB();
     hud_field_tick();
     if (settings.hud && !hudHidden && game.cfg && host.hasHud && hudFieldFrames >= 20) {

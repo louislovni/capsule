@@ -82,7 +82,7 @@ static bool tr_slot_holds(int slot, const uint8_t *mon) {
 static const char *tr_why(void) {
   const struct coop_api *api = cb_api();
   if (!api)
-    return "Emerald, FireRed and LeafGreen only";
+    return "Emerald, FireRed, LeafGreen, Unbound";
   if (!cb_connected)
     return "No partner linked";
   if (cb.phase != CBP_IDLE || lb.pumping || tr.pending)
@@ -115,7 +115,7 @@ static void tr_cancel(bool tell, const char *notice) {
 /* A monster's nickname (its level is mon[0x54]). */
 static void tr_mon_name(const uint8_t *mon, char *out, size_t cap) {
   struct pd_mon m;
-  snprintf(out, cap, "%s", pd_decode_party_mon(mon, &m) && m.species ? m.nickname : "-");
+  snprintf(out, cap, "%s", pd_decode_party_mon_for(game.cfg, mon, &m) && m.species ? m.nickname : "-");
 }
 /* A monster's line: nickname and level. */
 static void tr_mon_line(const uint8_t *mon, char *out, size_t cap) {
