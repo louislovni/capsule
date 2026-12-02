@@ -306,8 +306,22 @@ RETRO_API int retro_pd_test_frl_begin(int master) {
   frl_get(FRL_gPlayerParty, ai, 3 * FRL_MON);
   memcpy(ai + 3 * FRL_MON, ai, 3 * FRL_MON);
   for (int i = 0; i < 6 && getenv("PD_FRL_WEAK"); i++)
-    ai[i * FRL_MON + 0x56] = 1, ai[i * FRL_MON + 0x57] = 0; /* one HP: a short battle */
-  return frl_begin(master != 0, name, 0, 0x12345678u, ai);
+    for (int o = 0x56; o <= 0x62; o += 2)
+      if (o != 0x58)
+        ai[i * FRL_MON + o] = 1, ai[i * FRL_MON + o + 1] = 0; /* one HP, attack, speed...: a short battle */
+  if (getenv("PD_FRL_DBGAI")) {
+    uint8_t e[4] = {0x4B, 0xAB, 0xA1, 0x08}, v[4];
+    put32(v, FRL_ENTRY_DBGAI);
+    pk_cheats_patch(core, 0x08039C88u, e, 4, 0x08039C88u, v, 4);
+    uint8_t e2[4] = {0x95, 0x85, 0x03, 0x08};
+    put32(v, FRL_ENTRY_DBG18);
+    pk_cheats_patch(core, 0x08250A34u + 18 * 4, e2, 4, 0x08250A34u + 18 * 4, v, 4);
+  }
+  int r = frl_begin(master != 0, name, 0, 0x12345678u, ai);
+  for (uint32_t i = 0; r && i < 3 && getenv("PD_FRL_WEAK"); i++) /* the players' side strong (the party comes back after) */
+    for (uint32_t o = 0x56; o <= 0x62; o += 2)
+      frl_w16(FRL_gPlayerParty + i * FRL_MON + o, 999);
+  return r;
 }
 RETRO_API const char *retro_pd_test_frl_why(void) { return frl.why ? frl.why : ""; }
 RETRO_API int retro_pd_test_frl_take(uint8_t *out, int cap) { return frl_take(out, cap); }

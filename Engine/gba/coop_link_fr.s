@@ -116,9 +116,25 @@ link_entry_OPPDONE:
     push {r4, lr}
     ldr r4, =FRL_gActiveBattler
     ldrb r4, [r4]
-    ldr r0, =FRL_gBattlerControllerFuncs
-    lsls r1, r4, #2
     ldr r2, =FRL_OpponentBufferRunCommand + 1
+    b 4f
+
+@ LinkOpponentBufferExecCompleted: CFRU's DataTransfer handler ends a foe's command with it in any link battle, which on
+@ the host would make the AI's battler a link opponent (its next CHOOSEACTION answered by nobody): there, the AI's own.
+    .global link_entry_LINKOPPDONE
+    .thumb_func
+link_entry_LINKOPPDONE:
+    push {r4, lr}
+    ldr r4, =FRL_gActiveBattler
+    ldrb r4, [r4]
+    ldr r2, =FRL_LinkOpponentBufferRunCommand + 1
+    ldr r0, =FRL_RAM
+    ldrb r0, [r0, #frl_myid]
+    cmp r0, #0
+    bne 4f
+    ldr r2, =FRL_OpponentBufferRunCommand + 1
+4:  ldr r0, =FRL_gBattlerControllerFuncs
+    lsls r1, r4, #2
     str r2, [r0, r1]
     ldr r0, =FRL_gBattleTypeFlags
     ldr r0, [r0]
@@ -151,5 +167,26 @@ link_entry_OPPDONE:
     pop {r0}
     bx r0
 3:  bx r3
+
+@ The test build's count of the AI's action choices (RAM + 8), then CFRU's own AI_TrySwitchOrUseItem.
+    .global link_entry_DBGAI
+    .thumb_func
+link_entry_DBGAI:
+    ldr r0, =FRL_RAM
+    ldrb r1, [r0, #8]
+    adds r1, #1
+    strb r1, [r0, #8]
+    ldr r0, =0x08A1AB4B
+    bx r0
+
+    .global link_entry_DBG18
+    .thumb_func
+link_entry_DBG18:
+    ldr r0, =FRL_RAM
+    ldrb r1, [r0, #9]
+    adds r1, #1
+    strb r1, [r0, #9]
+    ldr r0, =0x08038595
+    bx r0
 
     .pool

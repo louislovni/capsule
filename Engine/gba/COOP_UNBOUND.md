@@ -69,8 +69,19 @@ switches in its next monster. What it took:
 - CFRU's MultiBattleAddSecondOpponent hook (0x080132F8) undone for the battle: a second DRAWTRAINERPIC to the same
   battler made the controllers wait for each other.
 
-**Next:** in one test, after the AI replaced a fainted monster, its next CHOOSEACTION was acknowledged without an
-action sent (both AI battlers stay in STATE_WAIT_ACTION_CHOSEN). Look at CFRU's AI_TrySwitchOrUseItem and the
-partner pre-choice (ShouldAIChooseAction). Then: the battle's end (outcome, back to the field, the party kept), the real
-trainers (CFRU's CreateNPCTrainerParty on the host, the parties sent with the offer), and the AI trainers' names and
-pictures.
+**Fixed:** the AI stopped choosing after a foe's DataTransfer. CFRU ends that command with
+LinkOpponentBufferExecCompleted in any link battle, which turned the host's AI battler into a link opponent. That
+function is hooked too (LINKOPPDONE): on the host the AI keeps its own controller.
+
+**Next:**
+- A move animation that never ends on either game ("Piétisol", Bulldoze: a spread move) leaves both controllers in
+  DoMoveAnimation. Single-target moves animate fine. Check CFRU's spread-move animation state (gNewBS) and what the
+  partner's game lacks without the battle script.
+- The battle's end (outcome, back to the field, the party kept).
+- The real trainers (CFRU's CreateNPCTrainerParty on the host, the parties sent with the offer), and the AI
+  trainers' names and pictures.
+
+Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
+They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.
+PD_FRL_WEAK=1 makes the foes harmless and the players strong, for a short battle. PD_FRL_DBGAI=1 counts the AI's
+choices at 0x0203F808.
