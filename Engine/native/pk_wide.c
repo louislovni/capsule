@@ -927,6 +927,10 @@ static int followWhy, followDbg[8];                                        // wh
 static int followOam = -1, followSlot = -1;                  // this frame's OAM entry / palette slot (-1: not drawn)
 static int followShown[2] = { -1, -1 };                  // the last frame's, kept after followEnd put them back (followinfo)
 static uint16_t followSavedOam[4];
+// In front of the player (south of them): the follower takes the player's first entry and the game's entries from there
+// move one on, into the free one (their order kept); followFirst..followOam saved here. -1: behind, in its free entry.
+static int followFirst = -1, followShownEnd = -1; // the range's last: the free entry
+static uint16_t followSavedRange[128 * 4];
 static uint8_t followSavedVram[512];
 static uint8_t followDirty[256];                             // halfwords the game wrote over this frame
 
@@ -1013,7 +1017,7 @@ void pk_wide_extras_reset(void) {
     rideOam = rideSlot = rideRangeFirst = -1;
     followOn = followHave = false;
     followState = 0;
-    followOam = followSlot = -1;
+    followOam = followSlot = followFirst = -1;
     tintR = tintG = tintB = 256;
     tintShown = false;
     seasonKind = -1;
@@ -1271,7 +1275,10 @@ static void hookDrawScanline(struct GBAVideoRenderer* r, int y) {
             if (followOam >= 0 || partnerIn || flyOamN > 0 || bsOamN > 0) {
                 memcpy(own, oam, sizeof(own));
                 for (int i = 0; i < flyOamN; i++) memcpy(&own[flyOam[i] * 4], flySaved[i], 4);
-                if (followOam >= 0) memcpy(&own[followOam * 4], followSavedOam, 8);
+                if (followOam >= 0 && followFirst >= 0)
+                    memcpy(&own[followFirst * 4], followSavedRange, (size_t) (followShownEnd - followFirst + 1) * 8);
+                else if (followOam >= 0)
+                    memcpy(&own[followOam * 4], followSavedOam, 8);
                 for (int p = PK_PARTNERS - 1; p >= 0; p--) {
                     if (partnerOam[p] >= 0) memcpy(&own[partnerOam[p] * 4], partnerSavedOam[p][0], 8);
                     if (partnerBlobOam[p] >= 0) memcpy(&own[partnerBlobOam[p] * 4], partnerSavedOam[p][1], 8);
@@ -3026,9 +3033,9 @@ static const int OAM_H[3][4] = { { 8, 16, 32, 64 }, { 8, 8, 16, 32 }, { 16, 32, 
 
 /** The player's sprite on screen: the shown OAM entries whose tiles are the player's (subsprites split it), their box,
  * the last of them, its priority; [used] = which palette slots any shown entry has. last -1 = not shown. */
-struct PlayerBox { int x0, y0, x1, y1, prio, last; bool used[16]; };
+struct PlayerBox { int x0, y0, x1, y1, prio, first, last; bool used[16]; };
 static void playerBox(const uint16_t* oam, int base, struct PlayerBox* b) {
-    b->x0 = 999; b->y0 = 999; b->x1 = -999; b->y1 = -999; b->prio = 2; b->last = -1;
+    b->x0 = 999; b->y0 = 999; b->x1 = -999; b->y1 = -999; b->prio = 2; b->first = b->last = -1;
     memset(b->used, 0, sizeof(b->used));
     for (int k = 0; k < 128; k++) {
         uint16_t a0 = oam[k * 4], a1 = oam[k * 4 + 1], a2 = oam[k * 4 + 2];
@@ -3047,6 +3054,7 @@ static void playerBox(const uint16_t* oam, int base, struct PlayerBox* b) {
         if (x + OAM_W[shape][size] > b->x1) b->x1 = x + OAM_W[shape][size];
         if (yy + OAM_H[shape][size] > b->y1) b->y1 = yy + OAM_H[shape][size];
         b->prio = (a2 >> 10) & 3;
+        if (b->first < 0) b->first = k;
         b->last = k;
     }
 }
@@ -3211,6 +3219,19 @@ static void followBegin(struct GBAVideoRenderer* r) {
     memcpy(vram + FOLLOW_VRAM, followFrames + frame * 512, 512);
     for (int i = 0; i < 512; i += 2) origWriteVRAM(r, FOLLOW_VRAM + (uint32_t) i);
     memcpy(followSavedOam, &oam[entry * 4], 8);
+    followFirst = -1;
+    // South of the player (its feet lower down): drawn over them, so in the entry before theirs - the game's from there
+    // moved one on, into the free entry. Not while FREE FLIGHT moves the game's entries about.
+    if (oy + 32 > y1 && pb.first >= 0 && flyOamN == 0) {
+        uint16_t* raw = hookGba->video.oam.raw;
+        followFirst = pb.first;
+        memcpy(followSavedRange, &raw[followFirst * 4], (size_t) (entry - followFirst + 1) * 8);
+        for (int k = entry; k > followFirst; k--) memcpy(&raw[k * 4], &raw[(k - 1) * 4], 8);
+        for (int k = followFirst + 1; k <= entry; k++)
+            for (int a = 0; a < 3; a++) r->writeOAM(r, (uint32_t) k * 4 + (uint32_t) a);
+        followShownEnd = entry;
+        entry = followFirst;
+    }
     uint16_t* w = &hookGba->video.oam.raw[entry * 4];
     w[0] = (uint16_t) ((oy & 0xFF));                                       // square, 4bpp, shown
     w[1] = (uint16_t) ((ox & 0x1FF) | (2 << 14) | (followDir == 3 ? 0x1000 : 0));   // 32x32, flipped facing east
@@ -3237,8 +3258,16 @@ static void followEnd(struct GBAVideoRenderer* r) {
         memcpy(vram + FOLLOW_VRAM + i * 2, followSavedVram + i * 2, 2);
         origWriteVRAM(r, FOLLOW_VRAM + (uint32_t) i * 2);
     }
-    memcpy(&hookGba->video.oam.raw[followOam * 4], followSavedOam, 8);
-    for (int k = 0; k < 3; k++) r->writeOAM(r, (uint32_t) followOam * 4 + (uint32_t) k);
+    if (followFirst >= 0) { // the game's entries back where they were
+        int n = followShownEnd - followFirst + 1;
+        memcpy(&hookGba->video.oam.raw[followFirst * 4], followSavedRange, (size_t) n * 8);
+        for (int k = followFirst; k < followFirst + n; k++)
+            for (int a = 0; a < 3; a++) r->writeOAM(r, (uint32_t) k * 4 + (uint32_t) a);
+        followFirst = -1;
+    } else {
+        memcpy(&hookGba->video.oam.raw[followOam * 4], followSavedOam, 8);
+        for (int k = 0; k < 3; k++) r->writeOAM(r, (uint32_t) followOam * 4 + (uint32_t) k);
+    }
     for (int i = 0; i < 16; i++) {
         uint16_t c = hookGba->video.palette[256 + followSlot * 16 + i];
         r->writePalette(r, (uint32_t) (0x200 + followSlot * 32 + i * 2), tintShown ? tint555(c) : c);

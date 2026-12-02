@@ -170,6 +170,11 @@ static void nature_steps(float camX, float camY, int scale) {
         steps[i].age = 0;
         continue;
       }
+      // Not over the player and the monster that follows them (a tile behind): drawn over the picture, a print there
+      // would show on top of their sprites; it shows once they've walked on.
+      const float fx = cx - feetX, fy = cy - feetY;
+      if (fx * fx + fy * fy < (26.f * scale) * (26.f * scale))
+        continue;
       const int a = age < 240 ? 150 : 150 * (300 - age) / 60;
       for (int y = -scale; y <= scale; y++)
         for (int x = -scale / 2 - 1; x <= scale / 2; x++)
