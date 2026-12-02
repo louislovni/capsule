@@ -90,7 +90,6 @@ func newApp(dir string, offline bool) *App {
 
 // checkForUpdate: a newer Capsule fetched and put in place while the window is up; a restart takes it.
 func (a *App) checkForUpdate() {
-	cleanOldFiles(a.dir)
 	latest, ok := latestVersion()
 	if !ok {
 		return
@@ -136,6 +135,13 @@ func (a *App) restart() error {
 
 // start: the sign-in and the first sync, in the background (the window is up meanwhile).
 func (a *App) start() {
+	// What the last update replaced or no longer ships goes, offline too; again a little later, for a file the Capsule
+	// that just closed (after an update) still held.
+	go func() {
+		cleanOldFiles(a.dir)
+		time.Sleep(15 * time.Second)
+		cleanOldFiles(a.dir)
+	}()
 	if !a.offline && version != "dev" && os.Getenv("CAPSULE_NO_UPDATE") == "" {
 		go a.checkForUpdate()
 	}
