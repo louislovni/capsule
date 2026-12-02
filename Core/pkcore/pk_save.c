@@ -459,13 +459,31 @@ size_t pk_save_write(const PKSave* save, uint8_t* out, size_t outSize) {
 
 int pk_save_party(const PKSave* save, uint8_t* out) {
 	if (!save || !out) return 0;
-	bool frlg = pk_save_game(save) == PK_GAME_FRLG;
+	/* CFRU (Unbound) is FireRed's, whatever its game code says */
+	bool frlg = pk_save_game(save) == PK_GAME_FRLG || save->cfru;
 	const uint8_t* block = section_ptr(save, 1);
 	unsigned count = rd32(block + (frlg ? 0x34 : 0x234));
 	if (count > 6) return 0;
 	int n = 0;
 	for (unsigned i = 0; i < count; ++i) {
 		const uint8_t* mon = block + (frlg ? 0x38 : 0x238) + i * PK_PARTY_MON_SIZE;
+		uint8_t sealed[PK_PARTY_MON_SIZE];
+		if (save->cfru) { /* CFRU's party: in plain text, growth / attacks / EVs / misc in that order, no checksum */
+			memcpy(sealed, mon, PK_PARTY_MON_SIZE);
+			uint8_t data[48];
+			uint32_t pid = rd32(mon);
+			const uint8_t* order = kOrderSave[pid % 24];
+			for (int k = 0; k < 4; k++)
+				memcpy(data + order[k] * 12, mon + 32 + k * 12, 12);
+			uint16_t sum = 0;
+			for (int k = 0; k < 48; k += 2)
+				sum = (uint16_t) (sum + rd16(data + k));
+			wr16(sealed + 28, sum);
+			uint32_t key = pid ^ rd32(mon + 4);
+			for (int k = 0; k < 48; k += 4)
+				wr32le(sealed + 32 + k, rd32(data + k) ^ key);
+			mon = sealed;
+		}
 		PKMon decoded;
 		if (!pk_mon_decode(mon, PK_PARTY_MON_SIZE, &decoded)) continue;
 		memcpy(out + (size_t) n * PK_PARTY_MON_SIZE, mon, PK_PARTY_MON_SIZE);
@@ -478,6 +496,17 @@ bool pk_save_dex(const PKSave* save, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t 
 	if (!save) return false;
 	memset(caught, 0, PK_DEX_FLAG_BYTES);
 	memset(seen, 0, PK_DEX_FLAG_BYTES);
+	if (save->cfru) {
+		/* CFRU (Unbound): its own flags by National number in SaveBlock1 (its first section): seen at 0x310, caught
+		 * at 0x38D, 125 bytes each (gamedata unbound.toml's dexSeenOff / dexCaughtOff) */
+		const uint8_t* sb1 = section_ptr(save, 1);
+		int n = PK_DEX_FLAG_BYTES < 125 ? PK_DEX_FLAG_BYTES : 125;
+		for (int i = 0; i < n; ++i) {
+			caught[i] = sb1[0x38D + i];
+			seen[i] = sb1[0x310 + i] | caught[i];
+		}
+		return true;
+	}
 	const uint8_t* block = section_ptr(save, 0);
 	/* 386 species: 49 bytes, the last one with two bits used */
 	for (int i = 0; i < 49; ++i) {

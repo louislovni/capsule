@@ -467,6 +467,8 @@ static void test_info(void) {
 	CHECK(pk_rom_national_dex(rom, ROM, dexAt, 25) == 25);
 	CHECK(pk_rom_national_dex(rom, ROM, dexAt, 277) == 252);
 	CHECK(pk_rom_national_dex(rom, ROM, dexAt, 260) == 0);
+	rom[dexAt + 496 * 2] = 444 & 0xFF, rom[dexAt + 496 * 2 + 1] = 444 >> 8; /* a hack's species 497: Gabite */
+	CHECK(pk_rom_national_dex(rom, ROM, dexAt, 497) == 444);
 
 	/* abilities: 78 x 13 */
 	long abilityAt = 0x30001;

@@ -381,7 +381,10 @@ unsigned pk_rom_national_dex(const uint8_t* rom, size_t size, long table, uint16
 		return 0;
 	}
 	unsigned value = rd16(rom + off);
-	return value <= 386 ? value : 0;
+	/* the games' 25 unused "old Unown" (species 252..276) count past 386; a hack's (Unbound's) newer creatures count */
+	if (species >= 252 && species <= 276 && value > 386)
+		return 0;
+	return value <= 1025 ? value : 0;
 }
 
 /* Special values of the met location byte. */
