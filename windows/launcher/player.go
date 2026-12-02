@@ -129,6 +129,7 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	if s := p.panel.Swap(nil); s != nil {
 		panel = *s
 	}
+	expandSettings(filepath.Join(dir, "saves"))
 	core, err := openCore(dir, coreFor(dir, file), filepath.Join(dir, "roms", file), sav, filepath.Join(dir, "saves"), panel)
 	if err != nil {
 		return err
@@ -451,4 +452,33 @@ func (p *player) setPanel(w, h int) {
 	}
 	s := strconv.Itoa(w) + "x" + strconv.Itoa(h)
 	p.panel.Store(&s)
+}
+
+// expandSettings: the core's settings (saves/pokedaisy/settings.ini) with EXPAND, the map drawn to the edges of the
+// game's slot, as the phones start it (EmulatorSession.swift's prepareCompanionSettings): without it the PC showed the
+// game's bare picture, never wider, and its zoom did nothing. The PC has no menu to pick another, so ORIGINAL (0)
+// left by the old separate player becomes EXPAND too; the file's other lines are kept.
+func expandSettings(dataDir string) {
+	path := filepath.Join(dataDir, "pokedaisy", "settings.ini")
+	d, _ := os.ReadFile(path)
+	var out []string
+	found := false
+	for _, line := range strings.Split(strings.TrimRight(string(d), "\r\n"), "\n") {
+		line = strings.TrimRight(line, "\r")
+		if line == "" {
+			continue
+		}
+		if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == "aspect" {
+			found = true
+			if strings.TrimSpace(v) == "0" {
+				line = "aspect=1"
+			}
+		}
+		out = append(out, line)
+	}
+	if !found {
+		out = append(out, "aspect=1")
+	}
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte(strings.Join(out, "\n")+"\n"), 0o644)
 }
