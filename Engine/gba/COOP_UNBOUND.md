@@ -52,3 +52,25 @@ FireRed has no Battle Tower link multi, the mode where two humans face two AI tr
 3. Wild battles: two wild monsters, running, catching.
 4. EXP, items and levels; then saving after the battle.
 5. The offer / join flow in pd_coop_battle.inc for Unbound (the A menu's FIGHT TOGETHER, the "!" icon).
+
+## Progress
+
+**Step 1: done** (tested with two Unbound games, two processes; the test build's retro_pd_test_frl_* exports). The
+link multi battle starts on both games, goes through the party showcase and the VS screen, and draws both players and
+both AI trainers. The monsters go out, turns are played, a fainted monster is replaced on both sides, and the AI
+switches in its next monster. What it took:
+- The bridge (coop_link_fr.s, a one-block outbox) at 0x09FF7000, its RAM at 0x0203F800 (newlib's malloc arena: zero in
+  Unbound; 0x0203FC70 is used).
+- Link players 2 and 3's blocks written on both games, by the multi start's state (pd_coop_fr_link.inc).
+- `linkType` LINKTYPE_BATTLE (0x2211): TryReceiveLinkBattleData takes no other.
+- The positions made the battlers' own after InitLinkBtlControllers. FireRed puts link id 1 on the right; CFRU takes a
+  battler for its position.
+- OpponentBufferExecCompleted hooked to acknowledge over the link, as LinkOpponent's does.
+- CFRU's MultiBattleAddSecondOpponent hook (0x080132F8) undone for the battle: a second DRAWTRAINERPIC to the same
+  battler made the controllers wait for each other.
+
+**Next:** in one test, after the AI replaced a fainted monster, its next CHOOSEACTION was acknowledged without an
+action sent (both AI battlers stay in STATE_WAIT_ACTION_CHOSEN). Look at CFRU's AI_TrySwitchOrUseItem and the
+partner pre-choice (ShouldAIChooseAction). Then: the battle's end (outcome, back to the field, the party kept), the real
+trainers (CFRU's CreateNPCTrainerParty on the host, the parties sent with the offer), and the AI trainers' names and
+pictures.

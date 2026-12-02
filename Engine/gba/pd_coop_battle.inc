@@ -193,6 +193,10 @@ static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(
 static int get16(const uint8_t *p) { return p[0] | p[1] << 8; }
 static uint32_t get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
+#include "../native/pk_cheats.h"
+/* Unbound's joined battles: the link bridge (pd_coop_fr_link.inc). */
+#include "pd_coop_fr_link.inc"
+
 static bool cb_valid_name(const uint8_t *n) {
   int end = -1;
   for (int i = 0; i < CB_NAME && end < 0; i++)
@@ -1644,7 +1648,10 @@ static bool cb_overlay(void) {
 }
 
 /* After every emulated frame: the block pump. */
-static void cb_after_frame(void) { lb_after_frame(); }
+static void cb_after_frame(void) {
+  lb_after_frame();
+  frl_tick();
+}
 
 /* An Emerald-charset name in plain capitals (the overlay's font). */
 static void cb_name_text(const uint8_t *n, char *out, size_t cap) {
