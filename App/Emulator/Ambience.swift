@@ -58,6 +58,17 @@ enum Nature {
     }
 }
 
+/// DIFFICULTÉ (the GBA retail carts' trainers): 0 normale, 1 difficile (IVs at the most, the best lead against the
+/// player's), 2 extrême (EVs too). The core's pd_difficulty.inc.
+enum Difficulty {
+    static let key = "difficulty"
+    static let titles = ["Normale", "Difficile", "Extrême"]
+
+    static var level: Int {
+        min(max(UserDefaults.standard.integer(forKey: key), 0), 2)
+    }
+}
+
 enum Follower {
     static let key = "follower"
 

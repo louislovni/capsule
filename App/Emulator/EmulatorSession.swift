@@ -258,6 +258,7 @@ final class EmulatorSession: ObservableObject {
             lr_ambience(created, DSWeather.enabled, Int32(Seasons.current.rawValue))
             lr_dynamic_weather(created, DynamicWeather.enabled)
             lr_nature(created, Nature.enabled)
+            lr_difficulty(created, Int32(Difficulty.level))
             if Follower.enabled, let cart = DSWeather.cartURL() {
                 lr_follower(created, cart.path)
             }
@@ -470,6 +471,11 @@ final class EmulatorSession: ObservableObject {
             lr_ambience(core, dsWeather, Int32(seasons.rawValue))
             lr_dynamic_weather(core, dynamicWeather)
         }
+    }
+
+    /// DIFFICULTÉ picked in the menu: from the next trainer battle.
+    func setDifficulty(_ level: Int) {
+        perform { core in lr_difficulty(core, Int32(level)) }
     }
 
     /// NATURE VIVANTE switched in the menu.

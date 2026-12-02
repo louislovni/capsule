@@ -90,6 +90,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         Native.ambience(c, s.dsWeather, if (game.isDS) 0 else s.seasons)
         Native.dynamicWeather(c, s.dynamicWeather)
         Native.nature(c, s.nature)
+        if (!game.isDS) Native.difficulty(c, s.difficulty)
         if (!game.isDS) Native.follower(c, if (s.follower) hg else null)
     }
 

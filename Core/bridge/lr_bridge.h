@@ -155,6 +155,9 @@ void lr_companion_off(LRCore* core, bool off);
 /* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild creature, 2 the bag,
  * 3 the map. Emulation thread. */
 int lr_assist_request(LRCore* core, int* tab, int* slot);
+/* DIFFICULTÉ (a GBA game of the third generation): 0 normal; 1 the trainers' teams with their IVs at the most, leading
+ * with the monster that fares best against the player's; 2 EVs on their two best stats too. Emulation thread. */
+void lr_difficulty(LRCore* core, int level);
 /* The core's own HUD hidden: the app draws its own (team, map, buttons). */
 void lr_hud_hidden(LRCore* core, bool hidden);
 /* The picture's zoom (a GBA game in EXPAND): whole scales bigger (+) or smaller (-) than it fills the screen, 0 = as it

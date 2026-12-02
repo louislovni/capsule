@@ -63,4 +63,6 @@ object Native {
     @JvmStatic external fun ambience(core: Long, dsWeather: Boolean, seasons: Int)
     @JvmStatic external fun dynamicWeather(core: Long, on: Boolean)
     @JvmStatic external fun nature(core: Long, on: Boolean)
+    /** DIFFICULTÉ (lr_difficulty): 0 normale, 1 difficile, 2 extrême. */
+    @JvmStatic external fun difficulty(core: Long, level: Int)
 }

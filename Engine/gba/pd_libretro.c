@@ -767,6 +767,8 @@ static void snapshot(void) { pd_snapshot_read(&snap, &game, pd_lr_read_memory, c
 /* Capsule's own companion: the game's data as JSON for the frontends (pd_assist.inc). */
 #include "pd_assist.inc"
 #include "pd_events.inc"
+/* DIFFICULTÉ: the trainers' teams stronger (pd_difficulty.inc). */
+#include "pd_difficulty.inc"
 
 /* pk_flight told the profile's words with FLY ON's vehicle (again only when it changed). */
 static void flight_configure_words(void) {
@@ -2380,6 +2382,7 @@ RETRO_API void retro_run(void) {
     cb_after_frame();
     bs_after_run();
     amb_after_run();
+    df_after_frame();
     autoRunFlip = 0;
     if (freeFlight)
       pk_flight_tick(core);

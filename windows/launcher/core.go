@@ -25,6 +25,8 @@ type gameCore interface {
 	hudHidden(hidden bool)
 	// zoom: the picture's zoom (lr_zoom: a GBA game's map), whole scales closer (+) or farther (-), 0 = as it fills
 	zoom(step int)
+	// difficulty: the trainers' teams stronger (lr_difficulty: 0 normal, 1 difficile, 2 extrême)
+	difficulty(level int)
 	assistRequest() (asked bool, tab, slot int)
 	saveState(path string) bool
 	loadState(path string) bool

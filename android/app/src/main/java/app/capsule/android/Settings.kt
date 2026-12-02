@@ -34,6 +34,10 @@ class Settings(context: Context) {
     var dsWeather by flag("dsWeather", true)
     var dynamicWeather by flag("dynamicWeather", true)
     var nature by flag("nature", true)
+    /** DIFFICULTÉ des dresseurs (the GBA retail carts): 0 normale, 1 difficile, 2 extrême. */
+    var difficulty: Int
+        get() = prefs.getInt("difficulty", 0).coerceIn(0, 2)
+        set(v) = prefs.edit().putInt("difficulty", v).apply()
     var follower by flag("follower", true)
     var seasons: Int
         get() = prefs.getInt("seasons", 1)
@@ -71,6 +75,7 @@ class Settings(context: Context) {
             "Performance" to Preset(0, false, false, false, false, 0, false),
             "Équilibré" to Preset(0, true, true, false, false, 0, true),
             "Graphismes et effets" to Preset(0, true, true, true, true, 1, true))
+        val DIFFICULTIES = listOf(0 to "Normale", 1 to "Difficile", 2 to "Extrême")
         val ZOOMS = listOf(-2 to "Très dézoomé", -1 to "Dézoomé", 0 to "Normal", 1 to "Zoomé")
         val SKINS = listOf("capsule" to "Capsule", "plain" to "Vierge (plein écran)")
     }

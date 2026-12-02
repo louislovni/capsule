@@ -448,6 +448,7 @@ class GameActivity : ComponentActivity() {
                         }
                     }
                     if (!game.isDS) Choice("Zoom de l'image", Settings.ZOOMS, settings.zoom) { settings.zoom = it; session.setZoom(it); tick++ }
+                    if (!game.isDS) Choice("Difficulté des dresseurs", Settings.DIFFICULTIES, settings.difficulty) { settings.difficulty = it; changed() }
                     Choice("Rendu de l'image", Settings.LOOKS, settings.screenLook) { settings.screenLook = it; screenView.look = it; tick++ }
                     Toggle(if (bw == null) "Sprites animés (ajoute Noir/Blanc)" else "Sprites animés en combat", null,
                         settings.battleSprites, bw != null) { settings.battleSprites = it; changed() }

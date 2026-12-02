@@ -23,12 +23,14 @@ type gameOptions struct {
 	WeatherFx bool `json:"weatherFx"`
 	// ZOOM (a GBA game's map, EXPAND): -2 / -1 more of the map, 0 as it fills the screen, 1 closer
 	Zoom int `json:"zoom"`
+	// DIFFICULTÉ (the GBA retail carts' trainers): 0 normal, 1 difficile, 2 extrême
+	Difficulty int `json:"difficulty"`
 	// the carts found in roms/ (read only)
 	HaveBW   bool `json:"haveBW"`
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
@@ -68,6 +70,10 @@ func loadOptions(dir string) gameOptions {
 			if n >= -2 && n <= 1 {
 				o.Zoom = n
 			}
+		case "difficulty":
+			if n >= 0 && n <= 2 {
+				o.Difficulty = n
+			}
 		}
 	}
 	return o
@@ -81,7 +87,7 @@ func (o gameOptions) save(dir string) {
 	d, _ := os.ReadFile(path)
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
 		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
-		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom)}
+		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom), "difficulty": strconv.Itoa(o.Difficulty)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -133,6 +139,11 @@ func (o *gameOptions) set(key string, v int) bool {
 			return false
 		}
 		o.Zoom = v
+	case "difficulty":
+		if v < 0 || v > 2 {
+			return false
+		}
+		o.Difficulty = v
 	default:
 		return false
 	}
@@ -185,4 +196,5 @@ func applyOptions(core gameCore, o *gameOptions, roms string) {
 	core.nature(o.Nature)
 	core.follower(pick(o.Follower, hgss))
 	core.zoom(o.Zoom)
+	core.difficulty(o.Difficulty)
 }

@@ -361,6 +361,7 @@ const game = (() => {
     const z = Math.max(-2, Math.min(1, (opts.zoom || 0) + d));
     if (z !== (opts.zoom || 0)) send("o zoom " + z);
   }
+  const DIFFICULTIES = ["Normale", "Difficile", "Extrême"];
   const SEASONS = ["Non", "5e génération (chaque mois)", "Calendrier", "Toujours le printemps", "Toujours l'été",
     "Toujours l'automne", "Toujours l'hiver", "Toutes les 20 minutes", "Selon le lieu"];
   function optItems() {
@@ -369,6 +370,9 @@ const game = (() => {
     const hg = opts.haveHGSS ? "" : "Mets une cartouche DS de 4e génération dans « roms »";
     return [
       { key: "look", name: "Rendu de l'image", value: (LOOKS.find((l) => l[0] === opts.look) || LOOKS[0])[1], hint: fx ? "" : "Demande WebGL 2" },
+      { key: "difficulty", name: "Difficulté des dresseurs", value: DIFFICULTIES[opts.difficulty || 0],
+        hint: ["Comme le jeu", "IV au maximum, et le dresseur ouvre avec son meilleur monstre contre le tien",
+          "Pareil, plus des EV sur leurs meilleures stats"][opts.difficulty || 0] + " · jeux GBA d'origine" },
       { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
@@ -397,6 +401,7 @@ const game = (() => {
   function optToggle(it) {
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
+    else if (it.key === "difficulty") send("o difficulty " + (((opts.difficulty || 0) + 1) % 3));
     else if (it.key === "zoom") send("o zoom " + ((opts.zoom || 0) >= 1 ? -2 : (opts.zoom || 0) + 1));
     else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));

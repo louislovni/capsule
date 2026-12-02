@@ -199,6 +199,12 @@ JNIEXPORT void JNICALL FN(nature)(JNIEnv* env, jclass cls, jlong h, jboolean on)
 	lr_nature(CORE(h), on);
 }
 
+/* DIFFICULTÉ: the trainers' teams stronger (lr_difficulty). */
+JNIEXPORT void JNICALL FN(difficulty)(JNIEnv* env, jclass cls, jlong h, jint level) {
+	(void)env, (void)cls;
+	lr_difficulty(CORE(h), level);
+}
+
 /* Capsule's companion: the game's data as JSON (lr_assist), or null. Emulation thread. */
 JNIEXPORT jstring JNICALL FN(assist)(JNIEnv* env, jclass cls, jlong h) {
 	(void)cls;

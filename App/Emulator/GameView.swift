@@ -20,6 +20,7 @@ struct GameView: View {
     @AppStorage(FFSound.key) private var ffSound = true
     @AppStorage(DynamicWeather.key) private var dynamicWeather = true
     @AppStorage(Nature.key) private var nature = true
+    @AppStorage(Difficulty.key) private var difficulty = 0
     @AppStorage(Seasons.key) private var seasons = Seasons.blackWhite.rawValue
     @AppStorage(AssistData.teamStripKey) private var teamStrip = true
     @AppStorage(AssistData.hudKey) private var capsuleHud = true
@@ -609,6 +610,20 @@ struct GameView: View {
                           systemImage: "figure.run")
                 }
                 .disabled(BattleSprites.cartURL() == nil)
+            }
+            // DIFFICULTÉ: the trainers' teams stronger (the GBA retail carts).
+            if !session.game.isDS {
+                Picker(selection: Binding(get: { min(max(difficulty, 0), 2) }, set: { level in
+                    difficulty = level
+                    session.setDifficulty(level)
+                })) {
+                    ForEach(0..<3, id: \.self) { level in
+                        Text(Difficulty.titles[level]).tag(level)
+                    }
+                } label: {
+                    Label("Difficulté des dresseurs", systemImage: "flame")
+                }
+                .pickerStyle(.menu)
             }
             // Fast-forward with the music (and on GBA the sounds) at their normal speed.
             Toggle(isOn: Binding(get: { ffSound }, set: { on in
