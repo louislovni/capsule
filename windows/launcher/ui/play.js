@@ -114,11 +114,14 @@ function drawPlay() {
     }
   }
   const keys = $("playKeys");
+  const K = game.keyLabel;
   const keyRow = inPage
-    ? [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["Q / E", "L / R"], ["F", "Menu rapide"], ["Tab", "Assistant"], ["Espace", "Accélérer"], ["F2 / F4", "État"]]
+    ? [[K("UP") + K("LEFT") + K("DOWN") + K("RIGHT"), "Déplacer"], [K("A") + " · clic", "A"], [K("B") + " · clic droit", "B"],
+      [K("L") + " / " + K("R"), "L / R"], [K("START"), "Start"], [K("SELECT"), "Select"], [K("Y"), "Menu rapide"],
+      [K("X"), "Assistant"], ["Espace", "Accélérer"], ["F2 / F4", "État"], ["Échap", "Options et touches"]]
     : [["Z", "A"], ["X", "B"], ["Entrée", "Start"], ["Retour", "Select"], ["F", "Menu rapide"], ["F1", "Les touches"]];
-  if (keys.dataset.row !== String(inPage)) {
-    keys.dataset.row = String(inPage);
+  if (keys.dataset.row !== JSON.stringify(keyRow)) {
+    keys.dataset.row = JSON.stringify(keyRow);
     keys.textContent = "";
     for (const [k, w] of keyRow) {
       const s = el("span");
@@ -327,16 +330,43 @@ $("playFloat").onclick = async () => {
 
 
 // ---- The game played by Capsule itself (state.inPage; player.go): its pictures from /ws/game into a canvas, the keys,
-// the pad and the mouse (a DS's touch screen) back. Keys as pokedaisy.exe's: arrows, Z / X A / B, Entrée Start, Retour
-// Select, Q / E L / R, F Y (quick menu), Tab X (the assistant: the core asks for it), 1 / 2 L2 / R2, Espace
-// fast-forward (held), F2 / F4 save / load the state.
+// the pad and the mouse back. Keys: Z Q S D (as the letters read, AZERTY or not) or the arrows to move, R A and T B
+// (or, on a GBA game, the mouse's left and right buttons on the picture; on a DS the mouse is its touch screen), A / E
+// L / R, Entrée Start, Retour Select, F Y (quick menu), Tab X (the assistant: the core asks for it), 1 / 2 L2 / R2,
+// Espace fast-forward (held), F2 / F4 save / load the state.
 const game = (() => {
   const KEY = { B: 1, Y: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, A: 256, X: 512, L: 1024, R: 2048, L2: 4096, R2: 8192 };
+  // always there: the arrows, the pad's Entrée, 1 / 2
   const BY_CODE = {
     ArrowUp: KEY.UP, ArrowDown: KEY.DOWN, ArrowLeft: KEY.LEFT, ArrowRight: KEY.RIGHT,
-    KeyZ: KEY.A, KeyX: KEY.B, Enter: KEY.START, NumpadEnter: KEY.START, Backspace: KEY.SELECT,
-    KeyQ: KEY.L, KeyE: KEY.R, KeyF: KEY.Y, Tab: KEY.X, Digit1: KEY.L2, Digit2: KEY.R2,
+    NumpadEnter: KEY.START, Digit1: KEY.L2, Digit2: KEY.R2,
   };
+  // TOUCHES: each button's key, the player's to change (the options, kept in this PC's page storage). A key is its
+  // letter as it reads (an AZERTY's Z is where a QWERTY has W), else its code.
+  const BINDS = [["UP", "Haut", "z"], ["DOWN", "Bas", "s"], ["LEFT", "Gauche", "q"], ["RIGHT", "Droite", "d"],
+    ["A", "A", "r"], ["B", "B", "t"], ["L", "L", "a"], ["R", "R", "e"], ["START", "Start", "Enter"],
+    ["SELECT", "Select", "Backspace"], ["Y", "Menu rapide", "f"], ["X", "Assistant", "Tab"]];
+  const RESERVED = ["Escape", "Space", "F2", "F4", "F11", "-", "+", "=", "1", "2", "&", "é"];
+  let binds = {};
+  try { binds = JSON.parse(localStorage.getItem("capsuleKeys") || "{}") || {}; } catch (e) { binds = {}; }
+  const bindOf = (action) => binds[action] || BINDS.find((b) => b[0] === action)[2];
+  const letterOf = (e) => (e.key && e.key.length === 1 ? e.key.toLowerCase() : "");
+  const idOf = (e) => letterOf(e) || e.code;
+  const keyOf = (e) => {
+    if (BY_CODE[e.code]) return BY_CODE[e.code];
+    const id = idOf(e);
+    const b = BINDS.find((x) => bindOf(x[0]) === id);
+    return b ? KEY[b[0]] : 0;
+  };
+  const keyName = (id) => ({ Enter: "Entrée", Backspace: "Retour", Tab: "Tab", ShiftLeft: "Maj gauche", ShiftRight: "Maj droite",
+    ControlLeft: "Ctrl", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" })[id] || (id.length === 1 ? id.toUpperCase() : id.replace(/^Key|^Digit|^Numpad/, ""));
+  let listening = ""; // the button whose new key is awaited
+  function setBind(action, id) {
+    for (const b of BINDS) if (b[0] !== action && bindOf(b[0]) === id) binds[b[0]] = bindOf(action); // swapped
+    binds[action] = id;
+    try { localStorage.setItem("capsuleKeys", JSON.stringify(binds)); } catch (e) {}
+  }
+  const downByCode = {}; // what each physical key pressed (its letter may read otherwise as it's let go, Maj)
   // a standard pad: bottom A, right B, left Y, top X, the shoulders and triggers, Back / Start, the cross
   const PAD = [KEY.A, KEY.B, KEY.Y, KEY.X, KEY.L, KEY.R, KEY.L2, KEY.R2, KEY.SELECT, KEY.START, 0, 0, KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT];
   // WebGL 2 when it can (screenfx.js: the look, the weather and the night's lights), else the frames as they are
@@ -381,7 +411,11 @@ const game = (() => {
       { key: "dynWeather", name: "Météo dynamique", on: opts.dynWeather, hint: opts.dsWeather ? hg : "Avec la météo DS" },
       { key: "nature", name: "Nature vivante", on: opts.nature, hint: "Lucioles, étoiles filantes, brume, pluie entendue" },
       { key: "seasons", name: "Saisons", value: SEASONS[opts.seasons] || "Non", hint: hg },
-    ].concat((evts && evts.events || []).map((e) => ({
+    ].concat(BINDS.map((b) => ({
+      key: "bind", action: b[0], name: "Touche : " + b[1], value: listening === b[0] ? "Appuie sur une touche…" : keyName(bindOf(b[0])),
+      hint: listening === b[0] ? "Échap pour annuler" : "",
+    })), [{ key: "bindsReset", name: "Touches par défaut", value: "Remettre", hint: "ZQSD, R / T (A / B), A / E (L / R)" }]
+    ).concat((evts && evts.events || []).map((e) => ({
       key: "event", id: e.id, have: e.have, name: "Événement : " + e.monster, value: e.have ? "Reçu" : "Recevoir",
       hint: e.item + " · " + e.where + " · " + e.when,
     })));
@@ -399,6 +433,8 @@ const game = (() => {
     }));
   }
   function optToggle(it) {
+    if (it.key === "bind") { listening = it.action; drawOpts(); return; }
+    if (it.key === "bindsReset") { binds = {}; try { localStorage.removeItem("capsuleKeys"); } catch (e) {} drawOpts(); return; }
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
     else if (it.key === "difficulty") send("o difficulty " + (((opts.difficulty || 0) + 1) % 3));
@@ -407,7 +443,7 @@ const game = (() => {
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
   function optsShown() { return !$("optSheet").hidden; }
-  function openOpts() { $("optSheet").hidden = false; optSel = 0; send("o events"); drawOpts(); }
+  function openOpts() { $("optSheet").hidden = false; optSel = 0; listening = ""; send("o events"); drawOpts(); }
   $("playZoomOut").onclick = () => zoomBy(-1);
   $("playZoomIn").onclick = () => zoomBy(1);
   $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
@@ -554,11 +590,19 @@ const game = (() => {
 
   document.addEventListener("keydown", (e) => {
     if (!playing() || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (optsShown()) { // the options have the keys: up / down, Enter, Escape
-      const n = optItems().length;
-      if (e.code === "ArrowUp" || e.code === "KeyW") optSel = (optSel + n - 1) % Math.max(n, 1);
-      else if (e.code === "ArrowDown" || e.code === "KeyS") optSel = (optSel + 1) % Math.max(n, 1);
-      else if (e.code === "Enter" || e.code === "KeyX") { if (!e.repeat && optItems()[optSel]) optToggle(optItems()[optSel]); }
+    if (optsShown() && listening) { // a button's new key
+      e.preventDefault();
+      const id = idOf(e);
+      if (e.code !== "Escape" && !RESERVED.includes(id) && !RESERVED.includes(e.code) && !e.repeat) setBind(listening, id);
+      listening = "";
+      drawOpts();
+      return;
+    }
+    if (optsShown()) { // the options have the keys: up / down, Entrée (or A), Escape
+      const n = optItems().length, k = keyOf(e);
+      if (k === KEY.UP) optSel = (optSel + n - 1) % Math.max(n, 1);
+      else if (k === KEY.DOWN) optSel = (optSel + 1) % Math.max(n, 1);
+      else if (e.code === "Enter" || k === KEY.A) { if (!e.repeat && optItems()[optSel]) optToggle(optItems()[optSel]); }
       else if (e.code === "Escape" || e.code === "Backspace") $("optSheet").hidden = true;
       else return;
       e.preventDefault();
@@ -566,10 +610,10 @@ const game = (() => {
       return;
     }
     if (coop.open) { // the co-op page has the keys: up / down, Enter, Escape
-      const n = coop.rows.length;
-      if (e.code === "ArrowUp" || e.code === "KeyW") coopSel = (coopSel + n - 1) % Math.max(n, 1);
-      else if (e.code === "ArrowDown" || e.code === "KeyS") coopSel = (coopSel + 1) % Math.max(n, 1);
-      else if (e.code === "Enter" || e.code === "KeyX") { if (!e.repeat) send("c p " + coopSel); }
+      const n = coop.rows.length, k = keyOf(e);
+      if (k === KEY.UP) coopSel = (coopSel + n - 1) % Math.max(n, 1);
+      else if (k === KEY.DOWN) coopSel = (coopSel + 1) % Math.max(n, 1);
+      else if (e.code === "Enter" || k === KEY.A) { if (!e.repeat) send("c p " + coopSel); }
       else if (e.code === "Escape" || e.code === "Backspace") coopClose();
       else return;
       e.preventDefault();
@@ -585,15 +629,17 @@ const game = (() => {
     if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") { e.preventDefault(); if (!e.repeat) zoomBy(1); return; }
     if (e.code === "Space") { ff = true; e.preventDefault(); sendKeys(); return; }
     if (e.code === "F2" || e.code === "F4") { e.preventDefault(); if (!e.repeat) send(e.code === "F2" ? "s" : "l"); return; }
-    const k = BY_CODE[e.code];
+    const k = keyOf(e);
     if (!k) return;
     e.preventDefault();
+    downByCode[e.code] = k;
     held |= k;
     sendKeys();
   });
   document.addEventListener("keyup", (e) => {
     if (e.code === "Space") { ff = false; sendKeys(); return; }
-    const k = BY_CODE[e.code];
+    const k = downByCode[e.code] || keyOf(e);
+    delete downByCode[e.code];
     if (!k) return;
     held &= ~k;
     sendKeys();
@@ -627,11 +673,33 @@ const game = (() => {
     const y = Math.round(((e.clientY - r.top) / r.height) * 65534 - 32767);
     send("p " + (down ? 1 : 0) + " " + Math.max(-32767, Math.min(32767, x)) + " " + Math.max(-32767, Math.min(32767, y)));
   }
-  canvas.addEventListener("mousedown", (e) => { mouseDown = true; touch(e, true); e.preventDefault(); });
+  // a GBA game: the left button A, the right one B (a DS: the touch screen, the left button)
+  const isDS = () => !!(state && /\.nds$/i.test(state.playing || ""));
+  let mouseKeys = 0;
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (!isDS()) {
+      const k = e.button === 0 ? KEY.A : e.button === 2 ? KEY.B : 0;
+      if (k) { mouseKeys |= k; held |= k; sendKeys(); }
+      return;
+    }
+    if (e.button !== 0) return;
+    mouseDown = true;
+    touch(e, true);
+  });
   window.addEventListener("mousemove", (e) => { if (mouseDown) touch(e, true); });
-  window.addEventListener("mouseup", (e) => { if (mouseDown) { mouseDown = false; touch(e, false); } });
+  window.addEventListener("mouseup", (e) => {
+    if (mouseKeys) {
+      const k = e.button === 0 ? KEY.A : e.button === 2 ? KEY.B : 0;
+      if (k & mouseKeys) { mouseKeys &= ~k; held &= ~k; sendKeys(); }
+    }
+    if (mouseDown && e.button === 0) { mouseDown = false; touch(e, false); }
+  });
 
-  return { canvas, connect, disconnect };
+  // the keys row under the game: each button's key as it is now
+  const keyLabel = (action) => keyName(bindOf(action));
+  return { canvas, connect, disconnect, keyLabel };
 })();
 
 // Plein écran (F11, anywhere): the window over the whole screen; in a game, the game alone in it ("Grand écran", a

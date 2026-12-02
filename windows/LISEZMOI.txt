@@ -15,8 +15,10 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
    - Choisis un jeu (clic, ou flèches) puis Jouer (ou Entrée) : il se joue
      dans la fenêtre Capsule, au milieu de l'écran « En jeu » (l'équipe à
      gauche, l'assistant à droite), comme sur le téléphone. Touches :
-     flèches, Z (A), X (B), Entrée (Start), Retour (Select), Q / E (L / R),
-     F (menu rapide), Tab (l'assistant, à droite), 1 / 2 (L2 / R2),
+     Z Q S D ou flèches (se déplacer), R ou clic gauche (A), T ou clic
+     droit (B) - sur DS la souris reste l'écran tactile -, A / E (L / R),
+     Entrée (Start), Retour (Select), F (menu rapide), touches à changer
+     dans les Options (Échap) : « Touche : … » puis la nouvelle touche, Tab (l'assistant, à droite), 1 / 2 (L2 / R2),
      Espace maintenu (accélérer), F2 / F4 (sauver / charger l'état),
      - / + ou les boutons Dézoomer / Zoomer (voir plus ou moins de la
      carte, jeux GBA),
