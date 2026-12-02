@@ -156,7 +156,8 @@ void lr_companion_off(LRCore* core, bool off);
  * 3 the map. Emulation thread. */
 int lr_assist_request(LRCore* core, int* tab, int* slot);
 /* DIFFICULTÉ (a GBA game of the third generation): 0 normal; 1 the trainers' teams with their IVs at the most, leading
- * with the monster that fares best against the player's; 2 EVs on their two best stats too. Emulation thread. */
+ * with the monster that fares best against the player's, the battle style SET (« Défini ») in their battles; 2 EVs on
+ * their best stats too. Emulation thread. */
 void lr_difficulty(LRCore* core, int level);
 /* The core's own HUD hidden: the app draws its own (team, map, buttons). */
 void lr_hud_hidden(LRCore* core, bool hidden);

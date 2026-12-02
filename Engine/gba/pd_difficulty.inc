@@ -4,6 +4,8 @@
  * game would have sent the first of its list. The game's own AI picks its replacements by the same reasoning already
  * (GetMostSuitableMonToSwitchInto). The third generation's retail carts, any language; never a link, a co-op, a
  * Frontier or a tutorial battle, nor a wild one. Included by pd_libretro.c after pd_events.inc.
+ * And on both the battle style is SET (« Défini ») in a trainer battle: when its monster faints, the game doesn't offer
+ * the player to switch. The player's own choice is put back as the battle ends.
  *   retro_pd_difficulty(level)  0 normal, 1 difficile, 2 extrême
  * Licensed under the GNU GPL v3 (see LICENSE). */
 
@@ -13,6 +15,9 @@
 static int difficulty;
 static uint32_t dfDone; /* the enemy team last strengthened (its personalities' sum); 0 = none since the last battle */
 static uint32_t dfSeen; /* the team as it read on the frame before (a hash of it) */
+/* The player's battle style while it's forced to SET (SaveBlock2's optionsBattleStyle, bit 1 of the byte at +0x15):
+ * 0 shift, 1 set; -1 = not forced. */
+static int dfStyle = -1;
 
 RETRO_API void retro_pd_difficulty(int level) { difficulty = level < 0 ? 0 : level > 2 ? 2 : level; }
 
@@ -105,14 +110,44 @@ static void df_strengthen(uint32_t addr, struct df_mon *m) {
   df_write(addr, m->raw, 100);
 }
 
+/* The battle style SET in a trainer battle (difficulty on), the player's own put back after it - or as soon as the
+ * difficulty is off. */
+static void df_battle_style(bool force) {
+  const struct pd_config *cfg = game.cfg;
+  uint32_t sb2 = cfg ? cfg->saveBlock2Ptr : 0; // where SaveBlock2 is now (Emerald / FireRed move it about)
+  if (cfg && !cfg->staticSaveBlocks && !pd_lr_read_memory(core, cfg->saveBlock2Ptr, &sb2, 4))
+    sb2 = 0;
+  if ((sb2 >> 24) != 2)
+    return;
+  uint8_t b = (uint8_t)core->busRead8(core, sb2 + 0x15);
+  if (!force) {
+    if (dfStyle >= 0) {
+      core->busWrite8(core, sb2 + 0x15, (uint8_t)(dfStyle ? b | 2 : b & ~2));
+      dfStyle = -1;
+    }
+    return;
+  }
+  if (dfStyle < 0)
+    dfStyle = (b & 2) ? 1 : 0;
+  if (!(b & 2))
+    core->busWrite8(core, sb2 + 0x15, (uint8_t)(b | 2));
+}
+
 /* Each frame: a trainer battle that just made its team gets it strengthened, once. */
 static void df_after_frame(void) {
-  if (!difficulty || !df_game())
+  if (!difficulty || !df_game()) {
+    if (dfStyle >= 0 && core && game.cfg)
+      df_battle_style(false);
     return;
+  }
   const struct pd_config *cfg = game.cfg;
   uint32_t flags = 0;
   pd_lr_read_memory(core, cfg->battleTypeFlags, &flags, 4);
-  if (!(flags & DF_BATTLE_TRAINER) || (flags & DF_BATTLE_SKIP)) {
+  uint8_t main = 0;
+  pd_lr_read_memory(core, cfg->gMain + (cfg->inBattleOff ? cfg->inBattleOff : 0x439), &main, 1);
+  bool trainer = (flags & DF_BATTLE_TRAINER) && !(flags & DF_BATTLE_SKIP);
+  df_battle_style(trainer && (main & 2));
+  if (!trainer) {
     dfDone = dfSeen = 0;
     return;
   }

@@ -45,7 +45,9 @@ compte ne sont jamais touchés. Sans Internet, Capsule se lance tel quel.
 Difficulté des dresseurs (Options en jeu, jeux GBA d'origine : Émeraude,
 Rubis, Saphir, Rouge Feu, Vert Feuille) : Normale comme le jeu ; Difficile,
 les monstres des dresseurs ont leurs IV au maximum et le dresseur ouvre avec
-celui de son équipe qui s'en sort le mieux face à ton premier monstre ;
+celui de son équipe qui s'en sort le mieux face à ton premier monstre, et
+le style de combat est « Défini » (pas de changement proposé quand son
+monstre tombe ; ton réglage revient après le combat) ;
 Extrême, pareil avec en plus des EV sur leurs meilleures stats. Ça compte
 dès le combat suivant.
 
