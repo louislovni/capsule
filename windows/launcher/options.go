@@ -17,7 +17,7 @@ type gameOptions struct {
 	Nature        bool `json:"nature"`        // fireflies, shooting stars, mist, the rain heard
 	Follower      bool `json:"follower"`      // the team's lead walks behind (a 4th-generation DS cart)
 	Seasons       int  `json:"seasons"`       // 0 off, 1 the 5th generation's (each month), 2 the calendar's, 3-6 one, 7 every 20 minutes, 8 by area
-	// drawn by the page (play.js's shader), as pokedaisy.exe draws them: LOOK 0 original, 1 smooth HD, 2 CRT, 3 remaster;
+	// drawn by the page (play.js's shader): LOOK 0 original, 2 CRT (1 smooth HD and 3 remaster are no longer: original);
 	// WEATHER AND LIGHTS
 	Look      int  `json:"look"`
 	WeatherFx bool `json:"weatherFx"`
@@ -57,7 +57,7 @@ func loadOptions(dir string) gameOptions {
 				o.Seasons = n
 			}
 		case "look":
-			if n >= 0 && n < 4 {
+			if n == 0 || n == 2 {
 				o.Look = n
 			}
 		case "weather_fx":
@@ -116,7 +116,7 @@ func (o *gameOptions) set(key string, v int) bool {
 		}
 		o.Seasons = v
 	case "look":
-		if v < 0 || v > 3 {
+		if v != 0 && v != 2 {
 			return false
 		}
 		o.Look = v

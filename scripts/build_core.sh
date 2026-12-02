@@ -6,8 +6,8 @@
 #                                   build/frameworks/{pokedaisy_gbc,pokedaisy_ds}.framework
 #   scripts/build_core.sh host   -> build/core-host, then runs the tests (any Unix)
 #   scripts/build_core.sh android -> the engine prepared only (android/'s Gradle build compiles it)
-#   scripts/build_core.sh windows -> build/Capsule-Windows.zip: the desktop frontend, the two cores, their bridge
-#                                   (Capsule.exe plays in its window), SDL2 and Capsule.exe (windows/launcher).
+#   scripts/build_core.sh windows -> build/Capsule-Windows.zip: Capsule.exe (windows/launcher), which plays in its
+#                                   window, the two cores (capsule_gb.dll, capsule_ds.dll) and their bridge.
 #                                   Needs mingw-w64 and Go; GOOGLE_DESKTOP_CLIENT_ID / _SECRET for the sign-in.
 set -eu
 
@@ -98,23 +98,9 @@ host)
 	(cd "$OUT" && ctest --output-on-failure)
 	;;
 windows)
-	SDL_VERSION=2.30.9
-	SDL_SHA256=b188d165dc4a0372042bff3d0c18e9bb90772581e92a7b8b47b521b47714f75c
-	SDL_DIR="$ROOT/build/sdl2-mingw"
-	if [ ! -d "$SDL_DIR/SDL2-$SDL_VERSION" ]; then
-		mkdir -p "$SDL_DIR"
-		curl -sSL -o "$SDL_DIR/sdl.tgz" \
-			"https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL2-devel-$SDL_VERSION-mingw.tar.gz"
-		echo "$SDL_SHA256  $SDL_DIR/sdl.tgz" | sha256sum -c -
-		tar xzf "$SDL_DIR/sdl.tgz" -C "$SDL_DIR"
-	fi
-	SDL_ROOT="$SDL_DIR/SDL2-$SDL_VERSION/x86_64-w64-mingw32"
 	cmake -S "$ROOT/Core" -B "$OUT" -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ROOT/Core/win/mingw.cmake"
 	# shellcheck disable=SC2086
 	cmake --build "$OUT" --target $CORES capsule_bridge -j 4
-	cmake -S "$ROOT/windows" -B "$ROOT/build/win-frontend" -DCMAKE_BUILD_TYPE=Release \
-		-DCMAKE_TOOLCHAIN_FILE="$ROOT/Core/win/mingw.cmake" -DSDL2_ROOT="$SDL_ROOT"
-	cmake --build "$ROOT/build/win-frontend" -j 4
 	VERSION="${CAPSULE_VERSION:-dev}"
 	# The cloud sync against a fake Firestore first (cloud_test.go): two devices, clock footers, conflicts.
 	# The window (WebView2, github.com/jchv/go-webview2): its modules fetched and checked here (-mod=mod fills go.sum).
@@ -127,8 +113,11 @@ windows)
 
 	PKG="$ROOT/build/win-package/Capsule"
 	rm -rf "$ROOT/build/win-package" && mkdir -p "$PKG/roms" "$PKG/licenses"
-	cp "$ROOT/build/win-launcher/Capsule.exe" "$ROOT/build/win-frontend/pokedaisy.exe" "$SDL_ROOT/bin/SDL2.dll" "$PKG/"
-	for core in $CORES; do cp "$(find "$OUT" -name "$core.dll" | head -n 1)" "$PKG/"; done
+	# Capsule.exe alone plays the games (the old separate player and its SDL no longer come with it); the cores under
+	# Capsule's names (player.go's coreFor).
+	cp "$ROOT/build/win-launcher/Capsule.exe" "$PKG/"
+	cp "$(find "$OUT" -name "pokedaisy_gbc_libretro.dll" | head -n 1)" "$PKG/capsule_gb.dll"
+	cp "$(find "$OUT" -name "pokedaisy_ds_libretro.dll" | head -n 1)" "$PKG/capsule_ds.dll"
 	# Capsule.exe plays the games itself through the phones' bridge (windows/launcher/player.go)
 	cp "$OUT/capsule_bridge.dll" "$PKG/"
 	cp "$ROOT/windows/LISEZMOI.txt" "$PKG/LISEZMOI.txt"
@@ -141,7 +130,6 @@ windows)
 	cp "$SRC/LICENSE" "$PKG/licenses/Engine-GPL-3.0.txt"
 	cp "$SRC/NOTICE" "$PKG/licenses/Engine-NOTICE.txt"
 	cp "$SRC/third_party/mgba/LICENSE" "$PKG/licenses/mGBA-MPL-2.0.txt"
-	cp "$SDL_DIR/SDL2-$SDL_VERSION/LICENSE.txt" "$PKG/licenses/SDL2-zlib.txt"
 	cp "$ROOT/Core/third_party/monocypher/LICENCE.md" "$PKG/licenses/Monocypher-LICENCE.md"
 	cp "$ROOT/Core/third_party/mdns/LICENSE" "$PKG/licenses/mdns-Unlicense.txt"
 	(cd "$SRC/third_party/dsperate-lr" && find . -type f \( -iname 'license*' -o -iname 'copying*' -o -iname 'notice*' \) \

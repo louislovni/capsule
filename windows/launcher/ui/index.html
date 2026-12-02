@@ -25,6 +25,7 @@
           <div class="sync-actions">
             <button class="chip" id="syncNow" type="button">Synchroniser</button>
             <button class="chip" id="switchAccount" type="button">Changer de compte</button>
+            <button class="chip" id="themeBtn" type="button">Thème : auto</button>
           </div>
         </div>
         <div class="version" id="version"></div>
@@ -90,6 +91,8 @@
           <section class="playgame" aria-label="Le jeu">
             <div class="gamecard">
               <div class="gamecard-in" id="playCenter"></div>
+              <!-- Grand écran: a small HUD over the game (the team), the side panels being away -->
+              <div class="bighud" id="bigHud" aria-hidden="true"></div>
               <!-- JOUER ENSEMBLE: the game's co-op page (coop_pc.c), its rows picked with the mouse or the keys -->
               <!-- OPTIONS: the DS carts' extras (host.ini, as pokedaisy.exe's menu sets them) -->
               <div class="coopsheet" id="optSheet" hidden role="dialog" aria-label="Options">
@@ -158,6 +161,6 @@
 <script src="views.js"></script>
 <script src="screenfx.js"></script>
 <script src="play.js"></script>
-<div class="bighint" id="bigHint">F11 ou double-clic pour revenir</div>
+<div class="bighint" id="bigHint">F11 pour revenir</div>
 </body>
 </html>

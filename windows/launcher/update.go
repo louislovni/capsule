@@ -70,6 +70,14 @@ func cleanOldFiles(dir string) {
 		return nil
 	})
 	os.Remove(filepath.Join(dir, ".mise-a-jour.zip"))
+	// What Capsule no longer ships, once the files that replace it are here: the old separate player and its SDL, the
+	// cores under their old names.
+	if _, err := os.Stat(filepath.Join(dir, "capsule_gb.dll")); err == nil {
+		for _, name := range []string{"pokedaisy.exe", "SDL2.dll", "pokedaisy_gbc_libretro.dll", "pokedaisy_ds_libretro.dll",
+			filepath.Join("licenses", "SDL2-zlib.txt")} {
+			os.Remove(filepath.Join(dir, name))
+		}
+	}
 }
 
 // keptFolder: the player's folders, which an update never touches.

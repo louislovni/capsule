@@ -327,3 +327,23 @@ refresh();
 setInterval(refresh, 2000);
 setInterval(loadTeams, 120000);
 window.addEventListener("resize", () => { const n = document.querySelector(".hero-name"); if (n) { n.style.fontSize = "104px"; fitName(n); } });
+
+// MODE SOMBRE: auto (as Windows is set), clair or sombre - kept in this PC's page storage.
+(() => {
+  const THEMES = [["auto", "Thème : auto"], ["light", "Thème : clair"], ["dark", "Thème : sombre"]];
+  let theme = "auto";
+  try { theme = localStorage.getItem("capsuleTheme") || "auto"; } catch (e) {}
+  const dark = window.matchMedia("(prefers-color-scheme: dark)");
+  function apply() {
+    const t = THEMES.find((x) => x[0] === theme) || THEMES[0];
+    document.body.classList.toggle("dark", t[0] === "dark" || (t[0] === "auto" && dark.matches));
+    $("themeBtn").textContent = t[1];
+  }
+  dark.addEventListener("change", apply);
+  $("themeBtn").onclick = () => {
+    theme = THEMES[(THEMES.findIndex((x) => x[0] === theme) + 1) % THEMES.length][0];
+    try { localStorage.setItem("capsuleTheme", theme); } catch (e) {}
+    apply();
+  };
+  apply();
+})();

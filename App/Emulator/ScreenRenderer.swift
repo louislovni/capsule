@@ -25,7 +25,7 @@ enum GraphicsPreset: Int, CaseIterable, Identifiable {
         switch self {
         case .performance: return (ScreenLook.original.rawValue, false, false, false, false, false, 0, false)
         case .balanced: return (ScreenLook.original.rawValue, true, true, true, false, false, 0, true)
-        case .graphics, .custom: return (ScreenLook.remaster.rawValue, true, true, true, true, true, 1, true)
+        case .graphics, .custom: return (ScreenLook.original.rawValue, true, true, true, true, true, 1, true)
         }
     }
 }
@@ -48,8 +48,12 @@ enum ScreenLook: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// The looks offered (Lissé HD and Remaster are no longer: a save that had one shows the original).
+    static let choices: [ScreenLook] = [.original, .lcd, .crt]
+
     static var current: ScreenLook {
-        ScreenLook(rawValue: UserDefaults.standard.integer(forKey: storageKey)) ?? .original
+        let look = ScreenLook(rawValue: UserDefaults.standard.integer(forKey: storageKey)) ?? .original
+        return choices.contains(look) ? look : .original
     }
 
     /// Météo et lumières: on unless turned off.

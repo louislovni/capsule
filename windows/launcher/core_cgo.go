@@ -79,7 +79,8 @@ func (k *cgoCore) assist(buf []byte) int {
 	return int(C.lr_assist(k.c, (*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf))))
 }
 
-func (k *cgoCore) companionOff() { C.lr_companion_off(k.c, true) }
+func (k *cgoCore) companionOff()    { C.lr_companion_off(k.c, true) }
+func (k *cgoCore) hudHidden(h bool) { C.lr_hud_hidden(k.c, C.bool(h)) }
 
 func (k *cgoCore) assistRequest() (bool, int, int) {
 	var tab, slot C.int

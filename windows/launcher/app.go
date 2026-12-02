@@ -318,10 +318,18 @@ func (a *App) play(file, join string) error {
 // startGame: the game played in this window (startPlayer, its co-op too) when it can be, else pokedaisy.exe beside this
 // program, straight into the game; the window is told when it's closed. join: a friend's join request to answer.
 func startGame(a *App, file, join string) error {
+	var inPageErr error
 	if a.inPage != nil && a.inPage(file) {
-		if err := a.startPlayer(file, join); err == nil {
+		if inPageErr = a.startPlayer(file, join); inPageErr == nil {
 			return nil
 		}
+	}
+	// The old separate player, only where it's still there (it no longer comes with Capsule).
+	if _, err := os.Stat(filepath.Join(a.dir, "pokedaisy.exe")); err != nil {
+		if inPageErr != nil {
+			return fmt.Errorf("le jeu ne démarre pas : %v", inPageErr)
+		}
+		return fmt.Errorf("le jeu ne démarre pas : il manque des fichiers de Capsule, retélécharge-le")
 	}
 	cmd := exec.Command(filepath.Join(a.dir, "pokedaisy.exe"), "--data", a.dir, filepath.Join(a.dir, "roms", file))
 	cmd.Dir = a.dir

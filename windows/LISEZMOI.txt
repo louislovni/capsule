@@ -6,7 +6,7 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
 1. Mets tes jeux (.gba, .gb, .gbc, .nds, décompressés) dans le dossier "roms".
    Garde exactement les mêmes noms de fichiers que dans l'app iPhone :
    c'est le nom du jeu qui relie les sauvegardes entre le PC et l'iPhone.
-2. Lance Capsule.exe (pas pokedaisy.exe : c'est Capsule qui synchronise).
+2. Lance Capsule.exe.
    La fenêtre Capsule s'ouvre : tes jeux, la partie à reprendre, tes amis.
    - La première fois, une page Google s'ouvre : connecte-toi avec le même
      compte que dans l'app iPhone.
@@ -18,10 +18,10 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
      flèches, Z (A), X (B), Entrée (Start), Retour (Select), Q / E (L / R),
      F (menu rapide), Tab (l'assistant, à droite), 1 / 2 (L2 / R2),
      Espace maintenu (accélérer), F2 / F4 (sauver / charger l'état),
-     F11 ou double-clic sur le jeu (Grand écran : le jeu seul, en plein
-     écran ; pareil pour revenir - la fenêtre se redimensionne aussi),
-     Échap (les options : rendu de l'image - original, lissé HD, télé
-     CRT, remaster -, météo et lumières - pluie, neige, brume, la nuit et
+     F11 (plein écran, partout ; en jeu, le jeu seul avec ton équipe en
+     petit, l'image élargie à la forme de l'écran ; F11 pour revenir),
+     Échap (les options : rendu de l'image - original ou télé
+     CRT -, météo et lumières - pluie, neige, brume, la nuit et
      les fenêtres éclairées -, sprites animés en combat, monstre qui
      suit, météo DS, météo dynamique, nature vivante, saisons ; et sur
      les jeux GBA d'origine les ÉVÉNEMENTS : les tickets des anciennes
@@ -34,13 +34,14 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
 3. Quand tu fermes le jeu, Capsule renvoie tes sauvegardes dans le cloud.
    Sur l'iPhone, elles arrivent à la prochaine ouverture de l'app.
    La fenêtre Capsule a besoin de WebView2 (déjà là sur Windows 10 et 11).
-   Sans lui, ou avec « Capsule.exe --console », c'est l'ancienne liste des
-   jeux de pokedaisy qui s'ouvre.
 
 Mises à jour : automatiques. À chaque lancement, Capsule.exe regarde s'il
 existe une version plus récente ; si oui, il la télécharge, la met à la place
 de l'ancienne et redémarre. Tes jeux (roms), tes sauvegardes (saves) et ton
 compte ne sont jamais touchés. Sans Internet, Capsule se lance tel quel.
+
+Thème : « Thème » en bas à gauche passe de auto (comme Windows) à clair
+ou sombre.
 
 Changer de compte : dans la fenêtre Capsule, « Changer de compte » (en bas à
 gauche), ou ferme Capsule et lance « Changer de compte.bat » (dans le même
@@ -121,7 +122,7 @@ Bon à savoir
     DS compatibles. Ceux qu'elle n'a pas
     gardent leur image d'origine.
   - Rendu et météo : dans le menu (Échap), "LOOK" change le rendu de
-    l'image (ORIGINAL, SMOOTH HD lissé, CRT, REMASTER). La page
+    l'image (ORIGINAL, CRT). La page
     "AMBIANCE" regroupe le reste : "WEATHER AND LIGHTS" ajoute la météo
     du jeu (pluie, neige, brouillard...), les
     couleurs du jour selon l'heure du PC et, la nuit, les fenêtres et

@@ -43,7 +43,7 @@ class Settings(context: Context) {
         get() = prefs.getInt("zoom", 0)
         set(v) = prefs.edit().putInt("zoom", v).apply()
     var screenLook: Int
-        get() = prefs.getInt("screenLook", 0)
+        get() = prefs.getInt("screenLook", 0).takeIf { v -> LOOKS.any { it.first == v } } ?: 0 // Lissé HD (1) and Remaster (4) are no longer
         set(v) = prefs.edit().putInt("screenLook", v).apply()
     var padSkin: String
         get() = prefs.getString("padSkin", "capsule") ?: "capsule"
@@ -62,7 +62,7 @@ class Settings(context: Context) {
             0 to "Désactivées", 1 to "Comme Noir et Blanc (chaque mois)", 2 to "Calendrier (vraies saisons)",
             7 to "Toutes les 20 min de jeu", 8 to "Selon la zone", 3 to "Printemps", 4 to "Été", 5 to "Automne", 6 to "Hiver")
         /** RENDU DE L'IMAGE. */
-        val LOOKS = listOf(0 to "Original", 1 to "Lissé HD", 2 to "Écran LCD", 3 to "Télé CRT", 4 to "Remaster")
+        val LOOKS = listOf(0 to "Original", 2 to "Écran LCD", 3 to "Télé CRT")
         /** The graphics presets (as on iPhone): look, animated sprites, DS weather, dynamic weather, living nature,
          *  seasons, the following creature. */
         data class Preset(val look: Int, val sprites: Boolean, val dsWeather: Boolean, val dynamic: Boolean, val nature: Boolean,
@@ -70,7 +70,7 @@ class Settings(context: Context) {
         val PRESETS = listOf(
             "Performance" to Preset(0, false, false, false, false, 0, false),
             "Équilibré" to Preset(0, true, true, false, false, 0, true),
-            "Graphismes et effets" to Preset(4, true, true, true, true, 1, true))
+            "Graphismes et effets" to Preset(0, true, true, true, true, 1, true))
         val ZOOMS = listOf(-2 to "Très dézoomé", -1 to "Dézoomé", 0 to "Normal", 1 to "Zoomé")
         val SKINS = listOf("capsule" to "Capsule", "plain" to "Vierge (plein écran)")
     }

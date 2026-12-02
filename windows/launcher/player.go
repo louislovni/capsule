@@ -66,10 +66,16 @@ func newPlayer() *player {
 
 // coreFor: the core a game runs on, beside Capsule.exe.
 func coreFor(dir, file string) string {
+	name, old := "capsule_gb.dll", "pokedaisy_gbc_libretro.dll"
 	if strings.EqualFold(filepath.Ext(file), ".nds") {
-		return filepath.Join(dir, "pokedaisy_ds_libretro.dll")
+		name, old = "capsule_ds.dll", "pokedaisy_ds_libretro.dll"
 	}
-	return filepath.Join(dir, "pokedaisy_gbc_libretro.dll")
+	if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, old)); err == nil {
+			return filepath.Join(dir, old) // a folder from before the cores' new names
+		}
+	}
+	return filepath.Join(dir, name)
 }
 
 // savePath: "Game.sav" for "Game.gba" in saves/, as pokedaisy.exe and the phones name it.
@@ -129,6 +135,9 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	}
 	opened(nil)
 	core.setLanguage("fr")
+	// The core's HUD drawn in the game's own pixels is far too big on a PC screen: the page has the team, the
+	// assistant, and in Grand écran a small HUD of its own (play.js).
+	core.hudHidden(true)
 	core.companionOff() // Capsule's assistant (the page's) in place of PokeDaisy's companion, as on the phones
 	statePath := filepath.Join(dir, "states", file+".ss")
 	defer func() {

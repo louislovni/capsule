@@ -75,7 +75,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		"lr_set_pointer", "lr_video_buffer", "lr_video_width", "lr_video_height", "lr_audio_rate", "lr_frame_rate_milli",
 		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
 		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
-		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights", "lr_events", "lr_event_give"} {
+		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights", "lr_events", "lr_event_give", "lr_hud_hidden"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -173,7 +173,8 @@ func (k *dllCore) assist(buf []byte) int {
 	return n
 }
 
-func (k *dllCore) companionOff() { k.call("lr_companion_off", 1) }
+func (k *dllCore) companionOff()    { k.call("lr_companion_off", 1) }
+func (k *dllCore) hudHidden(h bool) { k.call("lr_hud_hidden", boolArg(h)) }
 
 func (k *dllCore) assistRequest() (bool, int, int) {
 	var tab, slot int32

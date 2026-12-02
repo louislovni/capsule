@@ -66,6 +66,24 @@ function drawPlay() {
   }
   if (!rows.length) team.append(el("div", "muted", d ? "Pas encore d'équipe." : "En attente du jeu…"));
 
+  // Grand écran's small HUD: the team, an icon and its health each
+  const hud = $("bigHud");
+  hud.textContent = "";
+  for (const m of d ? d.team : []) {
+    const s = el("span", "bh");
+    s.append(sprImg(m.national, m.shiny));
+    if (!m.egg && m.maxHp > 0) {
+      const f = Math.max(0, Math.min(1, m.hp / m.maxHp));
+      const bar = el("i");
+      bar.style.width = Math.round(f * 100) + "%";
+      bar.style.background = hpColor(f);
+      const hp = el("b");
+      hp.append(bar);
+      s.append(hp);
+    }
+    hud.append(s);
+  }
+
   // the middle: the game itself - drawn here (state.inPage: played by Capsule, game.* below), or pokedaisy.exe's window
   // over the slot (embed_windows.go) - else where it is or the foe in a battle
   const c = $("playCenter");
@@ -335,7 +353,7 @@ const game = (() => {
   let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
   let opts = null, optSel = 0, evts = null; // evts: ÉVÉNEMENTS ("e <json>": pd_events.inc's list)
-  const LOOKS = ["Original", "Lissé HD", "Télé CRT", "Remaster"];
+  const LOOKS = [[0, "Original"], [2, "Télé CRT"]]; // options.go's LOOK values
   const SEASONS = ["Non", "5e génération (chaque mois)", "Calendrier", "Toujours le printemps", "Toujours l'été",
     "Toujours l'automne", "Toujours l'hiver", "Toutes les 20 minutes", "Selon le lieu"];
   function optItems() {
@@ -343,7 +361,7 @@ const game = (() => {
     const bw = opts.haveBW ? "" : "Mets une cartouche DS de 5e génération dans « roms »";
     const hg = opts.haveHGSS ? "" : "Mets une cartouche DS de 4e génération dans « roms »";
     return [
-      { key: "look", name: "Rendu de l'image", value: LOOKS[opts.look] || LOOKS[0], hint: fx ? "" : "Demande WebGL 2" },
+      { key: "look", name: "Rendu de l'image", value: (LOOKS.find((l) => l[0] === opts.look) || LOOKS[0])[1], hint: fx ? "" : "Demande WebGL 2" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
       { key: "follower", name: "Monstre qui suit", on: opts.follower, hint: hg },
@@ -371,7 +389,7 @@ const game = (() => {
   function optToggle(it) {
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
-    else if (it.key === "look") send("o look " + ((opts.look + 1) % LOOKS.length));
+    else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
   function optsShown() { return !$("optSheet").hidden; }
@@ -595,33 +613,39 @@ const game = (() => {
   return { canvas, connect, disconnect };
 })();
 
-// Grand écran: the game alone, as big as the window, and the window over the whole screen (F11, the button, a double
-// click on the game; the same again to come back).
-let big = false;
+// Plein écran (F11, anywhere): the window over the whole screen; in a game, the game alone in it ("Grand écran", a
+// double click on the game), its picture widened to the screen's shape (the core lays its view out for the slot).
+// The same again to come back.
+let full = false;
 let bigHintTimer = 0;
 function bigAllowed() {
   return window.capsuleView === "play" && !!state && !!state.playing && !!(state.embedded || state.inPage);
 }
-function setBig(on) {
-  on = !!on;
-  if (on === big) return;
-  big = on;
+function drawBig() {
+  const on = full && bigAllowed();
+  if (document.body.classList.contains("biggame") === on) return;
   document.body.classList.toggle("biggame", on);
+  sendSlot();
+}
+function setFull(on) {
+  on = !!on;
+  if (on === full) return;
+  full = on;
   api("/api/fullscreen", { on: on ? "1" : "0" }).catch(() => {});
   const hint = $("bigHint");
   clearTimeout(bigHintTimer);
   hint.classList.toggle("on", on);
   if (on) bigHintTimer = setTimeout(() => hint.classList.remove("on"), 2500);
-  sendSlot();
+  drawBig();
 }
-$("playBig").onclick = () => setBig(true);
-$("playCenter").addEventListener("dblclick", () => { if (big || bigAllowed()) setBig(!big); });
+$("playBig").onclick = () => setFull(true);
+$("playCenter").addEventListener("dblclick", () => { if (full || bigAllowed()) setFull(!full); });
 document.addEventListener("keydown", (e) => {
   if (e.code !== "F11") return;
   e.preventDefault();
-  if (!e.repeat && (big || bigAllowed())) setBig(!big);
+  if (!e.repeat) setFull(!full);
 });
 setInterval(() => {
-  $("playBig").hidden = !bigAllowed();
-  if (big && !bigAllowed()) setBig(false); // the game ended, or another page
+  $("playBig").hidden = !bigAllowed() || full;
+  drawBig(); // a game started or ended while in full screen
 }, 300);

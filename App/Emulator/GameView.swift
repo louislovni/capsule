@@ -590,8 +590,8 @@ struct GameView: View {
                 .pickerStyle(.menu)
             }
             // The picture's look (Metal shaders).
-            Picker(selection: $screenLook) {
-                ForEach(ScreenLook.allCases) { look in
+            Picker(selection: Binding(get: { ScreenLook.current.rawValue }, set: { screenLook = $0 })) {
+                ForEach(ScreenLook.choices) { look in
                     Text(look.title).tag(look.rawValue)
                 }
             } label: {
@@ -651,7 +651,7 @@ struct GameView: View {
     private var currentPreset: GraphicsPreset {
         GraphicsPreset.allCases.first { preset in
             let v = preset.values
-            return v.look == screenLook && v.sprites == battleSprites && v.effects == weatherEffects && v.dsWeather == dsWeather
+            return v.look == ScreenLook.current.rawValue && v.sprites == battleSprites && v.effects == weatherEffects && v.dsWeather == dsWeather
                 && v.dynamic == (dynamicWeather && dsWeather) && v.nature == nature && v.seasons == seasons && v.follower == follower
         } ?? .custom
     }

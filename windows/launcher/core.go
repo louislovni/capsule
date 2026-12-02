@@ -21,6 +21,8 @@ type gameCore interface {
 	// companionOff: PokeDaisy's companion off: X, the HUD's parts and the quick menu ask for Capsule's assistant
 	// (assistRequest: 1 = asked, tab 0 team (+ slot), 1 the place's wild creature, 2 the bag, 3 the map).
 	companionOff()
+	// hudHidden: the core's own HUD (its team, map and buttons over the picture) off: the page shows its own
+	hudHidden(hidden bool)
 	assistRequest() (asked bool, tab, slot int)
 	saveState(path string) bool
 	loadState(path string) bool
