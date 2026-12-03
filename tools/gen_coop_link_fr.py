@@ -6,7 +6,8 @@ Unbound ROM (the hooked functions' first 8 bytes, checked when the bridge goes i
   python3 tools/gen_coop_link_fr.py pokefirered.elf unbound.gba
 
 Needs arm-none-eabi-as / ld / objcopy / nm."""
-import os, subprocess, sys, tempfile, zlib
+import os
+import re, subprocess, sys, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASM = os.path.join(HERE, "..", "Engine", "gba", "coop_link_fr.s")
@@ -19,14 +20,18 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
         "gPlayerParty", "gPlayerPartyCount", "gEnemyParty", "gTrainerBattleOpponent_A", "gSaveBlock2Ptr", "gBattleOutcome",
         "gLinkCallback", "gWirelessCommType", "gSavedLinkPlayerCount", "gBattleStruct", "gBattleControllerExecFlags",
         "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle", "gSpecialVar_ItemId",
-        "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks", "gPlayerAvatar"]
+        "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks", "gPlayerAvatar", "gSpecialVar_0x8004",
+        "gSpecialVar_0x8005", "gMoveToLearn", "gCB2_AfterEvolution"]
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
          "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove", "SanitizeItemId", "BattleUseFunc_PokeBallEtc",
          "Task_ReturnToBagFromContextMenu", "DisplayItemMessageInBag", "IsPlayerPartyAndPokemonStorageFull", "RemoveBagItem",
          "Bag_BeginCloseWin0Animation", "ItemMenu_StartFadeToExitCallback", "GiveMonToPlayer",
          "CreateTasksForSendRecvLinkBuffers", "Task_HandleSendLinkBuffersData", "Random",
-         "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing"]
+         "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing",
+         "OpponentHandleDrawTrainerPic", "FlagClear", "DoStandardWildBattle",
+         "SelectMoveDeleterMove", "MonTryLearningNewMove", "GetEvolutionTargetSpecies", "BeginEvolutionScene",
+         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
          ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted"),
@@ -42,13 +47,41 @@ def nm(elf):
     return syms
 
 
+# FireRed's French charset for the bridge's own texts (`.frtext "..."` in coop_link_fr.s): \n \l \p line, scroll and page
+# breaks, {1} {2} {3} the script's STR_VAR_1-3; 0xFF ends it.
+FR_CHARS = {" ": 0x00, "à": 0x16, "ç": 0x19, "è": 0x1A, "é": 0x1B, "ê": 0x1C, "î": 0x20, "ô": 0x24, "!": 0xAB, "?": 0xAC,
+            ".": 0xAD, "-": 0xAE, "…": 0xB0, "'": 0xB4, ",": 0xB8, ":": 0xF0}
+FR_CHARS.update({chr(48 + i): 0xA1 + i for i in range(10)})
+FR_CHARS.update({chr(65 + i): 0xBB + i for i in range(26)})
+FR_CHARS.update({chr(97 + i): 0xD5 + i for i in range(26)})
+
+
+def frtext(t):
+    out, i = [], 0
+    while i < len(t):
+        if t[i] == "\\":
+            out.append({"n": 0xFE, "l": 0xFA, "p": 0xFB}[t[i + 1]])
+            i += 2
+        elif t[i] == "{":
+            out += [0xFD, 1 + int(t[i + 1])]
+            i += 3
+        else:
+            out.append(FR_CHARS[t[i]])
+            i += 1
+    return out + [0xFF]
+
+
 def main(elf, rom_path):
     syms, rom = nm(elf), open(rom_path, "rb").read()
     addr = {n: syms[n] & ~1 for n in DATA + FUNCS + [f for _, f in HOOKS]}
     # Unbound's own (CFRU) addresses the code needs, read where the game keeps them: gItems (ItemId_GetBattleFunc's literal)
     # and CFRU's trysetcaughtmondexflags (the battle script command table's entry 0xF1)
     rom32 = lambda a: int.from_bytes(rom[a - 0x08000000:a - 0x08000000 + 4], "little")
-    cfru = {"ITEMS": rom32(0x0809AA88), "CFRU_TRYSETCAUGHTMONDEXFLAGS": rom32(0x0899FFFC + 0xF1 * 4)}
+    cfru = {"ITEMS": rom32(0x0809AA88), "CFRU_TRYSETCAUGHTMONDEXFLAGS": rom32(0x0899FFFC + 0xF1 * 4),
+            # the link opponent's command table (sLinkOpponentBufferCommands) and its DRAWTRAINERPIC entry, and that
+            # controller's CompleteOnBattlerSpriteCallbackDummy (a static name FireRed has seven of)
+            "LINKOPP_COMMANDS": 0x08250B20, "LINKOPP_DRAWTRAINERPIC": rom32(0x08250B20 + 7 * 4),
+            "LINKOPP_COMPLETE_ON_SPRITE": 0x0803A6D4}
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "a.s")
         with open(src, "w") as f:
@@ -57,7 +90,8 @@ def main(elf, rom_path):
                 f.write(".set FRL_%s, 0x%08X\n" % (n, v))
             for n in DATA + FUNCS:
                 f.write(".set FRL_%s, 0x%08X\n" % (n, addr[n]))
-            f.write(open(ASM).read())
+            f.write(re.sub(r'\.frtext\s+"(.*)"', lambda m: ".byte " + ", ".join("0x%02X" % b for b in frtext(m.group(1))),
+                           open(ASM).read()))
         subprocess.run(["arm-none-eabi-as", "-mthumb", "-o", d + "/a.o", src], check=True)
         subprocess.run(["arm-none-eabi-ld", "-Ttext=0x%08X" % CODE, "-o", d + "/a.elf", d + "/a.o"], check=True)
         subprocess.run(["arm-none-eabi-objcopy", "-O", "binary", d + "/a.elf", d + "/a.bin"], check=True)
@@ -86,9 +120,12 @@ def main(elf, rom_path):
                  int.from_bytes(rom[o + 4:o + 8], "little"), entries["link_entry_" + entry] | 1))
     L.append("};")
     for n, v in cfru.items():
-        L.append("#define FRL_%s 0x%08Xu  /* read from the ROM */" % (n, v))
-    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE"):
+        L.append("#define FRL_%s 0x%08Xu  /* Unbound's own */" % (n, v))
+    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC"):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
+    for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT"):
+        L.append("#define FRL_SCRIPT_%s 0x%08Xu" % (sc, entries["link_script_" + sc.lower()]))
+    L.append("#define FRL_TEXT_EMPTY 0x%08Xu" % entries["link_text_empty"])
     L.append("#define FRL_ENTRY_DBG18 0x%08Xu" % (entries["link_entry_DBG18"] | 1))
     L.append("#define FRL_ENTRY_DBGAI 0x%08Xu" % (entries["link_entry_DBGAI"] | 1))
     open(OUT, "w").write("\n".join(L) + "\n")

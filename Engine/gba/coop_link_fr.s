@@ -344,6 +344,25 @@ link_entry_BALL:
 1:  bx lr
 7:  bx r3
 
+@ The partner's DRAWTRAINERPIC for the AI trainers (the link opponent's table entry, a trainer battle): CFRU's opponent
+@ one, the trainer's own picture (gTrainerBattleOpponent_A, the host's trainer), not a link player's. Its end then the
+@ link opponent's (CompleteOnBattlerSpriteCallbackDummy -> LinkOpponentBufferExecCompleted), not the AI's.
+    .global link_entry_TRAINERPIC
+    .thumb_func
+link_entry_TRAINERPIC:
+    push {lr}
+    ldr r3, =FRL_OpponentHandleDrawTrainerPic + 1
+    bl 7f
+    ldr r0, =FRL_gActiveBattler
+    ldrb r0, [r0]
+    lsls r0, r0, #2
+    ldr r1, =FRL_gBattlerControllerFuncs
+    ldr r2, =FRL_LINKOPP_COMPLETE_ON_SPRITE + 1
+    str r2, [r1, r0]
+    pop {r0}
+    bx r0
+7:  bx r3
+
 @ Who threw the ball: the battler whose action this is (gBattlerByTurnOrder[gCurrentTurnActionNumber]; not gBattlerAttacker,
 @ which the catch's EXP and level-ups leave on another battler). r0 = 0 the host's, 2 the partner's.
 link_thrower:
@@ -455,3 +474,69 @@ link_text_twofoes:
 link_text_full:
     .byte 0xCA, 0xE0, 0xE9, 0xE7, 0x00, 0xD8, 0xD9, 0x00, 0xE4, 0xE0, 0xD5, 0xD7, 0xD9, 0x00, 0xAB, 0xFC, 0x09, 0xFF
     .align 2
+
+@ After a joined battle, the partner's own Pokemon that levelled up in the host's battle learn their moves in their own
+@ game (pd_coop_fr_link.inc: ub_grow_step): VAR_0x8004 the party slot, VAR_0x8006 the new move, VAR_0x8007 the one
+@ forgotten. LEARNED: a free slot, learned. ASK: four moves - forget one (the move deleter's summary screen) or not
+@ (VAR_0x8005: the slot, 4 not learned). FORGOT: the one forgotten and the one learned.
+    .global link_script_grow_learned
+link_script_grow_learned:
+    .byte 0x69                          @ lockall
+    .byte 0x7F, 0, 0x04, 0x80           @ bufferpartymonnick STR_VAR_1, VAR_0x8004
+    .byte 0x82, 1, 0x06, 0x80           @ buffermovename STR_VAR_2, VAR_0x8006
+    .byte 0x67                          @ message
+    .4byte link_text_learned
+    .byte 0x66                          @ waitmessage
+    .byte 0x31, 0x01, 0x01, 0x32        @ playfanfare MUS_LEVEL_UP, waitfanfare
+    .byte 0x6D, 0x6B, 0x02              @ waitbuttonpress, releaseall, end
+
+    .global link_script_grow_ask
+link_script_grow_ask:
+    .byte 0x69
+    .byte 0x7F, 0, 0x04, 0x80
+    .byte 0x82, 1, 0x06, 0x80
+    .byte 0x67
+    .4byte link_text_ask
+    .byte 0x66
+    .byte 0x6E, 20, 8                   @ yesnobox
+    .byte 0x21, 0x0D, 0x80, 0, 0        @ compare VAR_RESULT, NO
+    .byte 0x06, 1                       @ goto_if_eq
+    .4byte link_script_grow_not
+    .byte 0x97, 1                       @ fadescreen FADE_TO_BLACK
+    .byte 0x23                          @ callnative SelectMoveDeleterMove (the summary screen: VAR_0x8005)
+    .4byte FRL_SelectMoveDeleterMove + 1
+    .byte 0x97, 0                       @ fadescreen FADE_FROM_BLACK
+    .byte 0x21, 0x05, 0x80, 4, 0        @ compare VAR_0x8005, MAX_MON_MOVES
+    .byte 0x06, 1
+    .4byte link_script_grow_not
+    .byte 0x6B, 0x02
+link_script_grow_not:
+    .byte 0x67
+    .4byte link_text_not
+    .byte 0x66, 0x6D
+    .byte 0x16, 0x05, 0x80, 4, 0        @ setvar VAR_0x8005, MAX_MON_MOVES
+    .byte 0x6B, 0x02
+
+    .global link_script_grow_forgot
+link_script_grow_forgot:
+    .byte 0x69
+    .byte 0x7F, 0, 0x04, 0x80
+    .byte 0x82, 1, 0x06, 0x80
+    .byte 0x82, 2, 0x07, 0x80           @ buffermovename STR_VAR_3, VAR_0x8007
+    .byte 0x67
+    .4byte link_text_forgot
+    .byte 0x66, 0x31, 0x01, 0x01, 0x32, 0x6D, 0x6B, 0x02
+
+link_text_learned:
+    .frtext "{1} a appris\n{2} !"
+link_text_ask:
+    .frtext "{1} veut apprendre\n{2}.\pMais {1} connaît déjà\nquatre capacités.\pOublier une capacité pour\napprendre {2} ?"
+link_text_not:
+    .frtext "{1} n'a pas appris\n{2}."
+link_text_forgot:
+    .frtext "1, 2 et… Tadaaa !\p{1} a oublié\n{3}.\pEt…\p{1} a appris\n{2} !"
+
+@ An empty message (a joined wild battle's end: no "Joueur a battu AI et AI !").
+    .global link_text_empty
+link_text_empty:
+    .byte 0xFF

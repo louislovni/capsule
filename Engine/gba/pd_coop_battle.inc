@@ -97,6 +97,12 @@ static const struct coop_api {
    * SaveBlock1's gameStats[GAME_STAT_SAVED_GAME] and SaveBlock2's encryptionKey offsets */
   uint32_t party, partyCount, sb1Ptr, sb2Ptr, savedStatOff, keyOff;
   int battles; /* 0: trades only (FireRed / LeafGreen: pd_coop_frlg.inc) */
+  /* the A menu's FIGHT TOGETHER (0: not offered): why not here (NULL: it may), and the wild battle started where this player
+   * stands (1), which the battle start's offer then takes to the partner */
+  const char *(*fight_why)(struct mCore *);
+  int (*fight_here)(struct mCore *);
+  /* after a joined battle, the partner's own Pokemon grow (moves, evolutions) in its game: 1 a step out or waiting, 0 done */
+  int (*grow_step)(struct mCore *);
 } COOP_EN = {pk_coop_install, pk_coop_refused, pk_coop_link_install, pk_coop_link_refused, pk_coop_link_take,
              pk_coop_link_give, pk_coop_link_state, pk_coop_link_tick, pk_coop_link_bad_blocks, pk_coop_link_leave,
              pk_coop_link_result, pk_coop_link_result_clear, pk_coop_link_reset, pk_coop_link_caught, pk_coop_link_host_hold,
@@ -897,6 +903,12 @@ static void cb_late_step(void) {
     cb_ops_step();
     return;
   }
+  if (api && api->grow_step) {
+    api->set_call(cb_call);
+    api->set_cap(cb_cap);
+    if (api->grow_step(core))
+      return;
+  }
   if (!cb.lateGive || !api || !api->free_field(core))
     return;
   api->set_call(cb_call);
@@ -1506,7 +1518,7 @@ static void cb_status(void) {
 static bool cb_hold(void) { return (cb.phase == CBP_H_ASKING && cb.kind != CB_STORY) || cb.phase == CBP_H_WAIT || tr_hold(); }
 
 /* The A menu: A in front of a partner on the free field (TRADE ...). */
-enum { AM_TRADE, AM_CLOSE, AM_N };
+enum { AM_TRADE, AM_FIGHT, AM_CLOSE, AM_N };
 static struct {
   bool open;
   int slot, sel, skip;
@@ -1516,6 +1528,16 @@ static bool am_free(void) {
   int scene = wideSupported ? pk_wide_scene() : PK_WIDE_SCENE_FIELD;
   return scene == PK_WIDE_SCENE_FIELD && !quickOpen && !(fieldFlags & PK_FIELD_BATTLE) && !snap.inBattle && !tr.phase &&
          cb.phase == CBP_IDLE && !lb.active && !lb.pumping;
+}
+
+/* FIGHT TOGETHER: why not now (NULL: a wild battle can start here and be offered to the partner at once). */
+static const char *am_fight_why(void) {
+  const struct coop_api *api = cb_api();
+  if (!api || !api->fight_here)
+    return "NOT IN THIS GAME";
+  if (!(cb_connected && cb.partnerReady && cb.partnerFree && cb.ready))
+    return "YOUR FRIEND IS BUSY";
+  return api->fight_why ? api->fight_why(core) : NULL;
 }
 
 /* Before the frame: opens on A in front of a partner (the game never sees that A), then its keys. */
@@ -1541,15 +1563,25 @@ static void am_tick(void) {
     am.open = false;
     return;
   }
-  if (down(UP) || down(DOWN))
-    am.sel = (am.sel + 1) % AM_N;
-  else if (down(B))
+  const struct coop_api *api = cb_api();
+  bool fight = api && api->fight_here;
+  if (down(UP) || down(DOWN)) {
+    am.sel = (am.sel + (down(UP) ? AM_N - 1 : 1)) % AM_N;
+    if (am.sel == AM_FIGHT && !fight)
+      am.sel = (am.sel + (down(UP) ? AM_N - 1 : 1)) % AM_N;
+  } else if (down(B))
     am.open = false;
   else if (down(A)) {
     if (am.sel == AM_TRADE) {
       if (!tr_why()) {
         am.open = false;
         tr_start();
+      }
+    } else if (am.sel == AM_FIGHT) {
+      if (!am_fight_why()) {
+        am.open = false;
+        if (!api->fight_here(core))
+          cb_notice("STAND IN TALL GRASS OR ON WATER.");
       }
     } else {
       am.open = false;
@@ -1705,14 +1737,17 @@ static void am_draw(void) {
   pd_canvas_init(&small, w, h, apx);
   for (int i = 0; i < w * h; i++)
     apx[i] = 0xFF00FF;
-  const char *why = tr_why();
+  const char *why = tr_why(), *fwhy = am_fight_why();
+  const struct coop_api *api = cb_api();
+  bool fight = api && api->fight_here;
   char title[48] = "YOUR FRIEND", name[24];
   if (cb.other.name[0] && cb.other.name[0] != 0xFF) {
     cb_name_text(cb.other.name, name, sizeof name);
     if (name[0])
       snprintf(title, sizeof title, "%s", name);
   }
-  int boxW = w - 40 < 150 ? w - 40 : 150, boxH = why ? 58 : 46, x = (w - boxW) / 2, y = h * 2 / 5 - boxH / 2;
+  int boxW = w - 40 < 150 ? w - 40 : 150, boxH = 46 + (why ? 12 : 0) + (fight ? 12 + (fwhy ? 12 : 0) : 0);
+  int x = (w - boxW) / 2, y = h * 2 / 5 - boxH / 2;
   pd_fill(&small, x, y, boxW, boxH, 0x203048);
   pd_fill(&small, x + 1, y + 1, boxW - 2, boxH - 2, 0x304870);
   pd_text_fit(&small, x + 6, y + 3, boxW - 12, title, 0xF8E070, PD_NO_SHADOW);
@@ -1723,6 +1758,15 @@ static void am_draw(void) {
   if (why) {
     pd_text_fit(&small, x + 14, yy, boxW - 20, why, 0x9098A8, PD_NO_SHADOW);
     yy += 12;
+  }
+  if (fight) {
+    snprintf(l, sizeof l, "%s FIGHT TOGETHER", am.sel == AM_FIGHT ? ">" : " ");
+    pd_text_fit(&small, x + 6, yy, boxW - 12, l, fwhy ? 0x9098A8 : 0xFFFFFF, PD_NO_SHADOW);
+    yy += 12;
+    if (fwhy) {
+      pd_text_fit(&small, x + 14, yy, boxW - 20, fwhy, 0x9098A8, PD_NO_SHADOW);
+      yy += 12;
+    }
   }
   snprintf(l, sizeof l, "%s CANCEL", am.sel == AM_CLOSE ? ">" : " ");
   pd_text_fit(&small, x + 6, yy, boxW - 12, l, 0xFFFFFF, PD_NO_SHADOW);
@@ -1814,6 +1858,18 @@ static void cb_game_changed(void) {
   lb.expected = 0;
   cbOut.head = cbOut.tail = cbOut.used = cbOut.count = 0;
 }
+
+#ifdef PD_COOP_TEST
+/* The test: the A menu's FIGHT TOGETHER chosen (-1: not offered here, why on stderr). */
+RETRO_API int retro_pd_test_fight(void) {
+  const char *why = am_fight_why();
+  if (why) {
+    fprintf(stderr, "fight: %s\n", why);
+    return -1;
+  }
+  return cb_api()->fight_here(core);
+}
+#endif
 
 #ifdef PD_COOP_TEST
 /* The headless two-game test's RAM access (never in a shipped build). */

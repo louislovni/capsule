@@ -31,6 +31,7 @@ static struct {
   uint8_t final[3 * FRL_MON];
   int finalSent, finalGot, endWait; /* the host: parts sent (2 = all); the partner: parts got (bits) */
   uint32_t partnerOt;               /* the partner's trainer ID: the OT of a Pokemon its ball caught */
+  uint8_t before[3][5];             /* this player's three as the battle took them: personality, level */
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -197,6 +198,8 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
     memcpy(frl.ai, ai, sizeof frl.ai);
   frl_get(FRL_gPlayerParty, frl.backup, sizeof frl.backup);
   frl.partyCount = frl_r8(FRL_gPlayerPartyCount);
+  for (int i = 0; i < 3; i++)
+    memcpy(frl.before[i], frl.backup + i * FRL_MON, 4), frl.before[i][4] = frl.backup[i * FRL_MON + 0x54];
   /* the bridge's RAM */
   for (uint32_t b = 0; b < 8; b++)
     frl_w8(FRL_RAM + b, 0);
@@ -273,6 +276,8 @@ static void frl_virtual_slots(void) {
   frl_w8(FRL_gBlockReceivedStatus + 3, 1);
 }
 
+static void frl_opt_in(uint32_t addr, uint32_t orig, uint32_t value);
+
 /* A wild battle: the multi intro draws the right flank's trainers (PLAYER_RIGHT, OPPONENT_RIGHT); the wild foe on the right
  * gets its monster's sprite instead (`cmp r0, #3` -> `cmp r0, #255` at 0x080132E8). And no trainer's flag from the start:
  * CFRU reads it once as the battle sets up (gNewBS->isTrainerBattle, "the Trainer blocked the Ball!"), before the link's
@@ -285,6 +290,11 @@ static bool frl_wild_in(void) {
     return false;
   frl.wild = frlWildPatch = true;
   frl_w32(FRL_gBattleTypeFlags, frl_r32(FRL_gBattleTypeFlags) & ~0x08u);
+  /* no AI players to name: the VS screen's names blank, the end's "Joueur a battu / a perdu contre AI et AI" empty */
+  for (uint32_t p = 2; p < 4; p++)
+    frl_w8(FRL_gLinkPlayers + p * FRL_LINK_PLAYER + 8, 0xFF);
+  frl_opt_in(0x089BE14Cu, 0x087FAC29u, FRL_TEXT_EMPTY);
+  frl_opt_in(0x089BE148u, 0x08E57108u, FRL_TEXT_EMPTY);
   return true;
 }
 
@@ -305,8 +315,59 @@ static void frl_text_in(void) {
     frlTextPatch = s + 3;
 }
 
+/* A trainer's battle, both games: the link battle's messages for its AI players ("Tu es défié par AI et AI !", "AI envoie
+ * ...") point to the trainer battle's own ones (the trainer's class and name: gTrainerBattleOpponent_A, the partner's set to
+ * the host's trainer) - CFRU's BufferStringBattle literals, each swapped only where it holds the link text. The partner's
+ * link opponents draw the trainer's picture (coop_link_fr.s: TRAINERPIC), not a link player's. */
+static const struct { uint32_t addr, link, trainer; } FRL_TRAINER_TEXTS[] = {
+    {0x089BDDB8u, 0x08A4C49Bu, 0x08A4C4BDu}, /* the intro: "{20} et {21}" -> "{1C} {1D}" */
+    {0x089BE124u, 0x083FD41Eu, 0x083FD3C7u}, /* both sent out: "{20} envoie {0A}! {21} envoie {0C}!" -> "{1C} {1D} envoie {06} et {08}!" */
+    {0x089BE138u, 0x083FD44Eu, 0x083FD3E4u}, /* one sent out: "{22} envoie {00}!" -> "{1C} {1D} envoie {00} !" */
+    {0x089BE098u, 0x083FD545u, 0x083FD522u}, /* one withdrawn: "{22} retire {00}!" -> "{1C} {1D} retire {00}!" */
+    {0x089BE14Cu, 0x087FAC29u, 0x083FD1C7u}, /* won: "Joueur a battu {20} et {21}!" -> "Tu as battu {1C} {1D}!" */
+};
+static uint32_t frlOpt[8]; /* the optional patches in (each undone at the end) */
+static int frlOptN;
+static bool frlOppSaved;
+static uint16_t frlOppKeep;
+static void frl_opt_in(uint32_t addr, uint32_t orig, uint32_t value) {
+  uint8_t e[4], v[4];
+  put32(e, orig), put32(v, value);
+  if (frlOptN < 8 && !pk_cheats_patch_overlaps(addr, 4) && pk_cheats_patch(core, addr, e, 4, addr, v, 4))
+    frlOpt[frlOptN++] = addr;
+}
+#define FRL_TRAINERS 0x0823EAC8u /* gTrainers (Unbound's where FireRed's is: 0x28 bytes each, the name at +4) */
+static void frl_trainer_in(int trainer) {
+  /* the AI players' link names (the VS screen): the trainer's, its first 7 letters */
+  if (trainer > 0 && trainer < 0x1000) {
+    uint8_t name[8];
+    memset(name, 0xFF, sizeof name);
+    for (uint32_t i = 0; i < 7; i++)
+      if ((name[i] = frl_r8(FRL_TRAINERS + (uint32_t)trainer * 0x28u + 4 + i)) == 0xFF)
+        break;
+    name[7] = 0xFF;
+    if (name[0] != 0xFF)
+      for (uint32_t p = 2; p < 4; p++)
+        frl_put(FRL_gLinkPlayers + p * FRL_LINK_PLAYER + 8, name, 8);
+  }
+  if (!frl.master && trainer > 0) {
+    frlOppKeep = (uint16_t)(frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8);
+    frlOppSaved = true;
+    frl_w16(FRL_gTrainerBattleOpponent_A, (uint16_t)trainer);
+    frl_opt_in(FRL_LINKOPP_COMMANDS + 7 * 4, FRL_LINKOPP_DRAWTRAINERPIC, FRL_ENTRY_TRAINERPIC);
+  }
+  if (trainer <= 0)
+    return;
+  for (size_t i = 0; i < sizeof FRL_TRAINER_TEXTS / sizeof FRL_TRAINER_TEXTS[0]; i++)
+    frl_opt_in(FRL_TRAINER_TEXTS[i].addr, FRL_TRAINER_TEXTS[i].link, FRL_TRAINER_TEXTS[i].trainer);
+}
+
 static void frl_finish(void) {
   frl_patches_out();
+  while (frlOptN)
+    pk_cheats_unpatch_range(core, frlOpt[--frlOptN], 4);
+  if (frlOppSaved)
+    frl_w16(FRL_gTrainerBattleOpponent_A, frlOppKeep), frlOppSaved = false;
   if (frlWildPatch)
     pk_cheats_unpatch_range(core, FRL_WILD_INTRO, 2), frlWildPatch = false;
   if (frlTextPatch)
@@ -455,8 +516,11 @@ static int ub_host_hold(struct mCore *c) {
   if (frl.active || !frlgCfru)
     return 0;
   uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
-  /* a trainer's battle (not two trainers' yet), or a plain wild one (no double, legendary, scripted...) */
-  return ub_task_battle_start() >= 0 && (flags == 0x08u || flags == 0) ? 1 : 0;
+  /* a trainer's battle (not two trainers' yet), a plain wild one (no legendary, scripted...), or Unbound's own double wild
+   * one (its two wild Pokemon already rolled) */
+  if (flags == 0x01u && !(frl_r8(FRL_gEnemyParty + FRL_MON + 0x20) | frl_r8(FRL_gEnemyParty + FRL_MON + 0x21)))
+    return 0;
+  return ub_task_battle_start() >= 0 && (flags == 0x08u || flags == 0 || flags == 0x01u) ? 1 : 0;
 }
 static int ub_join_kind(struct mCore *c) {
   if (!ub_host_hold(c))
@@ -479,6 +543,7 @@ static void ub_join_trainers(struct mCore *c, int *t) {
  * LoadProperMonsData(type): land, water, fishing, rock smash; the one the player stands on first), a slot by the game's
  * own odds for it (ChooseWildMonIndex_*; fishing: the rod of the first one's slot) and a level in that slot's range. A
  * first level outside its slots' ranges (level scaling, a flute) is taken as it is. False: a twin of the first. */
+#define FRL_FLAG_DOUBLE_WILD_BATTLE 0x9F9u /* Unbound's FLAG_DOUBLE_WILD_BATTLE (StandardWildEncounter's FlagGet) */
 #define FRL_LOAD_MONS_DATA 0x08A155B0u
 #define FRL_LOAD_MONS_DATA_HEAD 0x68134A2Bu
 static bool ub_wild_second(int species, int level, int *outSpecies, int *outLevel, int *outIndex) {
@@ -537,14 +602,20 @@ static int ub_host_go_wild(const struct pk_coop_link_setup *s) {
     return 0;
   }
   int species2 = species, level2 = level, index2 = 0;
-  if (!ub_wild_second(species, level, &species2, &level2, &index2))
-    species2 = species, level2 = level, index2 = 0;
+  if (frl_r32(FRL_gBattleTypeFlags) & 0x01u) { /* Unbound's own double wild battle: its second one, its flag cleared */
+    frl_get(FRL_gEnemyParty + FRL_MON, ai + 3 * FRL_MON, FRL_MON);
+    species2 = ai[3 * FRL_MON + 0x20] | ai[3 * FRL_MON + 0x21] << 8;
+    frl_call(FRL_FlagClear, FRL_FLAG_DOUBLE_WILD_BATTLE, 0);
+  } else {
+    if (!ub_wild_second(species, level, &species2, &level2, &index2))
+      species2 = species, level2 = level, index2 = 0;
+    frl_call4(FRL_CreateWildMon, (uint32_t)species2, (uint32_t)level2, (uint32_t)index2, 0); /* not purged: gEnemyParty[1] */
+    frl_get(FRL_gEnemyParty + FRL_MON, ai + 3 * FRL_MON, FRL_MON);
+  }
 #ifdef PD_COOP_TEST
   if (getenv("PD_FRL_LOG"))
     fprintf(stderr, "frl wild: %d L%d + %d L%d (slot %d)\n", species, level, species2, level2, index2);
 #endif
-  frl_call4(FRL_CreateWildMon, (uint32_t)species2, (uint32_t)level2, (uint32_t)index2, 0); /* not purged: gEnemyParty[1] */
-  frl_get(FRL_gEnemyParty + FRL_MON, ai + 3 * FRL_MON, FRL_MON);
 #ifdef PD_COOP_TEST
   if (getenv("PD_FRL_RIGHT1HP")) /* the test: the right foe goes at the first hit */
     ai[3 * FRL_MON + 0x56] = 1, ai[3 * FRL_MON + 0x57] = 0;
@@ -591,9 +662,17 @@ static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
     for (int i = 0; i < n; i++)
       memcpy(ai + ((i & 1) ? 3 + r++ : l++) * FRL_MON, built + i * FRL_MON, FRL_MON);
   }
+#ifdef PD_COOP_TEST
+  for (int i = 0; i < 6 && getenv("PD_FRL_WEAK"); i++) /* the test: foes the players' first move hits, gone at the first hit */
+    if (ai[i * FRL_MON + 0x20] | ai[i * FRL_MON + 0x21]) {
+      frl_get(FRL_gPlayerParty, ai + i * FRL_MON, FRL_MON);
+      ai[i * FRL_MON + 0x56] = 1, ai[i * FRL_MON + 0x57] = 0;
+    }
+#endif
   if (!frl_begin(true, s->partnerName, s->partnerGender, s->partnerOtId, ai, true))
     return 0;
   frl.wild = false;
+  frl_trainer_in(frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8);
   return 1;
 }
 
@@ -607,6 +686,8 @@ static int ub_partner_go(struct mCore *c, const struct pk_coop_link_setup *s) {
     frl_finish();
     return 0;
   }
+  if (s->kind != PK_COOP_LINK_WILD)
+    frl_trainer_in(s->trainerA);
   return 1;
 }
 
@@ -700,6 +781,111 @@ static void ub_apply_final(void) {
   }
 }
 
+/* The partner's own Pokemon that levelled up in the host's battle grow in its own game once back on the field, as the
+ * battle and its end would have done (only the host runs the battle's script): the moves of each level gained (a free
+ * slot: learned; four moves: the game's question, the move deleter's screen to pick one to forget), then the evolutions
+ * (EVO_MODE_NORMAL, the game's own scene, which can be stopped with B and teaches the new form's move). One step at a
+ * time, each a script or a scene of the game's: ub_grow_step again once the field is free. */
+static struct {
+  int n, at, lv;
+  bool first, asking, evolving;
+  uint8_t slot[3], from[3], to[3];
+  uint16_t move;
+} ug;
+static void ub_grow_queue(void) {
+  memset(&ug, 0, sizeof ug);
+  for (uint32_t i = 0; i < 3; i++) {
+    uint8_t m[8];
+    frl_get(FRL_gPlayerParty + i * FRL_MON, m, 8);
+    int lv = frl_r8(FRL_gPlayerParty + i * FRL_MON + 0x54);
+    if (memcmp(m, frl.before[i], 4) || !(frl.before[i][0] | frl.before[i][1] | frl.before[i][2] | frl.before[i][3]) ||
+        lv <= frl.before[i][4] || lv > 100)
+      continue;
+    ug.slot[ug.n] = (uint8_t)i, ug.from[ug.n] = frl.before[i][4], ug.to[ug.n] = (uint8_t)lv, ug.n++;
+  }
+  ug.lv = ug.n ? ug.from[0] + 1 : 0, ug.first = true;
+#ifdef PD_COOP_TEST
+  if (getenv("PD_FRL_LOG"))
+    for (int i = 0; i < 3; i++)
+      fprintf(stderr, "frl grow: slot %d before L%d now L%d, queued %d\n", i, frl.before[i][4],
+              frl_r8(FRL_gPlayerParty + (uint32_t)i * FRL_MON + 0x54), ug.n);
+#endif
+}
+static void ub_grow_script(uint32_t script, int slot, uint16_t move, uint16_t old) {
+  frl_w16(FRL_gSpecialVar_0x8004, (uint16_t)slot);
+  frl_w16(FRL_gSpecialVar_0x8004 + 4, move); /* VAR_0x8006 */
+  frl_w16(FRL_gSpecialVar_0x8004 + 6, old);  /* VAR_0x8007 */
+  frl_call(FRL_ScriptContext_SetupScript, script, 0);
+}
+/* 1: a step out (or waiting for the field), 0: nothing (left) to do. */
+static int ub_grow_step(struct mCore *c) {
+  if (!ug.n || !frlgCfru)
+    return 0;
+#ifdef PD_COOP_TEST
+  static int logged;
+  if (getenv("PD_FRL_LOG") && logged++ % 300 == 0)
+    fprintf(stderr, "frl grow step: free %d at %d lv %d asking %d evolving %d\n", frlg_free_field(c), ug.at, ug.lv, ug.asking, ug.evolving);
+#endif
+  if (!frlg_free_field(c))
+    return 1;
+  if (ug.asking) { /* the answer: VAR_0x8005 the slot of the move to forget (4: not learned) */
+    ug.asking = false;
+    int k = frl_r8(FRL_gSpecialVar_0x8005);
+#ifdef PD_COOP_TEST
+    if (getenv("PD_FRL_LOG"))
+      fprintf(stderr, "frl grow: forget slot %d (move %d)\n", k, ug.move);
+#endif
+    uint32_t mon = FRL_gPlayerParty + ug.slot[ug.at] * FRL_MON;
+    if (k < 4) {
+      uint16_t old = (uint16_t)(frl_r8(mon + 0x2C + (uint32_t)k * 2) | frl_r8(mon + 0x2D + (uint32_t)k * 2) << 8);
+      frl_call4(FRL_SetMonMoveSlot, mon, ug.move, (uint32_t)k, 0);
+      ub_grow_script(FRL_SCRIPT_GROW_FORGOT, ug.slot[ug.at], ug.move, old);
+      return 1;
+    }
+  }
+  while (!ug.evolving && ug.at < ug.n) { /* the moves, level by level */
+    uint32_t mon = FRL_gPlayerParty + ug.slot[ug.at] * FRL_MON;
+    if (ug.lv > ug.to[ug.at]) {
+      if (++ug.at < ug.n)
+        ug.lv = ug.from[ug.at] + 1, ug.first = true;
+      continue;
+    }
+    uint8_t keep = frl_r8(mon + 0x54);
+    frl_w8(mon + 0x54, (uint8_t)ug.lv); /* MonTryLearningNewMove: the moves of the mon's level */
+    uint32_t r = frl_call(FRL_MonTryLearningNewMove, mon, ug.first) & 0xFFFFu;
+    frl_w8(mon + 0x54, keep);
+    ug.first = false;
+    if (!r) {
+      ug.lv++, ug.first = true;
+      continue;
+    }
+    if (r == 0xFFFEu) /* MON_ALREADY_KNOWS_MOVE */
+      continue;
+    if (r == 0xFFFFu) { /* MON_HAS_MAX_MOVES */
+      ug.move = (uint16_t)(frl_r8(FRL_gMoveToLearn) | frl_r8(FRL_gMoveToLearn + 1) << 8);
+      ug.asking = true;
+      ub_grow_script(FRL_SCRIPT_GROW_ASK, ug.slot[ug.at], ug.move, 0);
+      return 1;
+    }
+    ub_grow_script(FRL_SCRIPT_GROW_LEARNED, ug.slot[ug.at], (uint16_t)r, 0);
+    return 1;
+  }
+  if (!ug.evolving)
+    ug.evolving = true, ug.at = 0;
+  while (ug.at < ug.n) { /* then the evolutions */
+    int slot = ug.slot[ug.at++];
+    uint32_t mon = FRL_gPlayerParty + (uint32_t)slot * FRL_MON;
+    uint32_t target = frl_call4(FRL_GetEvolutionTargetSpecies, mon, 0, 0, 0) & 0xFFFFu; /* EVO_MODE_NORMAL */
+    if (!target)
+      continue;
+    frl_w32(FRL_gCB2_AfterEvolution, FRL_CB2_ReturnToField | 1u);
+    frl_call4(FRL_BeginEvolutionScene, mon, target, 1, (uint32_t)slot);
+    return 1;
+  }
+  ug.n = 0;
+  return 0;
+}
+
 static int ub_result(struct mCore *c, uint8_t *out, int cap) {
   if (!frl.ended || frl.active || cap < PK_COOP_LINK_RESULT_SIZE || !frlg_free_field(c))
     return 0;
@@ -714,6 +900,8 @@ static int ub_result(struct mCore *c, uint8_t *out, int cap) {
     ub_apply_final();
     frl.finalGot = 0;
   }
+  if (!frl.master)
+    ub_grow_queue();
   memset(out, 0, PK_COOP_LINK_RESULT_SIZE);
   out[0] = 1;
   out[1] = (uint8_t)frl.outcome;
@@ -769,11 +957,62 @@ static int ub_give_mon(struct mCore *c, const uint8_t *mon) {
 }
 static int ub_white_out(struct mCore *c) { (void)c; return -1; }
 
+/* The A menu's FIGHT TOGETHER: a wild battle on this map, rolled as the game rolls one (the encounter table the player
+ * stands on first, water when surfing, then the other; its slot odds and a level in the slot's range), started by the
+ * game's own DoStandardWildBattle (CFRU's: its transition and music), then held and offered to the partner as any battle
+ * start is. Anywhere on a map with wild Pokemon (no tall grass needed, no Repel). */
+static uint32_t ub_fight_table(int *type) {
+  if (!frlgCfru || frl_r32(FRL_LOAD_MONS_DATA) != FRL_LOAD_MONS_DATA_HEAD)
+    return 0;
+  int first = (frl_r8(FRL_gPlayerAvatar) & 0x08u) ? 1 : 0; /* PLAYER_AVATAR_FLAG_SURFING: water */
+  for (int k = 0; k < 2; k++) {
+    uint32_t info = frl_call(FRL_LOAD_MONS_DATA, (uint32_t)(first ^ k), 0), mons;
+    if (info >= 0x08000000u && info < 0x0A000000u && (mons = frl_r32(info + 4)) >= 0x08000000u && mons < 0x0A000000u) {
+      *type = first ^ k;
+      return mons;
+    }
+  }
+  return 0;
+}
+static const char *ub_fight_why(struct mCore *c) {
+  (void)c;
+  int type;
+  if (!frlgCfru || frl_r32(FRL_LOAD_MONS_DATA) != FRL_LOAD_MONS_DATA_HEAD)
+    return "NOT IN THIS VERSION";
+  if (!frlg_free_field(core))
+    return "NOT NOW";
+  if (!ub_fight_table(&type))
+    return "NO WILD POKéMON HERE";
+  return NULL;
+}
+static int ub_fight_here(struct mCore *c) {
+  int type;
+  uint32_t mons;
+  if (ub_fight_why(c) || !(mons = ub_fight_table(&type)))
+    return 0;
+  uint32_t pick = (type ? frl_call(FRL_ChooseWildMonIndex_WaterRock, 0, 0) : frl_call(FRL_ChooseWildMonIndex_Land, 0, 0)) & 0xFFu;
+  if (pick >= (type ? 5u : 12u))
+    return 0;
+  uint32_t e = mons + pick * 4u;
+  int sp = frl_r8(e + 2) | frl_r8(e + 3) << 8, lo = frl_r8(e), hi = frl_r8(e + 1);
+  if (lo > hi) {
+    int t = lo;
+    lo = hi, hi = t;
+  }
+  if (!sp || lo < 1 || hi > 100)
+    return 0;
+  int level = lo + (int)((frl_call(FRL_Random, 0, 0) & 0xFFFFu) % (uint32_t)(hi - lo + 1));
+  frl_call4(FRL_CreateWildMon, (uint32_t)sp, (uint32_t)level, pick, 1);
+  frl_call(FRL_DoStandardWildBattle, 0, 0);
+  return 1;
+}
+
 static struct coop_api COOP_UB = {ub_install, ub_refused, ub_link_install, ub_refused, ub_take, ub_give, ub_state, ub_tick,
              ub_bad_blocks, ub_leave, ub_result, ub_result_clear, ub_reset, ub_caught, ub_host_hold, ub_host_go,
              ub_partner_go, frlg_free_field, ub_join_kind, ub_join_trainers, frlg_partner_free, ub_give_mon,
              frlg_save_game, ub_white_out, frlg_set_call, frlg_set_cap, frlg_story_arm, frlg_no, frlg_story_go, frlg_minus,
-             frlg_void, frlg_minus, frlg_trade_mon, frlg_evolve_trade, 0, 0, 0, 0, 0, 0x1200u, 0xF20u, 1};
+             frlg_void, frlg_minus, frlg_trade_mon, frlg_evolve_trade, 0, 0, 0, 0, 0, 0x1200u, 0xF20u, 1,
+             ub_fight_why, ub_fight_here, ub_grow_step};
 
 #ifdef PD_COOP_TEST
 /* The two-game test: begin with the opponents taken from this game's own first three (both games the same save). */

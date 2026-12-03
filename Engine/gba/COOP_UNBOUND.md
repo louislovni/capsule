@@ -114,8 +114,8 @@ levelled. Tested: both players' monsters gained EXP and levels.
   more EXP: the host's for those that stayed in the party (EXP Share), its own for the one on the field (its own
   controller adds the EXP its bar shows).
 
-Still to do: a partner's Pokemon levelled up on the field learns no move in battle (the host's copy of it never
-levelled). It should learn after the battle, in its own game.
+A partner's Pokemon levelled up on the field learns no move in battle (the host's copy of it never levelled): it
+learns after the battle, in its own game (below).
 
 **Catching (wild battles).** CFRU's IsBagDisabled shuts the bag in any LINK battle: its flags mask (0x089FAD44) loses
 the LINK bit for the battle. ItemId_GetBattleFunc is hooked while the battle runs (coop_link_fr.s: GETBATTLEFUNC):
@@ -144,12 +144,41 @@ the LINK bit for the battle. ItemId_GetBattleFunc is hooked while the battle run
 - Tested with two games: the host's catch (Pokedex page, no nickname) into its party and, party full, a box; the
   partner's into its party; the two-foes and medicine refusals.
 
+**The trainer on both screens.** A joined trainer battle used the link battle's texts and pictures for its two AI
+players ("Tu es défié par AI et AI !", the player's own sprite on the partner's screen). Now:
+- CFRU's BufferStringBattle literals for the link texts point to the trainer battle's own while the battle runs
+  (FRL_TRAINER_TEXTS: the intro, both sent out, one sent out, one withdrawn, the win), each swapped only where it holds
+  the link text: "Tu es défié par Boss Zeph !", "Boss Zeph envoie Flambusard et Fulguris !", "Tu as battu Boss Zeph !".
+- The partner's gTrainerBattleOpponent_A is the host's trainer for the battle, and its link opponents' DRAWTRAINERPIC
+  (sLinkOpponentBufferCommands' entry) is CFRU's opponent one, the trainer's picture (coop_link_fr.s: TRAINERPIC).
+- The AI players' link names (the VS screen) are the trainer's name (7 letters). In a wild join they are blank, and the
+  end's "Joueur a battu / a perdu contre AI et AI" is an empty message.
+
+**Unbound's own double wild battles** (two wild Pokemon rolled by the game) are offered too: their second Pokemon is
+the game's, and FLAG_DOUBLE_WILD_BATTLE (0x9F9) is cleared at the join.
+
+**The A menu's FIGHT TOGETHER** (pd_coop_battle.inc: coop_api fight_why / fight_here): a wild battle on the map the
+player stands on, rolled as the game rolls one (the table the player stands on first, its slot odds and level range),
+started by the game's DoStandardWildBattle, then held and offered to the partner as any battle start is. Shown greyed
+with why not: no wild Pokemon on this map, the friend busy. Tested with two games: the offer, the join, the battle won.
+
+**The partner's Pokemon grow after the battle** (ub_grow_step, from cb_late_step on the free field): only the host runs
+the battle's script, so the partner's own three that levelled up learn and evolve in the partner's game afterwards:
+- For each level gained, the moves of that level (MonTryLearningNewMove with the level set for the call): a free slot
+  is learned ("X a appris Y !"); with four moves the game's question, the move deleter's summary screen to pick the
+  one to forget (SelectMoveDeleterMove: VAR_0x8005), then "1, 2 et… Tadaaa ! X a oublié Z. Et… X a appris Y !".
+  The scripts and their French texts are in coop_link_fr.s (`.frtext`, encoded by the generator).
+- Then the evolutions: GetEvolutionTargetSpecies (EVO_MODE_NORMAL) and the game's own scene (BeginEvolutionScene,
+  back to the field), which B stops and which teaches the new form's move.
+- Tested with two games: a Spheal at 31 that reached 32 evolved into Sealeo (and was offered its new move); a Gabite
+  that gained levels was asked to forget a move for Bite, and learned it in place of the one picked.
+
 **Next:**
-- The AI trainers' names and pictures on the partner's screen.
-- The A menu's FIGHT TOGETHER.
+- Two trainers at once, and the trainer's loss text.
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
 They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.
 PD_FRL_WEAK=1 makes the foes harmless and the players strong, for a short battle. PD_FRL_DBGAI=1 counts the AI's
 choices at 0x0203F808. PD_FRL_RIGHT1HP=1 gives a wild join's right foe 1 HP (one foe left after the first turn, for a
-ball); PD_FRL_LOG=1 logs the blocks and the gives.
+ball); PD_FRL_LOG=1 logs the blocks, the gives and the growth. retro_pd_test_fight chooses the A menu's FIGHT
+TOGETHER.
