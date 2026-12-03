@@ -351,8 +351,10 @@ link_entry_BALL:
     .thumb_func
 link_entry_TRAINERPIC:
     push {lr}
+    bl link_trainer_swap
     ldr r3, =FRL_OpponentHandleDrawTrainerPic + 1
     bl 7f
+    bl link_trainer_swap
     ldr r0, =FRL_gActiveBattler
     ldrb r0, [r0]
     lsls r0, r0, #2
@@ -369,20 +371,41 @@ link_entry_TRAINERPIC:
     .thumb_func
 link_entry_TRAINERPIC_HOST:
     push {lr}
+    bl link_trainer_swap
     ldr r3, =FRL_OpponentHandleDrawTrainerPic + 1
     bl 8f
+    bl link_trainer_swap
     bl link_trainer_one
     pop {r0}
     bx r0
 8:  bx r3
 
-@ One trainer for both AI players (RAM+0x0C): one picture, centred - the left one's (battler 1) at x 176, where a
+@ Two trainers (RAM+0x0C 2): the right AI player (battler 3) is trainer B's - its picture drawn with A and B swapped
+@ for the call (CFRU's LoadCorrectTrainerPicId takes A's without TWO_OPPONENTS in the flags), then back.
+link_trainer_swap:
+    ldr r0, =FRL_RAM + 0x0C
+    ldrb r0, [r0]
+    cmp r0, #2
+    bne 9f
+    ldr r0, =FRL_gActiveBattler
+    ldrb r0, [r0]
+    cmp r0, #3
+    bne 9f
+    ldr r0, =FRL_gTrainerBattleOpponent_A
+    ldr r1, =FRL_TRAINER_B
+    ldrh r2, [r0]
+    ldrh r3, [r1]
+    strh r3, [r0]
+    strh r2, [r1]
+9:  bx lr
+
+@ One trainer for both AI players (RAM+0x0C 1): one picture, centred - the left one's (battler 1) at x 176, where a
 @ single trainer stands, the right one's (battler 3) hidden.
 link_trainer_one:
     ldr r0, =FRL_RAM + 0x0C
     ldrb r0, [r0]
-    cmp r0, #0
-    beq 9f
+    cmp r0, #1
+    bne 9f
     ldr r0, =FRL_gActiveBattler
     ldrb r0, [r0]
     ldr r1, =FRL_gBattlerSpriteIds

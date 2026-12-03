@@ -176,8 +176,21 @@ the battle's script, so the partner's own three that levelled up learn and evolv
 - Tested with two games: a Spheal at 31 that reached 32 evolved into Sealeo (and was offered its new move); a Gabite
   that gained levels was asked to forget a move for Bite, and learned it in place of the one picked.
 
+**Two trainers at once** (TRAINER | DOUBLE | TWO_OPPONENTS, 0x200009: two trainers who spotted the player together, or
+trainerbattle TWO_OPPONENTS) are offered as kind 2 (TRAINERS, both IDs sent). CFRU's BuildTrainerPartySetup puts A's
+team in slots 0-2 and B's in 3-5: A is the left AI player, B the right one.
+- gTrainerBattleOpponent_B is ExtensionState + 0x34 (0x03000F5C: BufferStringBattle reads it there), the texts' {2E}
+  {2F} take VarGet(0x50BE) (Unbound's VAR_SECOND_OPPONENT). The partner gets both, and its own values back at the end.
+- The texts: the two-opponent intro, both sent out and "{1C} {1D} et {2E} {2F} ont été vaincus !"; one side's
+  sendout or withdrawal names its AI player, the trainer's first 7 letters (the link names: A's, B's).
+- The pictures: each trainer its own (link_trainer_swap: battler 3 is drawn with A and B swapped for the call).
+- The host's battle type is given back at the end (frl.hostFlags), so the game's after-battle script marks both
+  trainers beaten (CFRU's SetTrainerFlags checks TWO_OPPONENTS).
+- Tested with two games (the test's PD_FRL_FAKE_B): "Tu es défié par Boss Zeph et Admin Ombre Marlon !", each sending
+  out its own, both pictures, "... ont été vaincus !", the results screen with Zeph and Marlon.
+
 **Next:**
-- Two trainers at once, and the trainer's loss text.
+- The trainer's loss text ("Joueur a perdu contre ..."), the prize money of a joined battle.
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
 They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.

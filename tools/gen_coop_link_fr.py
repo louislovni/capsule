@@ -31,7 +31,7 @@ FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle
          "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing",
          "OpponentHandleDrawTrainerPic", "FlagClear", "DoStandardWildBattle",
          "SelectMoveDeleterMove", "MonTryLearningNewMove", "GetEvolutionTargetSpecies", "BeginEvolutionScene",
-         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField"]
+         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField", "VarGet", "VarSet"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
          ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted"),
@@ -83,6 +83,7 @@ def main(elf, rom_path):
             "LINKOPP_COMMANDS": 0x08250B20, "LINKOPP_DRAWTRAINERPIC": rom32(0x08250B20 + 7 * 4),
             "LINKOPP_COMPLETE_ON_SPRITE": 0x0803A6D4,
             # the opponent controller's (sOpponentBufferCommands) DRAWTRAINERPIC entry
+            "TRAINER_B": 0x03000F5C,  # gTrainerBattleOpponent_B (ExtensionState + 0x34)
             "OPP_COMMANDS": 0x08250A34, "OPP_DRAWTRAINERPIC": rom32(0x08250A34 + 7 * 4)}
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "a.s")

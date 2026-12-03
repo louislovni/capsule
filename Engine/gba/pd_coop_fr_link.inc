@@ -32,6 +32,7 @@ static struct {
   int finalSent, finalGot, endWait; /* the host: parts sent (2 = all); the partner: parts got (bits) */
   uint32_t partnerOt;               /* the partner's trainer ID: the OT of a Pokemon its ball caught */
   uint8_t before[3][5];             /* this player's three as the battle took them: personality, level */
+  uint32_t hostFlags;               /* the host's trainer battle: its own battle type, given back at the end */
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -337,41 +338,68 @@ static void frl_opt_in(uint32_t addr, uint32_t orig, uint32_t value) {
   if (frlOptN < 8 && !pk_cheats_patch_overlaps(addr, 4) && pk_cheats_patch(core, addr, e, 4, addr, v, 4))
     frlOpt[frlOptN++] = addr;
 }
+#define FRL_TWO_OPPONENTS 0x200000u /* CFRU's BATTLE_TYPE_TWO_OPPONENTS */
 #define FRL_TRAINERS 0x0823EAC8u /* gTrainers (Unbound's where FireRed's is: 0x28 bytes each, the name at +4) */
-static void frl_trainer_in(int trainer) {
-  /* the AI players' link names (the VS screen): the trainer's, its first 7 letters */
-  if (trainer > 0 && trainer < 0x1000) {
-    uint8_t name[8];
-    memset(name, 0xFF, sizeof name);
-    for (uint32_t i = 0; i < 7; i++)
-      if ((name[i] = frl_r8(FRL_TRAINERS + (uint32_t)trainer * 0x28u + 4 + i)) == 0xFF)
-        break;
-    name[7] = 0xFF;
-    if (name[0] != 0xFF)
-      for (uint32_t p = 2; p < 4; p++)
-        frl_put(FRL_gLinkPlayers + p * FRL_LINK_PLAYER + 8, name, 8);
-  }
-  if (!frl.master && trainer > 0) {
+/* Two trainers (TRAINERBATTLE_TWO_OPPONENTS): the link texts that name both point to the two-opponent battle's own; the
+ * ones for one side ("{22} envoie {00}") keep the link names, each AI player's own trainer. */
+static const struct { uint32_t addr, link, trainer; } FRL_TWO_TRAINER_TEXTS[] = {
+    {0x089BDDB8u, 0x08A4C49Bu, 0x08A4C30Cu}, /* the intro: "{1C} {1D} et {2E} {2F}" */
+    {0x089BE124u, 0x083FD41Eu, 0x08A4C38Cu}, /* both sent out: "{1C} {1D} envoie {06} ! {2E} {2F} envoie {08} !" */
+    {0x089BE14Cu, 0x087FAC29u, 0x08A4C458u}, /* won: "{1C} {1D} et {2E} {2F} ont été vaincus !" */
+};
+static uint16_t frlOppBKeep, frlVarBKeep;
+#define FRL_VAR_SECOND_OPPONENT 0x50BEu /* Unbound's (BufferStringBattle's {2E} {2F}: the second trainer's class, name) */
+static void frl_trainer_name(int trainer, uint32_t player) { /* a link name: the trainer's first 7 letters */
+  uint8_t name[8];
+  memset(name, 0xFF, sizeof name);
+  for (uint32_t i = 0; i < 7; i++)
+    if ((name[i] = frl_r8(FRL_TRAINERS + (uint32_t)trainer * 0x28u + 4 + i)) == 0xFF)
+      break;
+  name[7] = 0xFF;
+  if (name[0] != 0xFF)
+    frl_put(FRL_gLinkPlayers + player * FRL_LINK_PLAYER + 8, name, 8);
+}
+static void frl_trainer_in(int trainer, int trainerB) {
+  if (trainer <= 0 || trainer >= 0x1000)
+    return;
+  bool two = trainerB > 0 && trainerB < 0x1000;
+  /* the AI players' link names (the VS screen, the texts for one side) */
+  frl_trainer_name(trainer, 2);
+  frl_trainer_name(two ? trainerB : trainer, 3);
+  if (!frl.master) {
     frlOppKeep = (uint16_t)(frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8);
+    frlOppBKeep = (uint16_t)(frl_r8(FRL_TRAINER_B) | frl_r8(FRL_TRAINER_B + 1) << 8);
     frlOppSaved = true;
     frl_w16(FRL_gTrainerBattleOpponent_A, (uint16_t)trainer);
+    frl_w16(FRL_TRAINER_B, (uint16_t)(two ? trainerB : 0));
+    frlVarBKeep = (uint16_t)frl_call(FRL_VarGet, FRL_VAR_SECOND_OPPONENT, 0);
+    if (two)
+      frl_call(FRL_VarSet, FRL_VAR_SECOND_OPPONENT, (uint32_t)trainerB);
     frl_opt_in(FRL_LINKOPP_COMMANDS + 7 * 4, FRL_LINKOPP_DRAWTRAINERPIC, FRL_ENTRY_TRAINERPIC);
-  }
-  if (trainer <= 0)
-    return;
-  frl_w8(FRL_RAM + 0x0C, 1); /* one trainer: one picture (coop_link_fr.s: link_trainer_one) */
-  if (frl.master)
+  } else {
     frl_opt_in(FRL_OPP_COMMANDS + 7 * 4, FRL_OPP_DRAWTRAINERPIC, FRL_ENTRY_TRAINERPIC_HOST);
-  for (size_t i = 0; i < sizeof FRL_TRAINER_TEXTS / sizeof FRL_TRAINER_TEXTS[0]; i++)
-    frl_opt_in(FRL_TRAINER_TEXTS[i].addr, FRL_TRAINER_TEXTS[i].link, FRL_TRAINER_TEXTS[i].trainer);
+  }
+  /* the pictures (coop_link_fr.s: link_trainer_one): one trainer once, centred; two trainers each its own */
+  frl_w8(FRL_RAM + 0x0C, two ? 2 : 1);
+  if (two)
+    for (size_t i = 0; i < sizeof FRL_TWO_TRAINER_TEXTS / sizeof FRL_TWO_TRAINER_TEXTS[0]; i++)
+      frl_opt_in(FRL_TWO_TRAINER_TEXTS[i].addr, FRL_TWO_TRAINER_TEXTS[i].link, FRL_TWO_TRAINER_TEXTS[i].trainer);
+  else
+    for (size_t i = 0; i < sizeof FRL_TRAINER_TEXTS / sizeof FRL_TRAINER_TEXTS[0]; i++)
+      frl_opt_in(FRL_TRAINER_TEXTS[i].addr, FRL_TRAINER_TEXTS[i].link, FRL_TRAINER_TEXTS[i].trainer);
 }
 
 static void frl_finish(void) {
   frl_patches_out();
+  /* the host's trainer battle ends as its own: the battle type it started with (the game's after-battle script reads it:
+   * CFRU's SetTrainerFlags marks the second trainer beaten only in a TWO_OPPONENTS battle) */
+  if (frl.master && frl.hostFlags)
+    frl_w32(FRL_gBattleTypeFlags, frl.hostFlags), frl.hostFlags = 0;
   while (frlOptN)
     pk_cheats_unpatch_range(core, frlOpt[--frlOptN], 4);
   if (frlOppSaved)
-    frl_w16(FRL_gTrainerBattleOpponent_A, frlOppKeep), frlOppSaved = false;
+    frl_w16(FRL_gTrainerBattleOpponent_A, frlOppKeep), frl_w16(FRL_TRAINER_B, frlOppBKeep),
+        frl_call(FRL_VarSet, FRL_VAR_SECOND_OPPONENT, frlVarBKeep), frlOppSaved = false;
   if (frlWildPatch)
     pk_cheats_unpatch_range(core, FRL_WILD_INTRO, 2), frlWildPatch = false;
   if (frlTextPatch)
@@ -520,21 +548,28 @@ static int ub_host_hold(struct mCore *c) {
   if (frl.active || !frlgCfru)
     return 0;
   uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
-  /* a trainer's battle (not two trainers' yet), a plain wild one (no legendary, scripted...), or Unbound's own double wild
+  /* a trainer's battle, two trainers' (TWO_OPPONENTS, both set), a plain wild one (no legendary, scripted...), or Unbound's own double wild
    * one (its two wild Pokemon already rolled) */
   if (flags == 0x01u && !(frl_r8(FRL_gEnemyParty + FRL_MON + 0x20) | frl_r8(FRL_gEnemyParty + FRL_MON + 0x21)))
     return 0;
-  return ub_task_battle_start() >= 0 && (flags == 0x08u || flags == 0 || flags == 0x01u) ? 1 : 0;
+  if (flags == (FRL_TWO_OPPONENTS | 0x09u) && !(frl_r8(FRL_TRAINER_B) | frl_r8(FRL_TRAINER_B + 1)))
+    return 0;
+  return ub_task_battle_start() >= 0 &&
+                 (flags == 0x08u || flags == (FRL_TWO_OPPONENTS | 0x09u) || flags == 0 || flags == 0x01u)
+             ? 1
+             : 0;
 }
 static int ub_join_kind(struct mCore *c) {
   if (!ub_host_hold(c))
     return 0;
-  return frl_r32(FRL_gBattleTypeFlags) & 0x08u ? 3 : 1; /* SINGLE: one trainer, shared out; WILD */
+  uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
+  return flags & FRL_TWO_OPPONENTS ? 2 : flags & 0x08u ? 3 : 1; /* two trainers; SINGLE: one, shared out; WILD */
 }
 static void ub_join_trainers(struct mCore *c, int *t) {
   (void)c;
-  t[0] = frl_r32(FRL_gBattleTypeFlags) & 0x08u ? frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8 : 0;
-  t[1] = 0;
+  uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
+  t[0] = flags & 0x08u ? frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8 : 0;
+  t[1] = flags & FRL_TWO_OPPONENTS ? frl_r8(FRL_TRAINER_B) | frl_r8(FRL_TRAINER_B + 1) << 8 : 0;
 }
 
 /* The host: the held trainer battle's opponents built (CFRU's own party setup, as the battle would), shared out between the
@@ -659,7 +694,7 @@ static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
     return 0;
   }
   memset(ai, 0, sizeof ai);
-  if (n > 3 || (frl_r32(FRL_gBattleTypeFlags) & 0x8000u)) {
+  if (n > 3 || (frl_r32(FRL_gBattleTypeFlags) & FRL_TWO_OPPONENTS)) {
     memcpy(ai, built, sizeof ai); /* six, or two trainers' three each: as built */
   } else {                        /* one trainer's three or fewer: in turn to the left foe and the right one */
     int l = 0, r = 0;
@@ -673,10 +708,13 @@ static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
       ai[i * FRL_MON + 0x56] = 1, ai[i * FRL_MON + 0x57] = 0;
     }
 #endif
+  uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
+  int trainerB = (flags & FRL_TWO_OPPONENTS) ? frl_r8(FRL_TRAINER_B) | frl_r8(FRL_TRAINER_B + 1) << 8 : 0;
   if (!frl_begin(true, s->partnerName, s->partnerGender, s->partnerOtId, ai, true))
     return 0;
+  frl.hostFlags = flags;
   frl.wild = false;
-  frl_trainer_in(frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8);
+  frl_trainer_in(frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8, trainerB);
   return 1;
 }
 
@@ -691,7 +729,7 @@ static int ub_partner_go(struct mCore *c, const struct pk_coop_link_setup *s) {
     return 0;
   }
   if (s->kind != PK_COOP_LINK_WILD)
-    frl_trainer_in(s->trainerA);
+    frl_trainer_in(s->trainerA, s->kind == 2 ? s->trainerB : 0);
   return 1;
 }
 
@@ -1073,8 +1111,12 @@ RETRO_API int retro_pd_test_frl_party(int trainer, uint16_t out[6]) {
 /* The test build: a trainer battle starting as a trainer's script starts one (Task_BattleStart, its transition), its end the
  * wild one's (no script waits for it here). */
 RETRO_API int retro_pd_test_frl_fake_trainer(int trainer) {
-  frl_w32(FRL_gBattleTypeFlags, 0x08u);
+  int b = getenv("PD_FRL_FAKE_B") ? atoi(getenv("PD_FRL_FAKE_B")) : 0; /* two trainers (TWO_OPPONENTS) */
+  frl_w32(FRL_gBattleTypeFlags, b ? FRL_TWO_OPPONENTS | 0x09u : 0x08u);
   frl_w16(FRL_gTrainerBattleOpponent_A, (uint16_t)trainer);
+  frl_w16(FRL_TRAINER_B, (uint16_t)b);
+  if (b)
+    frl_call(FRL_VarSet, FRL_VAR_SECOND_OPPONENT, (uint32_t)b); /* as the game's two-trainer start sets it */
   frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u);
   return (int)frl_call(0x0807F690u, 0, 0); /* CreateBattleStartTask(transition 0, song 0) */
 }
