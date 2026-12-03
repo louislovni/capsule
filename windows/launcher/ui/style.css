@@ -60,6 +60,7 @@ button { font: inherit; color: inherit; }
 .chip { padding: 6px 12px; border-radius: 14px; border: 1px solid rgba(var(--ink-rgb),0.18); background: rgba(var(--glass),0.4);
   font-size: 12px; font-weight: 600; cursor: pointer; }
 .chip:disabled { opacity: .5; cursor: default; }
+.chip.on { background: var(--pill); color: var(--cream); border-color: transparent; }
 .version { font-size: 11px; color: rgba(var(--ink-rgb),0.5); padding: 8px 12px 0; }
 
 /* the middle */

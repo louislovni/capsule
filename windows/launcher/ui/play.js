@@ -725,7 +725,8 @@ const game = (() => {
   return { canvas, connect, disconnect, keyLabel };
 })();
 
-// Plein écran (F11, anywhere, or the "Grand écran" button): the window over the whole screen; in a game, the game alone
+// Plein écran (F11, anywhere, the menu's "Plein écran" or the "Grand écran" button): the window over the whole screen,
+// without Windows's title bar; in a game, the game alone
 // in it, its picture widened to the screen's shape (the core lays its view out for the slot).
 // The same again to come back.
 let full = false;
@@ -744,6 +745,12 @@ function setFull(on) {
   if (on === full) return;
   full = on;
   api("/api/fullscreen", { on: on ? "1" : "0" }).catch(() => {});
+  // kept for the next start: Capsule opens as it was left (the menu's "Plein écran", F11)
+  try { localStorage.setItem("capsuleFull", on ? "1" : "0"); } catch (e) {}
+  const fb = $("fullBtn");
+  fb.classList.toggle("on", on);
+  fb.setAttribute("aria-pressed", on ? "true" : "false");
+  fb.textContent = on ? "Quitter le plein écran" : "Plein écran";
   const hint = $("bigHint");
   clearTimeout(bigHintTimer);
   hint.classList.toggle("on", on);
@@ -751,6 +758,8 @@ function setFull(on) {
   drawBig();
 }
 $("playBig").onclick = () => setFull(true);
+$("fullBtn").onclick = () => setFull(!full);
+try { if (localStorage.getItem("capsuleFull") === "1") setFull(true); } catch (e) {}
 document.addEventListener("keydown", (e) => {
   if (e.code !== "F11") return;
   e.preventDefault();
