@@ -141,8 +141,18 @@ the LINK bit for the battle. ItemId_GetBattleFunc is hooked while the battle run
   (CreateTasksForSendRecvLinkBuffers), the sender past its 100 frames' wait.
 - Unbound's French standby text ("{PAUSE 16}OEAttente de liaison...") has two stray letters, made a font reset while
   the battle runs.
+- A ball leaves the bag as it's thrown, not as it's chosen: BALL keeps it (RAM+0x10) and the player's own
+  controller's BALLTHROWANIM (sPlayerBufferCommands' entry 13, each game's own battler) takes it out. Both players'
+  balls in one turn: the first one's catch ends the battle, and the second, never thrown, stays in its bag.
+- The host's catch on the partner's screen reads "Données de Zarbi ajoutées au Pokédex de Louis." (the partner's
+  gBattleStringsTable entry for STRINGID_PKMNDATAADDEDTODEX; the partner's own catch never shows it there).
+- CFRU's IsMultiBattle wants DOUBLE | TRAINER | MULTI, and a wild join has no TRAINER: the party menu took it for a plain
+  double battle, its party orders (gBattleStruct->battlerPartyOrders) not the multi battle's ("00 12 34": slot 0 twice),
+  so a switch copied one Pokemon over another (the host lost its lead) and the partner's three could be sent in. While
+  a wild join runs the mask is DOUBLE | MULTI (0x089FBFD4, 0x089FBFDC).
 - Tested with two games: the host's catch (Pokedex page, no nickname) into its party and, party full, a box; the
-  partner's into its party; the two-foes and medicine refusals.
+  partner's into its party; the two-foes and medicine refusals; both balls in one turn (the host's thrown and caught,
+  the partner's still in its bag); a switch on each side (parties whole, the multi party screen).
 
 **The trainer on both screens.** A joined trainer battle used the link battle's texts and pictures for its two AI
 players ("Tu es défié par AI et AI !", the player's own sprite on the partner's screen). Now:

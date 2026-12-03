@@ -26,7 +26,7 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
          "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove", "SanitizeItemId", "BattleUseFunc_PokeBallEtc",
-         "Task_ReturnToBagFromContextMenu", "DisplayItemMessageInBag", "IsPlayerPartyAndPokemonStorageFull", "RemoveBagItem",
+         "Task_ReturnToBagFromContextMenu", "DisplayItemMessageInBag", "IsPlayerPartyAndPokemonStorageFull", "RemoveBagItem", "PlayerHandleBallThrowAnim",
          "Bag_BeginCloseWin0Animation", "ItemMenu_StartFadeToExitCallback", "GiveMonToPlayer",
          "CreateTasksForSendRecvLinkBuffers", "Task_HandleSendLinkBuffersData", "Random",
          "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing",
@@ -89,7 +89,9 @@ def main(elf, rom_path):
             "LINKOPP_COMPLETE_ON_SPRITE": 0x0803A6D4,
             # the opponent controller's (sOpponentBufferCommands) DRAWTRAINERPIC entry
             "TRAINER_B": 0x03000F5C,  # gTrainerBattleOpponent_B (ExtensionState + 0x34)
-            "OPP_COMMANDS": 0x08250A34, "OPP_DRAWTRAINERPIC": rom32(0x08250A34 + 7 * 4)}
+            "OPP_COMMANDS": 0x08250A34, "OPP_DRAWTRAINERPIC": rom32(0x08250A34 + 7 * 4),
+            # the player's own controller's (sPlayerBufferCommands) BALLTHROWANIM entry
+            "PLAYER_COMMANDS": 0x0825089C, "PLAYER_BALLTHROWANIM": rom32(0x0825089C + 13 * 4)}
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "a.s")
         with open(src, "w") as f:
@@ -129,11 +131,11 @@ def main(elf, rom_path):
     L.append("};")
     for n, v in cfru.items():
         L.append("#define FRL_%s 0x%08Xu  /* Unbound's own */" % (n, v))
-    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC", "TRAINERPIC_HOST"):
+    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC", "TRAINERPIC_HOST", "BALLTHROW"):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
     for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT", "PRIZE", "PAID", "PANIC"):
         L.append("#define FRL_SCRIPT_%s 0x%08Xu" % (sc, entries["link_script_" + sc.lower()]))
-    for t in ("EMPTY", "LOST_ONE", "LOST_TWO", "DUEL_WON", "DUEL_LOST"):
+    for t in ("EMPTY", "LOST_ONE", "LOST_TWO", "DUEL_WON", "DUEL_LOST", "DEX_HOST"):
         L.append("#define FRL_TEXT_%s 0x%08Xu" % (t, entries["link_text_" + t.lower()]))
     L.append("#define FRL_ENTRY_DBG18 0x%08Xu" % (entries["link_entry_DBG18"] | 1))
     L.append("#define FRL_ENTRY_DBGAI 0x%08Xu" % (entries["link_entry_DBGAI"] | 1))

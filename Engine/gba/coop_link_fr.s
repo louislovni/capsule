@@ -24,6 +24,7 @@
     .set frl_size, 4
     .set frl_boxframes, 6
     .set frl_duel, 0x0E
+    .set frl_ball, 0x10              @ this game's ball, chosen and not yet thrown (link_entry_BALL, BALLTHROW)
 
     .global link_entry_SENDBLOCK
     .thumb_func
@@ -291,8 +292,9 @@ link_bag_message:
 
 @ A Poke Ball (BattleUseFunc_PokeBallEtc's place): not in a trainer's battle; not while both wild Pokemon stand (their party HP:
 @ the one thing both games keep up to date, so each game can say it for its own player before the ball leaves the bag); no
-@ room for one more Pokemon (party and boxes); else the game's own steps: the ball leaves the bag, the bag closes. The host's
-@ battle then throws it at the one left (CFRU's GetCatchingBattler).
+@ room for one more Pokemon (party and boxes); else the game's own steps, the bag closes, but the ball leaves the bag only as
+@ it's thrown (BALLTHROW): both players' balls in one turn, the first one's catch ends the battle before the second is
+@ thrown, and that one stays in its bag. The host's battle throws it at the one left (CFRU's GetCatchingBattler).
     .global link_entry_BALL
     .thumb_func
 link_entry_BALL:
@@ -314,11 +316,10 @@ link_entry_BALL:
     bl 7f
     cmp r0, #0
     bne 3f
-    ldr r0, =FRL_gSpecialVar_ItemId
+    ldr r0, =FRL_gSpecialVar_ItemId  @ kept until it's thrown (BALLTHROW): the other player's ball may end the battle first
     ldrh r0, [r0]
-    movs r1, #1
-    ldr r3, =FRL_RemoveBagItem + 1
-    bl 7f
+    ldr r1, =FRL_RAM
+    strh r0, [r1, #frl_ball]
     ldr r3, =FRL_Bag_BeginCloseWin0Animation + 1
     bl 7f
     movs r0, r4
@@ -346,6 +347,26 @@ link_entry_BALL:
     beq 1f
     adds r5, #1
 1:  bx lr
+7:  bx r3
+
+@ The player's own controller's BALLTHROWANIM (sPlayerBufferCommands' entry; each game's own battler: the host's 0, the
+@ partner's 2): this game's ball is thrown, it leaves the bag now. Then the game's own PlayerHandleBallThrowAnim.
+    .global link_entry_BALLTHROW
+    .thumb_func
+link_entry_BALLTHROW:
+    push {lr}
+    ldr r1, =FRL_RAM
+    ldrh r0, [r1, #frl_ball]
+    cmp r0, #0
+    beq 1f
+    movs r2, #0
+    strh r2, [r1, #frl_ball]
+    movs r1, #1
+    ldr r3, =FRL_RemoveBagItem + 1
+    bl 7f
+1:  pop {r0}
+    mov lr, r0
+    ldr r3, =FRL_PlayerHandleBallThrowAnim + 1
 7:  bx r3
 
 @ The partner's DRAWTRAINERPIC for the AI trainers (the link opponent's table entry, a trainer battle): CFRU's opponent
@@ -653,3 +674,8 @@ link_text_duel_won:
     .global link_text_duel_lost
 link_text_duel_lost:
     .frtext "Tu as perdu contre\n{$20}…"
+
+@ The host's catch on the partner's screen: the data goes to the host's Pokedex, not the partner's.
+    .global link_text_dex_host
+link_text_dex_host:
+    .frtext "Données de {$3A} ajoutées\nau Pokédex de {$1F}.\p"

@@ -316,6 +316,18 @@ static bool frl_wild_in(void) {
     frl_w8(FRL_gLinkPlayers + p * FRL_LINK_PLAYER + 8, 0xFF);
   frl_opt_in(0x089BE14Cu, 0x087FAC29u, FRL_TEXT_EMPTY);
   frl_opt_in(0x089BE148u, 0x08E57108u, FRL_TEXT_EMPTY);
+  /* CFRU's IsMultiBattle wants DOUBLE | TRAINER | MULTI (0x49): without TRAINER the party menu took the battle for a
+   * plain double one - each side's party order (gBattleStruct->battlerPartyOrders) not the multi battle's, so a switch
+   * copied one Pokemon over another, and the partner's three could be sent in. DOUBLE | MULTI (0x41) is enough here. */
+  frl_opt_in(0x089FBFD4u, 0x4B082249u, 0x4B082241u); /* movs r2, #0x49 -> #0x41 */
+  frl_opt_in(0x089FBFDCu, 0xD0052A49u, 0xD0052A41u); /* cmp r2, #0x49 -> #0x41 */
+  /* the host's catch, on the partner's screen: "Données de X ajoutées au Pokédex de Louis." (gBattleStringsTable's
+   * STRINGID_PKMNDATAADDEDTODEX); the partner's own catch never shows it there */
+  if (!frl.master)
+    frl_opt_in(0x083FE348u, 0x083FD82Bu, FRL_TEXT_DEX_HOST);
+  /* a ball leaves the bag as it's thrown, not as it's chosen (coop_link_fr.s: BALL, BALLTHROW) */
+  frl_w16(FRL_RAM + 0x10, 0);
+  frl_opt_in(FRL_PLAYER_COMMANDS + 13 * 4, FRL_PLAYER_BALLTHROWANIM, FRL_ENTRY_BALLTHROW);
   return true;
 }
 
