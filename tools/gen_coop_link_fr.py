@@ -21,7 +21,8 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
         "gLinkCallback", "gWirelessCommType", "gSavedLinkPlayerCount", "gBattleStruct", "gBattleControllerExecFlags",
         "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle", "gSpecialVar_ItemId",
         "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks", "gPlayerAvatar", "gSpecialVar_0x8004",
-        "gSpecialVar_0x8005", "gMoveToLearn", "gCB2_AfterEvolution", "gBattlerSpriteIds", "gSprites"]
+        "gSpecialVar_0x8005", "gMoveToLearn", "gCB2_AfterEvolution", "gBattlerSpriteIds", "gSprites", "gStringVar1",
+        "gSaveBlock1Ptr"]
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
          "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove", "SanitizeItemId", "BattleUseFunc_PokeBallEtc",
@@ -31,7 +32,8 @@ FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle
          "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing",
          "OpponentHandleDrawTrainerPic", "FlagClear", "DoStandardWildBattle",
          "SelectMoveDeleterMove", "MonTryLearningNewMove", "GetEvolutionTargetSpecies", "BeginEvolutionScene",
-         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField", "VarGet", "VarSet"]
+         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField", "VarGet", "VarSet", "AddMoney",
+         "ConvertIntToDecimalStringN"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
          ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted"),
@@ -48,9 +50,9 @@ def nm(elf):
 
 
 # FireRed's French charset for the bridge's own texts (`.frtext "..."` in coop_link_fr.s): \n \l \p line, scroll and page
-# breaks, {1} {2} {3} the script's STR_VAR_1-3; 0xFF ends it.
+# breaks, {0} the player's name, {1} {2} {3} the script's STR_VAR_1-3, {$1C} a battle text's placeholder; 0xFF ends it.
 FR_CHARS = {" ": 0x00, "à": 0x16, "ç": 0x19, "è": 0x1A, "é": 0x1B, "ê": 0x1C, "î": 0x20, "ô": 0x24, "!": 0xAB, "?": 0xAC,
-            ".": 0xAD, "-": 0xAE, "…": 0xB0, "'": 0xB4, ",": 0xB8, ":": 0xF0}
+            ".": 0xAD, "-": 0xAE, "…": 0xB0, "'": 0xB4, ",": 0xB8, ":": 0xF0, "¥": 0xB7}
 FR_CHARS.update({chr(48 + i): 0xA1 + i for i in range(10)})
 FR_CHARS.update({chr(65 + i): 0xBB + i for i in range(26)})
 FR_CHARS.update({chr(97 + i): 0xD5 + i for i in range(26)})
@@ -62,7 +64,10 @@ def frtext(t):
         if t[i] == "\\":
             out.append({"n": 0xFE, "l": 0xFA, "p": 0xFB}[t[i + 1]])
             i += 2
-        elif t[i] == "{":
+        elif t[i] == "{" and t[i + 1] == "$":  # {$1C}: a battle text's placeholder (FD 1C)
+            out += [0xFD, int(t[i + 2:i + 4], 16)]
+            i += 5
+        elif t[i] == "{":  # {0} the player's name, {1}-{3} STR_VAR_1-3
             out += [0xFD, 1 + int(t[i + 1])]
             i += 3
         else:
@@ -126,9 +131,10 @@ def main(elf, rom_path):
         L.append("#define FRL_%s 0x%08Xu  /* Unbound's own */" % (n, v))
     for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC", "TRAINERPIC_HOST"):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
-    for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT"):
+    for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT", "PRIZE"):
         L.append("#define FRL_SCRIPT_%s 0x%08Xu" % (sc, entries["link_script_" + sc.lower()]))
-    L.append("#define FRL_TEXT_EMPTY 0x%08Xu" % entries["link_text_empty"])
+    for t in ("EMPTY", "LOST_ONE", "LOST_TWO"):
+        L.append("#define FRL_TEXT_%s 0x%08Xu" % (t, entries["link_text_" + t.lower()]))
     L.append("#define FRL_ENTRY_DBG18 0x%08Xu" % (entries["link_entry_DBG18"] | 1))
     L.append("#define FRL_ENTRY_DBGAI 0x%08Xu" % (entries["link_entry_DBGAI"] | 1))
     open(OUT, "w").write("\n".join(L) + "\n")

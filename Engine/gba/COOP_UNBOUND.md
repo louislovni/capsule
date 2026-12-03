@@ -189,8 +189,16 @@ team in slots 0-2 and B's in 3-5: A is the left AI player, B the right one.
 - Tested with two games (the test's PD_FRL_FAKE_B): "Tu es défié par Boss Zeph et Admin Ombre Marlon !", each sending
   out its own, both pictures, "... ont été vaincus !", the results screen with Zeph and Marlon.
 
-**Next:**
-- The trainer's loss text ("Joueur a perdu contre ..."), the prize money of a joined battle.
+**The end of a joined trainer battle.** The link battle's end pays no prize and lost with "Joueur a perdu contre {20} et
+{21} !":
+- Won: each game pays its player the prize itself once back on the free field (ub_prize, then ub_grow_step: AddMoney
+  on SaveBlock1's money, and "Louis reçoit 32000¥ pour sa victoire !", ¥ drawn as the game's money sign). The sum is
+  CFRU's MultiMoneyCalc: the class's rate (gTrainerMoneyTable, its pointer at 0x080259CC) x 4 x the level of the
+  trainer's last Pokemon, each trainer's own for two.
+- Lost: "Tu as perdu contre Boss Zeph…" / "... Boss Zeph et Admin Ombre Marlon…" (the bridge's own texts, `.frtext`
+  with `{$1C}` battle placeholders). As in any link battle, nothing is paid on a loss.
+
+**Next:** (nothing planned)
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
 They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.

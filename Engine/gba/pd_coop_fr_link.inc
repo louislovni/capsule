@@ -33,6 +33,7 @@ static struct {
   uint32_t partnerOt;               /* the partner's trainer ID: the OT of a Pokemon its ball caught */
   uint8_t before[3][5];             /* this player's three as the battle took them: personality, level */
   uint32_t hostFlags;               /* the host's trainer battle: its own battle type, given back at the end */
+  int trainerA, trainerB;           /* the trainers fought (0: none, a wild battle) */
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -193,6 +194,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl.aiSent = master ? 0 : 3; /* the host sends the opponents' six first (three blocks), the partner waits for them */
   frl.resultReady = false;
   frl.outcome = 0;
+  frl.trainerA = frl.trainerB = 0;
   frl.finalSent = 2, frl.finalGot = 0, frl.endWait = 0; /* nothing owed until the end */
   frl.seqOut = 0;
   if (ai)
@@ -363,6 +365,7 @@ static void frl_trainer_in(int trainer, int trainerB) {
   if (trainer <= 0 || trainer >= 0x1000)
     return;
   bool two = trainerB > 0 && trainerB < 0x1000;
+  frl.trainerA = trainer, frl.trainerB = two ? trainerB : 0;
   /* the AI players' link names (the VS screen, the texts for one side) */
   frl_trainer_name(trainer, 2);
   frl_trainer_name(two ? trainerB : trainer, 3);
@@ -381,6 +384,7 @@ static void frl_trainer_in(int trainer, int trainerB) {
   }
   /* the pictures (coop_link_fr.s: link_trainer_one): one trainer once, centred; two trainers each its own */
   frl_w8(FRL_RAM + 0x0C, two ? 2 : 1);
+  frl_opt_in(0x089BE148u, 0x08E57108u, two ? FRL_TEXT_LOST_TWO : FRL_TEXT_LOST_ONE); /* lost: "Joueur a perdu contre..." */
   if (two)
     for (size_t i = 0; i < sizeof FRL_TWO_TRAINER_TEXTS / sizeof FRL_TWO_TRAINER_TEXTS[0]; i++)
       frl_opt_in(FRL_TWO_TRAINER_TEXTS[i].addr, FRL_TWO_TRAINER_TEXTS[i].link, FRL_TWO_TRAINER_TEXTS[i].trainer);
@@ -860,7 +864,18 @@ static void ub_grow_script(uint32_t script, int slot, uint16_t move, uint16_t ol
   frl_call(FRL_ScriptContext_SetupScript, script, 0);
 }
 /* 1: a step out (or waiting for the field), 0: nothing (left) to do. */
+static uint32_t ugPrize;
 static int ub_grow_step(struct mCore *c) {
+  if (ugPrize && frlgCfru) { /* first the prize (a trainer battle won) */
+    if (!frlg_free_field(c))
+      return 1;
+    uint32_t sb1 = frl_r32(FRL_gSaveBlock1Ptr);
+    frl_call(FRL_AddMoney, sb1 + 0x290u, ugPrize); /* SaveBlock1's money (kept encrypted: AddMoney's own) */
+    frl_call4(FRL_ConvertIntToDecimalStringN, FRL_gStringVar1, ugPrize, 0, 7); /* STR_CONV_MODE_LEFT_ALIGN */
+    frl_call(FRL_ScriptContext_SetupScript, FRL_SCRIPT_PRIZE, 0);
+    ugPrize = 0;
+    return 1;
+  }
   if (!ug.n || !frlgCfru)
     return 0;
 #ifdef PD_COOP_TEST
@@ -928,6 +943,50 @@ static int ub_grow_step(struct mCore *c) {
   return 0;
 }
 
+/* A joined trainer battle won: each player gets the trainer's prize in its own game (the link battle's end pays none), as
+ * CFRU reckons it (MultiMoneyCalc): the class's rate (gTrainerMoneyTable, its pointer at 0x080259CC) x 4 x the level of
+ * the trainer's last Pokemon; two trainers, each one's. Paid and told once back on the free field (ub_grow_step). */
+static int ub_last_level(int from, int to) { /* the level of the last Pokemon among gEnemyParty[from..to) */
+  for (int i = to - 1; i >= from; i--) {
+    uint32_t m = FRL_gEnemyParty + (uint32_t)i * FRL_MON;
+    if (frl_r8(m + 0x20) | frl_r8(m + 0x21))
+      return frl_r8(m + 0x54);
+  }
+  return 0;
+}
+static uint32_t ub_prize_for(int trainer, int level) {
+  uint32_t table = frl_r32(0x080259CCu), rate = 0;
+  int cls = frl_r8(FRL_TRAINERS + (uint32_t)trainer * 0x28u + 1);
+  if (table < 0x08000000u || table >= 0x0A000000u)
+    return 0;
+  for (uint32_t i = 0; i < 256; i++) {
+    int c = frl_r8(table + i * 2);
+    if (c == cls) {
+      rate = frl_r8(table + i * 2 + 1);
+      break;
+    }
+    if (c == 0xFF) {
+      rate = frl_r8(table + 1);
+      break;
+    }
+  }
+  return rate * 4u * (uint32_t)level;
+}
+static uint32_t ub_prize(void) {
+  if (!frl.trainerA || (frl.outcome & 0x7F) != 1) /* B_OUTCOME_WON */
+    return 0;
+  if (frl.trainerB)
+    return ub_prize_for(frl.trainerA, ub_last_level(0, 3)) + ub_prize_for(frl.trainerB, ub_last_level(3, 6));
+  /* one trainer, shared out: three or fewer in turn (built 0 1 2 -> slots 0 3 1), more as built */
+  int n = 0;
+  for (uint32_t i = 0; i < 6; i++)
+    n += (frl_r8(FRL_gEnemyParty + i * FRL_MON + 0x20) | frl_r8(FRL_gEnemyParty + i * FRL_MON + 0x21)) != 0;
+  if (!n)
+    return 0;
+  int last = n > 3 ? n - 1 : ((n - 1) & 1) ? 3 + (n - 1) / 2 : (n - 1) / 2;
+  return ub_prize_for(frl.trainerA, ub_last_level(last, last + 1));
+}
+
 static int ub_result(struct mCore *c, uint8_t *out, int cap) {
   if (!frl.ended || frl.active || cap < PK_COOP_LINK_RESULT_SIZE || !frlg_free_field(c))
     return 0;
@@ -944,6 +1003,7 @@ static int ub_result(struct mCore *c, uint8_t *out, int cap) {
   }
   if (!frl.master)
     ub_grow_queue();
+  ugPrize = ub_prize();
   memset(out, 0, PK_COOP_LINK_RESULT_SIZE);
   out[0] = 1;
   out[1] = (uint8_t)frl.outcome;

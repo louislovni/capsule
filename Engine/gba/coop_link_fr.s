@@ -605,3 +605,23 @@ link_text_forgot:
     .global link_text_empty
 link_text_empty:
     .byte 0xFF
+
+@ After a joined trainer battle won, each game's own prize (pd_coop_fr_link.inc: ub_prize): STR_VAR_1 the amount.
+    .global link_script_prize
+link_script_prize:
+    .byte 0x69
+    .byte 0x67
+    .4byte link_text_prize
+    .byte 0x66
+    .byte 0x31, 0x01, 0x01, 0x32        @ playfanfare, waitfanfare (the level-up jingle)
+    .byte 0x6D, 0x6B, 0x02
+link_text_prize:
+    .frtext "{0} reçoit\n{1}¥ pour sa victoire !"
+
+@ A joined trainer battle lost (the link text named "Joueur" and the AI players).
+    .global link_text_lost_one
+link_text_lost_one:
+    .frtext "Tu as perdu contre\n{$1C} {$1D}…"
+    .global link_text_lost_two
+link_text_lost_two:
+    .frtext "Tu as perdu contre\n{$1C} {$1D} et\l{$2E} {$2F}…"
