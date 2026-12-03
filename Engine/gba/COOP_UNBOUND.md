@@ -196,7 +196,11 @@ team in slots 0-2 and B's in 3-5: A is the left AI player, B the right one.
   CFRU's MultiMoneyCalc: the class's rate (gTrainerMoneyTable, its pointer at 0x080259CC) x 4 x the level of the
   trainer's last Pokemon, each trainer's own for two.
 - Lost: "Tu as perdu contre Boss Zeph…" / "... Boss Zeph et Admin Ombre Marlon…" (the bridge's own texts, `.frtext`
-  with `{$1C}` battle placeholders). As in any link battle, nothing is paid on a loss.
+  with `{$1C}` battle placeholders). The money a loss costs is the game's own white-out's (DoWhiteOut:
+  ComputeWhiteOutMoneyLoss, the badges and the best level), taken without a word: once back on the field each game
+  tells it ("Louis a donné 400¥ au gagnant…", a wild battle's "... dans la panique…"), the difference between the money
+  as the battle began (frl.moneyBefore) and after. The scripts close a message box first (closemessage) and wait a
+  second of free field (ub_grow_free), after the game's own heal script.
 
 **Next:** (nothing planned)
 

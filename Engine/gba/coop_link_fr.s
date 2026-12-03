@@ -609,7 +609,7 @@ link_text_empty:
 @ After a joined trainer battle won, each game's own prize (pd_coop_fr_link.inc: ub_prize): STR_VAR_1 the amount.
     .global link_script_prize
 link_script_prize:
-    .byte 0x69
+    .byte 0x69, 0x68                    @ lockall, closemessage
     .byte 0x67
     .4byte link_text_prize
     .byte 0x66
@@ -625,3 +625,19 @@ link_text_lost_one:
     .global link_text_lost_two
 link_text_lost_two:
     .frtext "Tu as perdu contre\n{$1C} {$1D} et\l{$2E} {$2F}…"
+
+@ After a joined battle lost: what the white-out took (STR_VAR_1), told as the battle would have told it.
+    .global link_script_paid
+link_script_paid:
+    .byte 0x69, 0x68, 0x67              @ lockall, closemessage (a box left open by the white-out's own), message
+    .4byte link_text_paid
+    .byte 0x66, 0x6D, 0x6B, 0x02
+    .global link_script_panic
+link_script_panic:
+    .byte 0x69, 0x68, 0x67              @ lockall, closemessage (a box left open by the white-out's own), message
+    .4byte link_text_panic
+    .byte 0x66, 0x6D, 0x6B, 0x02
+link_text_paid:
+    .frtext "{0} a donné\n{1}¥ au gagnant…"
+link_text_panic:
+    .frtext "{0} a perdu\n{1}¥ dans la panique…"

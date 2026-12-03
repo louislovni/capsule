@@ -32,7 +32,7 @@ FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle
          "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing",
          "OpponentHandleDrawTrainerPic", "FlagClear", "DoStandardWildBattle",
          "SelectMoveDeleterMove", "MonTryLearningNewMove", "GetEvolutionTargetSpecies", "BeginEvolutionScene",
-         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField", "VarGet", "VarSet", "AddMoney",
+         "SetMonMoveSlot", "ScriptContext_SetupScript", "CB2_ReturnToField", "VarGet", "VarSet", "AddMoney", "GetMoney",
          "ConvertIntToDecimalStringN"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
@@ -131,7 +131,7 @@ def main(elf, rom_path):
         L.append("#define FRL_%s 0x%08Xu  /* Unbound's own */" % (n, v))
     for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC", "TRAINERPIC_HOST"):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
-    for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT", "PRIZE"):
+    for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT", "PRIZE", "PAID", "PANIC"):
         L.append("#define FRL_SCRIPT_%s 0x%08Xu" % (sc, entries["link_script_" + sc.lower()]))
     for t in ("EMPTY", "LOST_ONE", "LOST_TWO"):
         L.append("#define FRL_TEXT_%s 0x%08Xu" % (t, entries["link_text_" + t.lower()]))

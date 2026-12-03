@@ -34,6 +34,7 @@ static struct {
   uint8_t before[3][5];             /* this player's three as the battle took them: personality, level */
   uint32_t hostFlags;               /* the host's trainer battle: its own battle type, given back at the end */
   int trainerA, trainerB;           /* the trainers fought (0: none, a wild battle) */
+  uint32_t moneyBefore;             /* the money as the battle began (a loss: what the white-out took) */
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -195,6 +196,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl.resultReady = false;
   frl.outcome = 0;
   frl.trainerA = frl.trainerB = 0;
+  frl.moneyBefore = frl_call(FRL_GetMoney, frl_r32(FRL_gSaveBlock1Ptr) + 0x290u, 0);
   frl.finalSent = 2, frl.finalGot = 0, frl.endWait = 0; /* nothing owed until the end */
   frl.seqOut = 0;
   if (ai)
@@ -864,16 +866,30 @@ static void ub_grow_script(uint32_t script, int slot, uint16_t move, uint16_t ol
   frl_call(FRL_ScriptContext_SetupScript, script, 0);
 }
 /* 1: a step out (or waiting for the field), 0: nothing (left) to do. */
-static uint32_t ugPrize;
+static uint32_t ugPrize, ugLoss;
+static bool ugLossTrainer;
+static int ugFree; /* frames on the free field in a row: a second (after a white-out the game's own heal script starts) */
+static bool ub_grow_free(struct mCore *c) {
+  ugFree = frlg_free_field(c) ? ugFree + 1 : 0;
+  return ugFree >= 60;
+}
 static int ub_grow_step(struct mCore *c) {
+  if (ugLoss && frlgCfru) { /* the money a loss took (a trainer's: paid to the winner; a wild one's: lost in a panic) */
+    if (!ub_grow_free(c))
+      return 1;
+    frl_call4(FRL_ConvertIntToDecimalStringN, FRL_gStringVar1, ugLoss, 0, 7);
+    frl_call(FRL_ScriptContext_SetupScript, ugLossTrainer ? FRL_SCRIPT_PAID : FRL_SCRIPT_PANIC, 0);
+    ugLoss = 0, ugFree = 0;
+    return 1;
+  }
   if (ugPrize && frlgCfru) { /* first the prize (a trainer battle won) */
-    if (!frlg_free_field(c))
+    if (!ub_grow_free(c))
       return 1;
     uint32_t sb1 = frl_r32(FRL_gSaveBlock1Ptr);
     frl_call(FRL_AddMoney, sb1 + 0x290u, ugPrize); /* SaveBlock1's money (kept encrypted: AddMoney's own) */
     frl_call4(FRL_ConvertIntToDecimalStringN, FRL_gStringVar1, ugPrize, 0, 7); /* STR_CONV_MODE_LEFT_ALIGN */
     frl_call(FRL_ScriptContext_SetupScript, FRL_SCRIPT_PRIZE, 0);
-    ugPrize = 0;
+    ugPrize = 0, ugFree = 0;
     return 1;
   }
   if (!ug.n || !frlgCfru)
@@ -883,7 +899,7 @@ static int ub_grow_step(struct mCore *c) {
   if (getenv("PD_FRL_LOG") && logged++ % 300 == 0)
     fprintf(stderr, "frl grow step: free %d at %d lv %d asking %d evolving %d\n", frlg_free_field(c), ug.at, ug.lv, ug.asking, ug.evolving);
 #endif
-  if (!frlg_free_field(c))
+  if (!ub_grow_free(c))
     return 1;
   if (ug.asking) { /* the answer: VAR_0x8005 the slot of the move to forget (4: not learned) */
     ug.asking = false;
@@ -1004,6 +1020,14 @@ static int ub_result(struct mCore *c, uint8_t *out, int cap) {
   if (!frl.master)
     ub_grow_queue();
   ugPrize = ub_prize();
+  /* lost: the game's own white-out took its money (DoWhiteOut) without a word - told as the battle would have */
+  uint32_t now = frl_call(FRL_GetMoney, frl_r32(FRL_gSaveBlock1Ptr) + 0x290u, 0);
+  ugLoss = (frl.outcome & 0x7F) == 2 && frl.moneyBefore > now ? frl.moneyBefore - now : 0;
+  ugLossTrainer = frl.trainerA != 0;
+#ifdef PD_COOP_TEST
+  if (getenv("PD_FRL_LOG"))
+    fprintf(stderr, "frl result: outcome %d prize %u loss %u (money %u -> %u)\n", frl.outcome, ugPrize, ugLoss, frl.moneyBefore, now);
+#endif
   memset(out, 0, PK_COOP_LINK_RESULT_SIZE);
   out[0] = 1;
   out[1] = (uint8_t)frl.outcome;
