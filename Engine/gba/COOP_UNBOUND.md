@@ -96,9 +96,12 @@ pd_coop_battle.inc's flow drives it as it drives Emerald's:
 - Tested with two games: two wild Rattata, the battle won, both back on the field. Running is the link battle's own
   (LOST | LINK_BATTLE_RAN: no white-out).
 
+**EXP:** CFRU's atk23_getexp masks LINK out of its EXP. Its mask literal at 0x089E1E54 (0x0E080982) loses the LINK
+bit for the battle. The master's battle gives the EXP, and each player's three come back from the battle party
+levelled. Tested: both players' monsters gained EXP and levels.
+
 **Next:**
 - Catching: a ball in a link battle has no catcher yet.
-- EXP: link battles give none.
 - The AI trainers' names and pictures on the partner's screen.
 - A second wild monster rolled from the area's table instead of a twin.
 - The A menu's FIGHT TOGETHER.

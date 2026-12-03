@@ -80,6 +80,9 @@ static bool frl_install(void) {
 static const struct { uint32_t addr, cfru, fr; } FRL_UNDO[] = {
     {0x080132F8u, 0x47004800u, 0x7810464Au}, /* ldr r0, =MultiBattleAddSecondOpponentHook; bx r0 -> mov r2, r9; ldrb r0, [r2] */
     {0x080132FCu, 0x089A3DCDu, 0x70103001u}, /* .word                                             -> adds r0, #1; strb r0, [r2] */
+    /* CFRU's atk23_getexp gives no EXP in a LINK battle: its flags mask without LINK (the battle's EXP is the master's, and
+     * each player's three come back from the battle party) */
+    {0x089E1E54u, 0x0E080982u, 0x0E080980u},
 };
 #define FRL_PATCHES ((int)(sizeof FRL_HOOKS / sizeof FRL_HOOKS[0]) * 2 + (int)(sizeof FRL_UNDO / sizeof FRL_UNDO[0]))
 
