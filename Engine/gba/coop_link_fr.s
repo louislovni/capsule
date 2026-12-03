@@ -23,6 +23,7 @@
     .set frl_ended, 3
     .set frl_size, 4
     .set frl_boxframes, 6
+    .set frl_duel, 0x0E
 
     .global link_entry_SENDBLOCK
     .thumb_func
@@ -130,6 +131,9 @@ link_entry_LINKOPPDONE:
     ldrb r4, [r4]
     ldr r2, =FRL_LinkOpponentBufferRunCommand + 1
     ldr r0, =FRL_RAM
+    ldrb r1, [r0, #frl_duel]         @ a duel: the foe is the other player, a link opponent on both games
+    cmp r1, #0
+    bne 4f
     ldrb r0, [r0, #frl_myid]
     cmp r0, #0
     bne 4f
@@ -641,3 +645,11 @@ link_text_paid:
     .frtext "{0} a donné\n{1}¥ au gagnant…"
 link_text_panic:
     .frtext "{0} a perdu\n{1}¥ dans la panique…"
+
+@ A duel's end (the link texts named "Joueur"): won, lost.
+    .global link_text_duel_won
+link_text_duel_won:
+    .frtext "Tu as battu\n{$20} !"
+    .global link_text_duel_lost
+link_text_duel_lost:
+    .frtext "Tu as perdu contre\n{$20}…"

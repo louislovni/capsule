@@ -202,6 +202,18 @@ team in slots 0-2 and B's in 3-5: A is the left AI player, B the right one.
   as the battle began (frl.moneyBefore) and after. The scripts close a message box first (closemessage) and wait a
   second of free field (ub_grow_free), after the game's own heal script.
 
+## Duel
+
+The A menu's **DUEL** row asks the friend for a battle against each other
+("WANTS A DUEL", FIGHT / NO). It is a link single battle between the two
+players: each uses their whole team, the opponent drawn is the friend's own
+player sprite on both screens. No EXP, no items from the bag, no prize, no
+money lost and no white-out: both parties and the bag are restored from the
+backup taken before the battle. The end texts read "Tu as battu Louis !" and
+"Tu as perdu contre Louis…" instead of the link "Joueur a battu…".
+
+Not offered outside free field ("NOT NOW") or in other versions.
+
 **Next:** (nothing planned)
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).

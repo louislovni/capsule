@@ -16,6 +16,7 @@
 
 static struct {
   bool installed, active, master, ctrlSet, ended;
+  bool duel; /* a duel: the two players against each other (a link single battle, each its whole party), nothing kept */
   int patches;
   uint8_t backup[6 * FRL_MON];
   uint8_t partyCount;
@@ -139,6 +140,11 @@ static bool frl_patches_in(void) {
       else
         put16(value, 0x4B00), put16(value + 2, 0x4718); /* ldr r3, [pc, #0]; bx r3; .word entry */
     }
+    /* a duel is a link battle as the game knows it: no EXP (getexp's mask), no bag (IsBagDisabled's mask) */
+    if (frl.duel && i >= hooks && (addr == 0x089E1E54u || addr == 0x089FAD44u)) {
+      frl.patches = i + 1;
+      continue;
+    }
     if (pk_cheats_patch_overlaps(addr, 4) || !pk_cheats_patch(core, addr, expect, 4, addr, value, 4)) {
       frl_patches_out();
       frl.why = i >= hooks ? "CFRU's intro hook" : FRL_HOOKS[h].name;
@@ -192,7 +198,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl.frames = 0;
   frl.held = held;
   frl.aiHave = ai != NULL;
-  frl.aiSent = master ? 0 : 3; /* the host sends the opponents' six first (three blocks), the partner waits for them */
+  frl.aiSent = master && !frl.duel ? 0 : 3; /* the host sends the opponents' six first (three blocks), the partner waits */
   frl.resultReady = false;
   frl.outcome = 0;
   frl.trainerA = frl.trainerB = 0;
@@ -210,6 +216,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
     frl_w8(FRL_RAM + b, 0);
   frl_w8(FRL_RAM + 0x20, 0); /* no catch */
   frl_w8(FRL_RAM + 0x0C, 0); /* not one trainer (yet) */
+  frl_w8(FRL_RAM + 0x0E, frl.duel ? 1 : 0); /* a duel: link opponents stay link opponents (coop_link_fr.s) */
   frl.partnerOt = partnerOt;
   frl_w8(FRL_RAM + 0, 1);
   frl_w8(FRL_RAM + 1, master ? 0 : 1);
@@ -219,10 +226,17 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   int ownGender = frl_r8(sb2 + 8);
   uint32_t ownOt = frl_own_ot(sb2);
   const uint8_t foe[8] = {0xBB, 0xC3, 0xFF, 0, 0, 0, 0, 0}; /* "AI" until the trainers' own names */
-  frl_link_player(master ? 0 : 1, own, ownGender, ownOt, master ? 0 : 2);
-  frl_link_player(master ? 1 : 0, partnerName, partnerGender, partnerOt, master ? 2 : 0);
-  frl_link_player(2, foe, 0, 0, 1);
-  frl_link_player(3, foe, 0, 0, 3);
+  if (frl.duel) { /* two link players: 0 the host, 1 the partner */
+    frl_link_player(master ? 0 : 1, own, ownGender, ownOt, master ? 0 : 1);
+    frl_link_player(master ? 1 : 0, partnerName, partnerGender, partnerOt, master ? 1 : 0);
+    for (uint32_t b = 0; b < 2 * FRL_LINK_PLAYER; b++)
+      frl_w8(FRL_gLinkPlayers + 2 * FRL_LINK_PLAYER + b, 0);
+  } else {
+    frl_link_player(master ? 0 : 1, own, ownGender, ownOt, master ? 0 : 2);
+    frl_link_player(master ? 1 : 0, partnerName, partnerGender, partnerOt, master ? 2 : 0);
+    frl_link_player(2, foe, 0, 0, 1);
+    frl_link_player(3, foe, 0, 0, 3);
+  }
   {
     uint32_t a = FRL_gLocalLinkPlayer;
     for (uint32_t b = 0; b < FRL_LINK_PLAYER; b++)
@@ -236,11 +250,12 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl_w8(FRL_gWirelessCommType, 0);
   frl_w32(FRL_gLinkCallback, 0);
   frl_call(FRL_SaveLinkPlayers, 2, 0);
-  frl_w32(FRL_gBattleTypeFlags, FRL_BATTLE_TYPE);
+  frl_w32(FRL_gBattleTypeFlags, frl.duel ? 0x02u | 0x08u : FRL_BATTLE_TYPE); /* a duel: LINK | TRAINER, a single battle */
   if (!held) { /* from the field; a held battle start goes on into CB2_InitBattle itself, with its trainer's end */
     frl_w16(FRL_gTrainerBattleOpponent_A, 1);
     frl_call(FRL_CleanupOverworldWindowsAndTilemaps, 0, 0);
-    frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u); /* savedCallback */
+    /* savedCallback: a duel lost is no white-out, back to the field as it was */
+    frl_w32(FRL_gMain + 8, (frl.duel ? FRL_CB2_ReturnToField : FRL_CB2_EndWildBattle) | 1u);
     frl_call(FRL_PlayBattleBGM, 0, 0);
     frl_call(FRL_SetMainCallback2, FRL_CB2_InitBattle | 1u, 0);
   }
@@ -414,8 +429,9 @@ static void frl_finish(void) {
   frl_w8(FRL_gReceivedRemoteLinkPlayers, 0);
   frl_w32(FRL_gLinkStatus, 0);
   /* the party as it was, with this player's three as the battle left them (HP, status, PP): the host's are the battle
-   * party's first three, the partner's its last three (link id 2) */
-  frl_get(FRL_gPlayerParty + (frl.master ? 0u : 3u) * FRL_MON, frl.backup, 3 * FRL_MON);
+   * party's first three, the partner's its last three (link id 2). A duel leaves nothing: the party as it was. */
+  if (!frl.duel)
+    frl_get(FRL_gPlayerParty + (frl.master ? 0u : 3u) * FRL_MON, frl.backup, 3 * FRL_MON);
   frl_put(FRL_gPlayerParty, frl.backup, sizeof frl.backup);
   frl_w8(FRL_gPlayerPartyCount, frl.partyCount);
   frl.active = false;
@@ -490,7 +506,7 @@ static void frl_tick(void) {
   if (frl.master)
     frl_w8(FRL_gLeveledUpInBattle, (uint8_t)(frl_r8(FRL_gLeveledUpInBattle) & ~0x38u));
   if (frl_r8(FRL_RAM + 3) && (frl_r32(FRL_gMain + 4) & ~1u) != FRL_BattleMainCB2) {
-    if (frl.master) {
+    if (frl.master && !frl.duel) {
       frl_get(FRL_gPlayerParty + 3 * FRL_MON, frl.final, sizeof frl.final);
       frl.finalSent = 0;
 #ifdef PD_COOP_TEST
@@ -679,8 +695,34 @@ static int ub_host_go_wild(const struct pk_coop_link_setup *s) {
   return 1;
 }
 
+/* A duel (the A menu's DUEL, kind 5): both games start a link single battle from the free field, each with its whole
+ * party; the party comes back as it was (no EXP, no item, no white-out). */
+#define UB_DUEL 5
+static int ub_duel_go(bool master, const struct pk_coop_link_setup *s) {
+  frl.duel = true;
+  if (!frl_begin(master, s->partnerName, s->partnerGender, s->partnerOtId, NULL, false)) {
+    frl.duel = false;
+    return 0;
+  }
+  frl.wild = false;
+  /* the end: "Tu as battu Louis !" / "Tu as perdu contre Louis…", not "Joueur a battu / a perdu contre" */
+  frl_opt_in(0x089BE114u, 0x083FCCE4u, FRL_TEXT_DUEL_WON);
+  frl_opt_in(0x089BE118u, 0x08167844u, FRL_TEXT_DUEL_LOST);
+  return 1;
+}
+static const char *ub_duel_why(struct mCore *c) {
+  if (!frlgCfru)
+    return "NOT IN THIS VERSION";
+  if (!frlg_free_field(c))
+    return "NOT NOW";
+  return NULL;
+}
+
 static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
   (void)c;
+  if (s->kind == UB_DUEL)
+    return ub_duel_go(true, s);
+  frl.duel = false;
   if (!(frl_r32(FRL_gBattleTypeFlags) & 0x08u))
     return ub_host_go_wild(s);
   if (frl_r32(0x089A2D2Cu) != FRL_BUILD_PARTY_HEAD) {
@@ -726,6 +768,9 @@ static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
 
 static int ub_partner_go(struct mCore *c, const struct pk_coop_link_setup *s) {
   (void)c;
+  if (s->kind == UB_DUEL)
+    return ub_duel_go(false, s);
+  frl.duel = false;
   if (!frl_begin(false, s->partnerName, s->partnerGender, s->partnerOtId, NULL, false))
     return 0;
   frl.wild = false;
@@ -1008,7 +1053,7 @@ static int ub_result(struct mCore *c, uint8_t *out, int cap) {
     return 0;
   if (frl.master && frl.finalSent < 2)
     return 0;
-  if (!frl.master && frl.finalGot != 3 && ++frl.endWait < 3600)
+  if (!frl.master && !frl.duel && frl.finalGot != 3 && ++frl.endWait < 3600)
     return 0;
   if (!frl.master && frl.finalGot == 3) {
 #ifdef PD_COOP_TEST
@@ -1017,7 +1062,7 @@ static int ub_result(struct mCore *c, uint8_t *out, int cap) {
     ub_apply_final();
     frl.finalGot = 0;
   }
-  if (!frl.master)
+  if (!frl.master && !frl.duel)
     ub_grow_queue();
   ugPrize = ub_prize();
   /* lost: the game's own white-out took its money (DoWhiteOut) without a word - told as the battle would have */
@@ -1138,11 +1183,12 @@ static struct coop_api COOP_UB = {ub_install, ub_refused, ub_link_install, ub_re
              ub_partner_go, frlg_free_field, ub_join_kind, ub_join_trainers, frlg_partner_free, ub_give_mon,
              frlg_save_game, ub_white_out, frlg_set_call, frlg_set_cap, frlg_story_arm, frlg_no, frlg_story_go, frlg_minus,
              frlg_void, frlg_minus, frlg_trade_mon, frlg_evolve_trade, 0, 0, 0, 0, 0, 0x1200u, 0xF20u, 1,
-             ub_fight_why, ub_fight_here, ub_grow_step};
+             ub_fight_why, ub_fight_here, ub_grow_step, ub_duel_why};
 
 #ifdef PD_COOP_TEST
 /* The two-game test: begin with the opponents taken from this game's own first three (both games the same save). */
 RETRO_API int retro_pd_test_frl_begin(int master) {
+  frl.duel = false;
   uint8_t ai[600], name[8] = {0xBB, 0xFF, 0, 0, 0, 0, 0, 0};
   frl_get(FRL_gPlayerParty, ai, 3 * FRL_MON);
   memcpy(ai + 3 * FRL_MON, ai, 3 * FRL_MON);

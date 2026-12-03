@@ -103,6 +103,8 @@ static const struct coop_api {
   int (*fight_here)(struct mCore *);
   /* after a joined battle, the partner's own Pokemon grow (moves, evolutions) in its game: 1 a step out or waiting, 0 done */
   int (*grow_step)(struct mCore *);
+  /* the A menu's DUEL (0: not offered): why not here (NULL: it may); host_go / partner_go then get kind CB_DUEL */
+  const char *(*duel_why)(struct mCore *);
 } COOP_EN = {pk_coop_install, pk_coop_refused, pk_coop_link_install, pk_coop_link_refused, pk_coop_link_take,
              pk_coop_link_give, pk_coop_link_state, pk_coop_link_tick, pk_coop_link_bad_blocks, pk_coop_link_leave,
              pk_coop_link_result, pk_coop_link_result_clear, pk_coop_link_reset, pk_coop_link_caught, pk_coop_link_host_hold,
@@ -246,11 +248,12 @@ static bool cb_decode(int type, const uint8_t *p, int n, struct cb_msg *m) {
     m->kind = b[0], m->trainerA = get16(b + 1), m->trainerB = get16(b + 3), m->species = get16(b + 5);
     memcpy(m->name, b + 7, CB_NAME);
     m->gender = b[15], m->otId = get32(b + 16);
-    if (m->kind < 1 || m->kind > 4 || m->trainerA >= (frlgCfru ? 0x1000 : CB_TRAINERS) ||
+    if (m->kind < 1 || m->kind > 5 || m->trainerA >= (frlgCfru ? 0x1000 : CB_TRAINERS) ||
         m->trainerB >= (frlgCfru ? 0x1000 : CB_TRAINERS)) /* Unbound: more trainers than Emerald */
       return false;
     if ((m->kind == 1 && (m->trainerA || m->trainerB)) || (m->kind == 2 && (!m->trainerA || !m->trainerB)) ||
-        (m->kind == 3 && (!m->trainerA || m->trainerB)) || (m->kind == 4 && !m->trainerA))
+        (m->kind == 3 && (!m->trainerA || m->trainerB)) || (m->kind == 4 && !m->trainerA) ||
+        (m->kind == 5 && (m->trainerA || m->trainerB)))
       return false;
     return m->gender <= 1 && cb_valid_name(m->name);
   case CB_ANSWER:
@@ -467,6 +470,7 @@ static int cb_able(const uint8_t *party, int count, int slots[3], uint8_t *packe
 enum { CBP_IDLE, CBP_H_ASKING, CBP_H_WAIT, CBP_H_GO, CBP_P_PROMPT, CBP_P_START, CBP_RUNNING, CBP_AFTER, CBP_S_ARMED };
 enum { CBS_IDLE, CBS_ARMED, CBS_PICKING, CBS_READY, CBS_CANCELLED, CBS_MISMATCH, CBS_GO };
 #define CB_STORY 4
+#define CB_DUEL 5 /* the two players against each other (the A menu's DUEL) */
 #define CB_STORY_ARM_MS 300000u
 #define CB_STORY_LOOK_MS 100u
 #define CB_ABORT_WAIT_MS 60000u
@@ -1060,10 +1064,11 @@ static void cb_setup_other(struct pk_coop_link_setup *s) {
 
 static void cb_host_go(void) {
   const struct coop_api *api = cb_api();
-  if (!api->host_hold(core))
+  if (cb.kind != CB_DUEL && !api->host_hold(core)) /* a duel starts from the free field, no battle start held */
     return cb_fail_start(CB_ENGINE, true);
   struct pk_coop_link_setup s;
   cb_setup_other(&s);
+  s.kind = (uint8_t)cb.kind;
   cb.lbStory = false;
   int r = lb.active || lb.pumping ? 0 : lb_start(cb.id, api->host_go(core, &s) ? 1 : 0);
   if (r == 1) {
@@ -1518,7 +1523,7 @@ static void cb_status(void) {
 static bool cb_hold(void) { return (cb.phase == CBP_H_ASKING && cb.kind != CB_STORY) || cb.phase == CBP_H_WAIT || tr_hold(); }
 
 /* The A menu: A in front of a partner on the free field (TRADE ...). */
-enum { AM_TRADE, AM_FIGHT, AM_CLOSE, AM_N };
+enum { AM_TRADE, AM_FIGHT, AM_DUEL, AM_CLOSE, AM_N };
 static struct {
   bool open;
   int slot, sel, skip;
@@ -1538,6 +1543,16 @@ static const char *am_fight_why(void) {
   if (!(cb_connected && cb.partnerReady && cb.partnerFree && cb.ready))
     return "YOUR FRIEND IS BUSY";
   return api->fight_why ? api->fight_why(core) : NULL;
+}
+
+/* DUEL: why not now (NULL: it may be offered). */
+static const char *am_duel_why(void) {
+  const struct coop_api *api = cb_api();
+  if (!api || !api->duel_why)
+    return "NOT IN THIS GAME";
+  if (!(cb_connected && cb.partnerReady && cb.partnerFree && cb.ready) || cb.phase != CBP_IDLE)
+    return "YOUR FRIEND IS BUSY";
+  return api->duel_why(core);
 }
 
 /* Before the frame: opens on A in front of a partner (the game never sees that A), then its keys. */
@@ -1564,11 +1579,11 @@ static void am_tick(void) {
     return;
   }
   const struct coop_api *api = cb_api();
-  bool fight = api && api->fight_here;
+  bool fight = api && api->fight_here, duel = api && api->duel_why;
   if (down(UP) || down(DOWN)) {
-    am.sel = (am.sel + (down(UP) ? AM_N - 1 : 1)) % AM_N;
-    if (am.sel == AM_FIGHT && !fight)
+    do
       am.sel = (am.sel + (down(UP) ? AM_N - 1 : 1)) % AM_N;
+    while ((am.sel == AM_FIGHT && !fight) || (am.sel == AM_DUEL && !duel));
   } else if (down(B))
     am.open = false;
   else if (down(A)) {
@@ -1582,6 +1597,12 @@ static void am_tick(void) {
         am.open = false;
         if (!api->fight_here(core))
           cb_notice("STAND IN TALL GRASS OR ON WATER.");
+      }
+    } else if (am.sel == AM_DUEL) {
+      if (!am_duel_why()) {
+        am.open = false;
+        if (!cb_send_offer(CB_DUEL, 0, 0, 0))
+          cb_notice("THE DUEL COULD NOT BE OFFERED.");
       }
     } else {
       am.open = false;
@@ -1737,16 +1758,17 @@ static void am_draw(void) {
   pd_canvas_init(&small, w, h, apx);
   for (int i = 0; i < w * h; i++)
     apx[i] = 0xFF00FF;
-  const char *why = tr_why(), *fwhy = am_fight_why();
+  const char *why = tr_why(), *fwhy = am_fight_why(), *dwhy = am_duel_why();
   const struct coop_api *api = cb_api();
-  bool fight = api && api->fight_here;
+  bool fight = api && api->fight_here, duel = api && api->duel_why;
   char title[48] = "YOUR FRIEND", name[24];
   if (cb.other.name[0] && cb.other.name[0] != 0xFF) {
     cb_name_text(cb.other.name, name, sizeof name);
     if (name[0])
       snprintf(title, sizeof title, "%s", name);
   }
-  int boxW = w - 40 < 150 ? w - 40 : 150, boxH = 46 + (why ? 12 : 0) + (fight ? 12 + (fwhy ? 12 : 0) : 0);
+  int boxW = w - 40 < 150 ? w - 40 : 150,
+      boxH = 46 + (why ? 12 : 0) + (fight ? 12 + (fwhy ? 12 : 0) : 0) + (duel ? 12 + (dwhy ? 12 : 0) : 0);
   int x = (w - boxW) / 2, y = h * 2 / 5 - boxH / 2;
   pd_fill(&small, x, y, boxW, boxH, 0x203048);
   pd_fill(&small, x + 1, y + 1, boxW - 2, boxH - 2, 0x304870);
@@ -1765,6 +1787,15 @@ static void am_draw(void) {
     yy += 12;
     if (fwhy) {
       pd_text_fit(&small, x + 14, yy, boxW - 20, fwhy, 0x9098A8, PD_NO_SHADOW);
+      yy += 12;
+    }
+  }
+  if (duel) {
+    snprintf(l, sizeof l, "%s DUEL", am.sel == AM_DUEL ? ">" : " ");
+    pd_text_fit(&small, x + 6, yy, boxW - 12, l, dwhy ? 0x9098A8 : 0xFFFFFF, PD_NO_SHADOW);
+    yy += 12;
+    if (dwhy) {
+      pd_text_fit(&small, x + 14, yy, boxW - 20, dwhy, 0x9098A8, PD_NO_SHADOW);
       yy += 12;
     }
   }
@@ -1801,9 +1832,12 @@ static void cb_draw(void) {
     int left = (int)((CB_PROMPT_MS - (cbNow - cb.phaseAt) + 999) / 1000);
     if (cb.kind == CB_STORY)
       snprintf(l1, sizeof l1, "%s WANTS A TEAM BATTLE (%d)", partner[0] ? partner : "?", left < 0 ? 0 : left);
+    else if (cb.kind == CB_DUEL)
+      snprintf(l1, sizeof l1, "%s WANTS A DUEL (%d)", partner[0] ? partner : "?", left < 0 ? 0 : left);
     else
       snprintf(l1, sizeof l1, "%s IS IN A BATTLE (%d)", partner[0] ? partner : "?", left < 0 ? 0 : left);
-    snprintf(l2, sizeof l2, "%s JOIN     %s NO", cb.cursorJoin ? ">" : " ", cb.cursorJoin ? " " : ">");
+    snprintf(l2, sizeof l2, "%s %s     %s NO", cb.cursorJoin ? ">" : " ", cb.kind == CB_DUEL ? "FIGHT" : "JOIN",
+             cb.cursorJoin ? " " : ">");
   } else if (cb.phase == CBP_H_ASKING || cb.phase == CBP_H_WAIT) {
     uint32_t total = cb.phase == CBP_H_ASKING ? CB_PROMPT_MS : CB_START_WAIT_MS;
     uint32_t since = cb.phase == CBP_H_ASKING ? cb.askedAt : cb.phaseAt;
@@ -1860,6 +1894,16 @@ static void cb_game_changed(void) {
 }
 
 #ifdef PD_COOP_TEST
+/* The test: the A menu's DUEL chosen (-1: not offered, why on stderr). */
+RETRO_API int retro_pd_test_duel(void) {
+  const char *why = am_duel_why();
+  if (why) {
+    fprintf(stderr, "duel: %s\n", why);
+    return -1;
+  }
+  return cb_send_offer(CB_DUEL, 0, 0, 0) ? 1 : 0;
+}
+
 /* The test: the A menu's FIGHT TOGETHER chosen (-1: not offered here, why on stderr). */
 RETRO_API int retro_pd_test_fight(void) {
   const char *why = am_fight_why();

@@ -133,7 +133,7 @@ def main(elf, rom_path):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
     for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT", "PRIZE", "PAID", "PANIC"):
         L.append("#define FRL_SCRIPT_%s 0x%08Xu" % (sc, entries["link_script_" + sc.lower()]))
-    for t in ("EMPTY", "LOST_ONE", "LOST_TWO"):
+    for t in ("EMPTY", "LOST_ONE", "LOST_TWO", "DUEL_WON", "DUEL_LOST"):
         L.append("#define FRL_TEXT_%s 0x%08Xu" % (t, entries["link_text_" + t.lower()]))
     L.append("#define FRL_ENTRY_DBG18 0x%08Xu" % (entries["link_entry_DBG18"] | 1))
     L.append("#define FRL_ENTRY_DBGAI 0x%08Xu" % (entries["link_entry_DBGAI"] | 1))
