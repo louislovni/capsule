@@ -233,6 +233,182 @@ link_entry_LEARN:
     bx r0
 7:  bx r3
 
+@ --- the BAG and catching (a joined wild battle) ---------------------------------------------------------------------------
+@ ItemId_GetBattleFunc (replaced whole while the battle runs; the bag and the berry pouch call it for USE): a Poke Ball's own
+@ (BattleUseFunc_PokeBallEtc) is ours below; any other item that has a battle use is "not now". A medicine, an X item, an
+@ Ether... used from the bag changes the user's own game's copy of the Pokemon and sends its controller a command from that
+@ game - only the host commands a controller, and the command waits behind the action the bag is part of: both games stop.
+    .global link_entry_GETBATTLEFUNC
+    .thumb_func
+link_entry_GETBATTLEFUNC:
+    push {r4, lr}
+    lsls r0, r0, #16
+    lsrs r0, r0, #16
+    ldr r3, =FRL_SanitizeItemId + 1
+    bl 7f
+    lsls r0, r0, #16
+    lsrs r0, r0, #16
+    movs r1, #0x2C                   @ sizeof(struct Item) (CFRU's table, as the game's own function reads it)
+    muls r0, r1
+    ldr r1, =FRL_ITEMS + 0x24        @ .battleUseFunc
+    adds r0, r0, r1
+    ldr r0, [r0]
+    cmp r0, #0
+    beq 9f                           @ no battle use: the game's NULL
+    ldr r1, =FRL_BattleUseFunc_PokeBallEtc + 1
+    cmp r0, r1
+    bne 1f
+    ldr r0, =link_entry_BALL + 1
+    b 9f
+1:  ldr r0, =link_entry_NOTNOW + 1
+9:  pop {r4}
+    pop {r1}
+    bx r1
+7:  bx r3
+
+@ An item the joined battle can't take: the bag's own message, the item stays.
+    .global link_entry_NOTNOW
+    .thumb_func
+link_entry_NOTNOW:                    @ r0 = the bag's task id
+    ldr r2, =link_text_notnow
+    b link_bag_message
+
+@ DisplayItemMessageInBag(taskId, FONT_NORMAL, text, Task_ReturnToBagFromContextMenu), r0 = task id, r2 = the text.
+link_bag_message:
+    push {r4, lr}
+    movs r1, #2
+    ldr r3, =FRL_Task_ReturnToBagFromContextMenu + 1
+    ldr r4, =FRL_DisplayItemMessageInBag + 1
+    bl 8f
+    pop {r4}
+    pop {r0}
+    bx r0
+8:  bx r4
+
+@ A Poke Ball (BattleUseFunc_PokeBallEtc's place): not in a trainer's battle; not while both wild Pokemon stand (their party HP:
+@ the one thing both games keep up to date, so each game can say it for its own player before the ball leaves the bag); no
+@ room for one more Pokemon (party and boxes); else the game's own steps: the ball leaves the bag, the bag closes. The host's
+@ battle then throws it at the one left (CFRU's GetCatchingBattler).
+    .global link_entry_BALL
+    .thumb_func
+link_entry_BALL:
+    push {r4, r5, lr}
+    movs r4, r0
+    ldr r0, =FRL_gBattleTypeFlags
+    ldr r0, [r0]
+    movs r1, #8                      @ BATTLE_TYPE_TRAINER
+    tst r0, r1
+    bne 5f
+    movs r5, #0                      @ the wild Pokemon standing
+    ldr r0, =FRL_gBattlerPartyIndexes + 2
+    bl 6f
+    ldr r0, =FRL_gBattlerPartyIndexes + 6
+    bl 6f
+    cmp r5, #1
+    bhi 4f
+    ldr r3, =FRL_IsPlayerPartyAndPokemonStorageFull + 1
+    bl 7f
+    cmp r0, #0
+    bne 3f
+    ldr r0, =FRL_gSpecialVar_ItemId
+    ldrh r0, [r0]
+    movs r1, #1
+    ldr r3, =FRL_RemoveBagItem + 1
+    bl 7f
+    ldr r3, =FRL_Bag_BeginCloseWin0Animation + 1
+    bl 7f
+    movs r0, r4
+    ldr r3, =FRL_ItemMenu_StartFadeToExitCallback + 1
+    bl 7f
+    b 9f
+3:  ldr r2, =link_text_full
+    b 2f
+4:  ldr r2, =link_text_twofoes
+    b 2f
+5:  ldr r2, =link_text_notnow
+2:  movs r0, r4
+    bl link_bag_message
+9:  pop {r4, r5}
+    pop {r0}
+    bx r0
+@ r0 = &gBattlerPartyIndexes[the foe]: r5 + 1 when gEnemyParty[that].hp isn't 0.
+6:  ldrh r0, [r0]
+    movs r1, #100
+    muls r0, r1
+    ldr r1, =FRL_gEnemyParty + 0x56
+    adds r0, r0, r1
+    ldrh r0, [r0]
+    cmp r0, #0
+    beq 1f
+    adds r5, #1
+1:  bx lr
+7:  bx r3
+
+@ Who threw the ball: the battler whose action this is (gBattlerByTurnOrder[gCurrentTurnActionNumber]; not gBattlerAttacker,
+@ which the catch's EXP and level-ups leave on another battler). r0 = 0 the host's, 2 the partner's.
+link_thrower:
+    ldr r0, =FRL_gCurrentTurnActionNumber
+    ldrb r0, [r0]
+    ldr r1, =FRL_gBattlerByTurnOrder
+    ldrb r0, [r1, r0]
+    bx lr
+
+@ CFRU's trysetcaughtmondexflags' table entry: the partner's catch is its own game's - its Pokedex, its "registered" screen, its
+@ nickname - after the battle: here straight on to the catch's end (no question on the host's screen). The host's own is CFRU's.
+    .global link_entry_CATCH_DEX
+    .thumb_func
+link_entry_CATCH_DEX:
+    push {lr}
+    bl link_thrower
+    pop {r1}
+    mov lr, r1
+    cmp r0, #0
+    beq 1f
+    ldr r0, =FRL_gBattlescriptCurrInstr
+    ldr r1, =link_script_partner_caught
+    str r1, [r0]
+    bx lr
+1:  ldr r3, =FRL_CFRU_TRYSETCAUGHTMONDEXFLAGS
+    bx r3
+
+@ CFRU's givecaughtmon's table entry: the caught foe (gEnemyParty[gBattlerPartyIndexes[gBattlerTarget]], the one the ball hit, with
+@ the nickname the host gave it) and who threw it (1 the host, 2 the partner) into the bridge's RAM instead of the party or a box
+@ of the battle's party, which the battle's end takes back; the thrower's own game gives it to itself after the battle. Then the
+@ catch's end for both games (link_script_caught).
+    .global link_entry_CATCH_GIVE
+    .thumb_func
+link_entry_CATCH_GIVE:
+    push {r4, r5, lr}
+    ldr r0, =FRL_gBattlerTarget
+    ldrb r0, [r0]
+    lsls r0, r0, #1
+    ldr r1, =FRL_gBattlerPartyIndexes
+    ldrh r0, [r1, r0]
+    movs r1, #100
+    muls r0, r1
+    ldr r1, =FRL_gEnemyParty
+    adds r4, r0, r1
+    ldr r5, =FRL_RAM + 0x24
+    movs r2, #0
+1:  ldrb r3, [r4, r2]
+    strb r3, [r5, r2]
+    adds r2, #1
+    cmp r2, #100
+    blt 1b
+    bl link_thrower
+    movs r1, #1
+    cmp r0, #0
+    beq 2f
+    movs r1, #2
+2:  ldr r0, =FRL_RAM + 0x20
+    strb r1, [r0]
+    ldr r0, =FRL_gBattlescriptCurrInstr
+    ldr r1, =link_script_caught
+    str r1, [r0]
+    pop {r4, r5}
+    pop {r0}
+    bx r0
+
 @ The test build's count of the AI's action choices (RAM + 8), then CFRU's own AI_TrySwitchOrUseItem.
     .global link_entry_DBGAI
     .thumb_func
@@ -255,3 +431,27 @@ link_entry_DBG18:
     bx r0
 
     .pool
+
+@ The battle scripts: the partner's catch (givecaughtmon alone), and the end of every catch: setbyte gBattleOutcome,
+@ B_OUTCOME_CAUGHT; endlinkbattle (the other game ends with the same outcome); finishturn.
+link_script_partner_caught:
+    .byte 0xF0
+link_script_caught:
+    .byte 0x2E
+    .byte (FRL_gBattleOutcome & 0xFF), ((FRL_gBattleOutcome >> 8) & 0xFF), ((FRL_gBattleOutcome >> 16) & 0xFF), ((FRL_gBattleOutcome >> 24) & 0xFF)
+    .byte 7
+    .byte 0x57
+    .byte 0xF7
+
+@ The texts (the game's charset: A = BB, a = D5, space 00, e acute 1B, ! AB, : F0; FC 09 = wait for a key, FF the end).
+@ "Pas maintenant !"
+link_text_notnow:
+    .byte 0xCA, 0xD5, 0xE7, 0x00, 0xE1, 0xD5, 0xDD, 0xE2, 0xE8, 0xD9, 0xE2, 0xD5, 0xE2, 0xE8, 0x00, 0xAB, 0xFC, 0x09, 0xFF
+@ "Deux Pokémon : impossible de viser !"
+link_text_twofoes:
+    .byte 0xBE, 0xD9, 0xE9, 0xEC, 0x00, 0xCA, 0xE3, 0xDF, 0x1B, 0xE1, 0xE3, 0xE2, 0x00, 0xF0, 0x00, 0xDD, 0xE1, 0xE4, 0xE3, 0xE7
+    .byte 0xE7, 0xDD, 0xD6, 0xE0, 0xD9, 0x00, 0xD8, 0xD9, 0x00, 0xEA, 0xDD, 0xE7, 0xD9, 0xE6, 0x00, 0xAB, 0xFC, 0x09, 0xFF
+@ "Plus de place !"
+link_text_full:
+    .byte 0xCA, 0xE0, 0xE9, 0xE7, 0x00, 0xD8, 0xD9, 0x00, 0xE4, 0xE0, 0xD5, 0xD7, 0xD9, 0x00, 0xAB, 0xFC, 0x09, 0xFF
+    .align 2

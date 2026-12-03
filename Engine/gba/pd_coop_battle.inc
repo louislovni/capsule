@@ -760,6 +760,8 @@ static void cb_ended(const uint8_t *r, int caughtBy, const uint8_t *caught, bool
       memcpy(cb.giveMon, caught, CB_MON);
       list[n++] = CBO_GIVE;
       cb.wantSave = true;
+    } else if (caughtBy == 1) {
+      cb_log("caught Pokemon dropped: not a sound record");
     } else if (caughtBy == 2) {
       /* the partner's ball: kept until the partner says it has it, resent every few seconds and on a reconnect */
       cb.pending = true;

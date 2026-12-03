@@ -113,8 +113,34 @@ levelled. Tested: both players' monsters gained EXP and levels.
 Still to do: a partner's Pokemon levelled up on the field learns no move in battle (the host's copy of it never
 levelled). It should learn after the battle, in its own game.
 
+**Catching (wild battles).** CFRU's IsBagDisabled shuts the bag in any LINK battle: its flags mask (0x089FAD44) loses
+the LINK bit for the battle. ItemId_GetBattleFunc is hooked while the battle runs (coop_link_fr.s: GETBATTLEFUNC):
+- A Poke Ball goes through BALL: refused in a trainer's battle ("Pas maintenant !"), while both wild Pokemon stand
+  ("Deux Pokémon : impossible de viser !", from the party HP both games keep), or with party and boxes full ("Plus de
+  place !"). Otherwise the game's own steps: the ball leaves the bag, the bag closes, and the host's battle throws it at
+  the one left (CFRU's GetCatchingBattler).
+- Any other item with a battle use is "Pas maintenant !": a medicine used from the bag changes only its own game's
+  copy and sends a controller command from that game, which only the host may do.
+- The thrower is the battler whose action it is (gBattlerByTurnOrder[gCurrentTurnActionNumber]). gBattlerAttacker
+  can't tell: the catch's EXP and level-ups leave it on another battler.
+- trysetcaughtmondexflags (CATCH_DEX): the host's catch is CFRU's own (its Pokedex page, its nickname). The partner's
+  skips both on the host's screen.
+- givecaughtmon (CATCH_GIVE): the caught Pokemon and its thrower (1 the host, 2 the partner) go into the bridge's RAM
+  (0x0203F820, the Pokemon at 0x0203F824), not into the battle's party, which the end takes back. Then gBattleOutcome
+  is CAUGHT and endlinkbattle ends both games.
+- After the battle the host's own catch is given on its field (GiveMonToPlayer: the party or a box). The partner's goes
+  over the coop channel with the partner's OT ID and is given on the partner's field (pd_coop_battle.inc's
+  CB_CAUGHT_MON).
+- Fixed on the way: CFRU reads BATTLE_TYPE_TRAINER once as the battle sets up (gNewBS->isTrainerBattle, "The Trainer
+  blocked the Ball!"), so a wild join starts without it. The Pokedex page for a new species resets every task
+  (DexScreen_LoadResources), the link's send and receive tasks too: they are made again at once
+  (CreateTasksForSendRecvLinkBuffers), the sender past its 100 frames' wait.
+- Unbound's French standby text ("{PAUSE 16}OEAttente de liaison...") has two stray letters, made a font reset while
+  the battle runs.
+- Tested with two games: the host's catch (Pokedex page, no nickname) into its party and, party full, a box; the
+  partner's into its party; the two-foes and medicine refusals.
+
 **Next:**
-- Catching: a ball in a link battle has no catcher yet.
 - The AI trainers' names and pictures on the partner's screen.
 - A second wild monster rolled from the area's table instead of a twin.
 - The A menu's FIGHT TOGETHER.
@@ -122,4 +148,5 @@ levelled). It should learn after the battle, in its own game.
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
 They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.
 PD_FRL_WEAK=1 makes the foes harmless and the players strong, for a short battle. PD_FRL_DBGAI=1 counts the AI's
-choices at 0x0203F808.
+choices at 0x0203F808. PD_FRL_RIGHT1HP=1 gives a wild join's right foe 1 HP (one foe left after the first turn, for a
+ball); PD_FRL_LOG=1 logs the blocks and the gives.

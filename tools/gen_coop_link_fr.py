@@ -18,13 +18,18 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
         "gLocalLinkPlayer", "gLinkStatus", "gLinkType", "gBattleCommunication", "gMain", "gBattlerControllerFuncs",
         "gPlayerParty", "gPlayerPartyCount", "gEnemyParty", "gTrainerBattleOpponent_A", "gSaveBlock2Ptr", "gBattleOutcome",
         "gLinkCallback", "gWirelessCommType", "gSavedLinkPlayerCount", "gBattleStruct", "gBattleControllerExecFlags",
-        "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle"]
+        "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle", "gSpecialVar_ItemId",
+        "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks"]
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
-         "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove"]
+         "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove", "SanitizeItemId", "BattleUseFunc_PokeBallEtc",
+         "Task_ReturnToBagFromContextMenu", "DisplayItemMessageInBag", "IsPlayerPartyAndPokemonStorageFull", "RemoveBagItem",
+         "Bag_BeginCloseWin0Animation", "ItemMenu_StartFadeToExitCallback", "GiveMonToPlayer",
+         "CreateTasksForSendRecvLinkBuffers", "Task_HandleSendLinkBuffersData"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
-         ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted")]
+         ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted"),
+         ("GETBATTLEFUNC", "ItemId_GetBattleFunc")]
 
 
 def nm(elf):
@@ -39,10 +44,16 @@ def nm(elf):
 def main(elf, rom_path):
     syms, rom = nm(elf), open(rom_path, "rb").read()
     addr = {n: syms[n] & ~1 for n in DATA + FUNCS + [f for _, f in HOOKS]}
+    # Unbound's own (CFRU) addresses the code needs, read where the game keeps them: gItems (ItemId_GetBattleFunc's literal)
+    # and CFRU's trysetcaughtmondexflags (the battle script command table's entry 0xF1)
+    rom32 = lambda a: int.from_bytes(rom[a - 0x08000000:a - 0x08000000 + 4], "little")
+    cfru = {"ITEMS": rom32(0x0809AA88), "CFRU_TRYSETCAUGHTMONDEXFLAGS": rom32(0x0899FFFC + 0xF1 * 4)}
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "a.s")
         with open(src, "w") as f:
             f.write(".set FRL_RAM, 0x%08X\n" % RAM)
+            for n, v in cfru.items():
+                f.write(".set FRL_%s, 0x%08X\n" % (n, v))
             for n in DATA + FUNCS:
                 f.write(".set FRL_%s, 0x%08X\n" % (n, addr[n]))
             f.write(open(ASM).read())
@@ -73,7 +84,9 @@ def main(elf, rom_path):
         L.append('  {"%s", 0x%08Xu, 0x%08Xu, 0x%08Xu, 0x%08Xu},' % (fn, addr[fn], int.from_bytes(rom[o:o + 4], "little"),
                  int.from_bytes(rom[o + 4:o + 8], "little"), entries["link_entry_" + entry] | 1))
     L.append("};")
-    for e in ("LVLBOX", "LEARN"):
+    for n, v in cfru.items():
+        L.append("#define FRL_%s 0x%08Xu  /* read from the ROM */" % (n, v))
+    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE"):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
     L.append("#define FRL_ENTRY_DBG18 0x%08Xu" % (entries["link_entry_DBG18"] | 1))
     L.append("#define FRL_ENTRY_DBGAI 0x%08Xu" % (entries["link_entry_DBGAI"] | 1))

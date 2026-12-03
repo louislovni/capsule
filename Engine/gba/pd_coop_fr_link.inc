@@ -30,6 +30,7 @@ static struct {
   /* the end: the host's copy of the partner's three (the battle's own: EXP, levels, moves, HP of all three) for the partner */
   uint8_t final[3 * FRL_MON];
   int finalSent, finalGot, endWait; /* the host: parts sent (2 = all); the partner: parts got (bits) */
+  uint32_t partnerOt;               /* the partner's trainer ID: the OT of a Pokemon its ball caught */
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -46,6 +47,12 @@ static void frl_put(uint32_t a, const uint8_t *p, uint32_t n) {
 static void frl_get(uint32_t a, uint8_t *p, uint32_t n) {
   for (uint32_t i = 0; i < n; i++)
     p[i] = frl_r8(a + i);
+}
+/* The player's trainer ID (SaveBlock2 + 0xA: not word-aligned, read a byte at a time). */
+static uint32_t frl_own_ot(uint32_t sb2) {
+  uint8_t b[4];
+  frl_get(sb2 + 0xA, b, 4);
+  return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24;
 }
 static uint32_t frl_call4(uint32_t fn, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
   const uint32_t args[4] = {a, b, c, d};
@@ -69,6 +76,10 @@ static bool frl_install(void) {
       frl.why = FRL_HOOKS[i].name;
       return false;
     }
+  if (frl_r32(0x0809AA88u) != FRL_ITEMS) { /* the item table the bag's hook reads (ItemId_GetBattleFunc's literal) */
+    frl.why = "items";
+    return false;
+  }
   if (!pk_cheats_block(core, FRL_CODE, FRL_CODE_BYTES, (int)sizeof FRL_CODE_BYTES, FRL_CODE_FREE_CRC)) {
     frl.why = "code block";
     return false;
@@ -89,6 +100,11 @@ static const struct { uint32_t addr, cfru, fr; } FRL_UNDO[] = {
     /* the battle script's level-up box and move learning for the partner's Pokemon (coop_link_fr.s: LVLBOX, LEARN) */
     {0x0899FFFCu + 0x6Cu * 4, FRL_Cmd_drawlvlupbox | 1u, FRL_ENTRY_LVLBOX},
     {0x0899FFFCu + 0x59u * 4, FRL_Cmd_handlelearnnewmove | 1u, FRL_ENTRY_LEARN},
+    /* catching (coop_link_fr.s: CATCH_DEX, CATCH_GIVE), and the bag, which CFRU's IsBagDisabled shuts in any LINK battle: its
+     * flags mask without LINK (ItemId_GetBattleFunc's hook lets only Poke Balls through) */
+    {0x0899FFFCu + 0xF1u * 4, FRL_CFRU_TRYSETCAUGHTMONDEXFLAGS, FRL_ENTRY_CATCH_DEX},
+    {0x0899FFFCu + 0xF0u * 4, 0x089C97ADu, FRL_ENTRY_CATCH_GIVE},
+    {0x089FAD44u, 0x06000902u, 0x06000900u},
 };
 #define FRL_PATCHES ((int)(sizeof FRL_HOOKS / sizeof FRL_HOOKS[0]) * 2 + (int)(sizeof FRL_UNDO / sizeof FRL_UNDO[0]))
 
@@ -142,6 +158,8 @@ static void frl_link_player(int index, const uint8_t *name, int gender, uint32_t
   frl_w16(a + 0x1A, 2); /* LANGUAGE_ENGLISH */
 }
 
+static void frl_text_in(void);
+
 /* Into the battle, from the free field. [ai]: the opponents' six (gEnemyParty's order: the second AI's three, then the
  * first's), the same bytes on both games. 1 = begun. */
 static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGender, uint32_t partnerOt, const uint8_t *ai, bool held) {
@@ -162,6 +180,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   }
   if (!frl_patches_in())
     return 0;
+  frl_text_in();
   memset(frl.out, 0, sizeof frl.out);
   frl.outHead = frl.outCount = frl.inHead = frl.inCount = 0;
   frl.master = master;
@@ -181,13 +200,15 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   /* the bridge's RAM */
   for (uint32_t b = 0; b < 8; b++)
     frl_w8(FRL_RAM + b, 0);
+  frl_w8(FRL_RAM + 0x20, 0); /* no catch */
+  frl.partnerOt = partnerOt;
   frl_w8(FRL_RAM + 0, 1);
   frl_w8(FRL_RAM + 1, master ? 0 : 1);
   /* the players: 0 the host (battler 0), 1 the partner (battler 2), 2 and 3 the AI side (battlers 1 and 3) */
   uint8_t own[8];
   frl_get(sb2, own, 8);
   int ownGender = frl_r8(sb2 + 8);
-  uint32_t ownOt = frl_r32(sb2 + 0xA);
+  uint32_t ownOt = frl_own_ot(sb2);
   const uint8_t foe[8] = {0xBB, 0xC3, 0xFF, 0, 0, 0, 0, 0}; /* "AI" until the trainers' own names */
   frl_link_player(master ? 0 : 1, own, ownGender, ownOt, master ? 0 : 2);
   frl_link_player(master ? 1 : 0, partnerName, partnerGender, partnerOt, master ? 2 : 0);
@@ -253,7 +274,9 @@ static void frl_virtual_slots(void) {
 }
 
 /* A wild battle: the multi intro draws the right flank's trainers (PLAYER_RIGHT, OPPONENT_RIGHT); the wild foe on the right
- * gets its monster's sprite instead (`cmp r0, #3` -> `cmp r0, #255` at 0x080132E8). */
+ * gets its monster's sprite instead (`cmp r0, #3` -> `cmp r0, #255` at 0x080132E8). And no trainer's flag from the start:
+ * CFRU reads it once as the battle sets up (gNewBS->isTrainerBattle, "the Trainer blocked the Ball!"), before the link's
+ * own start puts it back (frl_tick takes it off again). */
 #define FRL_WILD_INTRO 0x080132E8u
 static bool frlWildPatch;
 static bool frl_wild_in(void) {
@@ -261,13 +284,33 @@ static bool frl_wild_in(void) {
   if (pk_cheats_patch_overlaps(FRL_WILD_INTRO, 2) || !pk_cheats_patch(core, FRL_WILD_INTRO, expect, 2, FRL_WILD_INTRO, value, 2))
     return false;
   frl.wild = frlWildPatch = true;
+  frl_w32(FRL_gBattleTypeFlags, frl_r32(FRL_gBattleTypeFlags) & ~0x08u);
   return true;
+}
+
+/* Unbound's French text for the link's standby, never shown outside a link battle, has two stray letters before it
+ * ("{PAUSE 16}OEAttente de liaison..."): while a joined battle runs they're a font reset (FC 07: nothing drawn). Only where
+ * those bytes are, in PrintLinkStandbyMsg's string (its literal at 0x08030B8C). */
+#define FRL_STANDBY_TEXT_LITERAL 0x08030B8Cu
+static uint32_t frlTextPatch;
+static void frl_text_in(void) {
+  const uint8_t head[3] = {0xFC, 0x08, 0x10}, expect[2] = {0xC9, 0xBF}, value[2] = {0xFC, 0x07};
+  uint32_t s = frl_r32(FRL_STANDBY_TEXT_LITERAL);
+  if (frlTextPatch || s < 0x08000000u || s >= 0x0A000000u)
+    return;
+  for (uint32_t i = 0; i < 3; i++)
+    if (frl_r8(s + i) != head[i])
+      return;
+  if (!pk_cheats_patch_overlaps(s + 3, 2) && pk_cheats_patch(core, s + 3, expect, 2, s + 3, value, 2))
+    frlTextPatch = s + 3;
 }
 
 static void frl_finish(void) {
   frl_patches_out();
   if (frlWildPatch)
     pk_cheats_unpatch_range(core, FRL_WILD_INTRO, 2), frlWildPatch = false;
+  if (frlTextPatch)
+    pk_cheats_unpatch_range(core, frlTextPatch, 2), frlTextPatch = 0;
   frl_w8(FRL_RAM, 0);
   frl_w8(FRL_gReceivedRemoteLinkPlayers, 0);
   frl_w32(FRL_gLinkStatus, 0);
@@ -277,6 +320,16 @@ static void frl_finish(void) {
   frl_put(FRL_gPlayerParty, frl.backup, sizeof frl.backup);
   frl_w8(FRL_gPlayerPartyCount, frl.partyCount);
   frl.active = false;
+}
+
+/* The active task running [fn] (gTasks' sixteen), or -1. */
+static int frl_task(uint32_t fn) {
+  for (uint32_t t = 0; t < 16; t++) {
+    uint32_t task = FRL_gTasks + t * 0x28u;
+    if (frl_r8(task + 4) && (frl_r32(task) & ~1u) == (fn & ~1u))
+      return (int)t;
+  }
+  return -1;
 }
 
 /* After every frame. */
@@ -322,6 +375,16 @@ static void frl_tick(void) {
       frl_w32(FRL_gBattlerControllerFuncs + 4, FRL_SetControllerToOpponent | 1u);
       frl_w32(FRL_gBattlerControllerFuncs + 12, FRL_SetControllerToOpponent | 1u);
     }
+  }
+  /* the host's catch of a Pokemon its Pokedex didn't have: the Pokedex's page (displaydexinfo) resets every task, the
+   * link's two with them - back at once (the link is idle meanwhile: the page waits for the messages' end), the sender at
+   * work straight away (data[11] 3: past its 100 frames' wait) */
+  if (frl.master && frl.ctrlSet && (frl_r32(FRL_gMain + 4) & ~1u) == FRL_BattleMainCB2 &&
+      frl_r8(frl_r32(FRL_gBattlescriptCurrInstr)) == 0xF2 && frl_task(FRL_Task_HandleSendLinkBuffersData) < 0) {
+    frl_call(FRL_CreateTasksForSendRecvLinkBuffers, 0, 0);
+    int t = frl_task(FRL_Task_HandleSendLinkBuffersData);
+    if (t >= 0)
+      frl_w16(FRL_gTasks + (uint32_t)t * 0x28u + 8 + 11 * 2, 3);
   }
   /* the host's battle levels up the partner's Pokemon too (its copy): no evolution of those here (the battle party's last
    * three are this game's own other Pokemon once the party is back) */
@@ -380,14 +443,7 @@ static int frl_give(const uint8_t *p, int n) {
 #define FRL_BUILD_PARTY_HEAD 0xF8C6F025u /* the hook's `bl BuildTrainerPartySetup` at 0x089A2D2C, checked (this release's) */
 #define FRL_Task_BattleStart 0x0807F620u
 
-static int ub_task_battle_start(void) {
-  for (uint32_t t = 0; t < 16; t++) {
-    uint32_t task = 0x03005090u + t * 0x28u;
-    if (frl_r8(task + 4) && (frl_r32(task) & ~1u) == FRL_Task_BattleStart)
-      return (int)t;
-  }
-  return -1;
-}
+static int ub_task_battle_start(void) { return frl_task(FRL_Task_BattleStart); }
 
 static int ub_install(struct mCore *c) { (void)c; return frl_install(); }
 static const char *ub_refused(void) { return frl.why ? frl.why : ""; }
@@ -430,6 +486,10 @@ static int ub_host_go_wild(const struct pk_coop_link_setup *s) {
   }
   frl_call4(FRL_CreateWildMon, (uint32_t)species, (uint32_t)level, 0, 0); /* not purged: into gEnemyParty[1] */
   frl_get(FRL_gEnemyParty + FRL_MON, ai + 3 * FRL_MON, FRL_MON);
+#ifdef PD_COOP_TEST
+  if (getenv("PD_FRL_RIGHT1HP")) /* the test: the right foe goes at the first hit */
+    ai[3 * FRL_MON + 0x56] = 1, ai[3 * FRL_MON + 0x57] = 0;
+#endif
   if ((ai[3 * FRL_MON + 0x20] | ai[3 * FRL_MON + 0x21] << 8) != species) {
     frl.why = "second wild monster";
     return 0;
@@ -607,12 +667,52 @@ static void ub_reset(struct mCore *c) {
     frl_finish();
   frl.ended = false;
 }
-static int ub_caught(struct mCore *c, uint8_t *p) { (void)c, (void)p; return 0; }
+/* The host, after the battle: the Pokemon caught (1 by the host, 2 by the partner), made the catcher's (its OT ID: the game
+ * that gives it to itself writes its own trainer into it, and the partner's checks the ID first). */
+static int ub_caught(struct mCore *c, uint8_t *p) {
+  (void)c;
+  int by = frl_r8(FRL_RAM + 0x20);
+  if (!frl.master || (by != 1 && by != 2) || !p)
+    return 0;
+  frl_get(FRL_RAM + 0x24, p, FRL_MON);
+  /* the catcher's OT ID (Unbound keeps its Pokemon unencrypted: nothing keyed by it) */
+  put32(p + 4, by == 1 ? frl_own_ot(frl_r32(FRL_gSaveBlock2Ptr)) : frl.partnerOt);
+  return by;
+}
+
+/* A caught Pokemon into this game: its own party or a box (GiveMonToPlayer: this player's OT), its Pokedex flags. -1 not
+ * now, 2 no room, 1 given. */
+static int ub_give_mon(struct mCore *c, const uint8_t *mon) {
+  if (!frlg_free_field(c))
+    return -1;
+  uint8_t keep[FRL_MON];
+  frl_get(FRLG_SCRATCH, keep, FRL_MON);
+  frl_put(FRLG_SCRATCH, mon, FRL_MON);
+  uint32_t r = frl_call(FRL_GiveMonToPlayer, FRLG_SCRATCH, 0);
+  frl_put(FRLG_SCRATCH, keep, FRL_MON);
+#ifdef PD_COOP_TEST
+  if (getenv("PD_FRL_LOG"))
+    fprintf(stderr, "frl give: species %d -> %u (0 party, 1 PC, 2 no room)\n", mon[0x20] | mon[0x21] << 8, r);
+#endif
+  if (r == 0xFFFFFFFFu)
+    return -1;
+  if ((r & 0xFF) == 2) /* MON_CANT_GIVE */
+    return 2;
+  int species = mon[0x20] | mon[0x21] << 8, nat = species ? pd_dex_national(&game, species) : 0;
+  uint32_t sb1 = frl_r32(frlg->gSaveBlock1Ptr);
+  const struct pd_config *cfg = game.cfg;
+  if (nat > 0 && cfg && cfg->dexBytes && nat <= cfg->dexBytes * 8 && sb1 >= 0x02000000u && sb1 < 0x02040000u) {
+    uint32_t byte = (uint32_t)(nat - 1) / 8, bit = 1u << ((nat - 1) % 8);
+    frl_w8(sb1 + cfg->dexSeenOff + byte, (uint8_t)(frl_r8(sb1 + cfg->dexSeenOff + byte) | bit));
+    frl_w8(sb1 + cfg->dexCaughtOff + byte, (uint8_t)(frl_r8(sb1 + cfg->dexCaughtOff + byte) | bit));
+  }
+  return 1;
+}
 static int ub_white_out(struct mCore *c) { (void)c; return -1; }
 
 static struct coop_api COOP_UB = {ub_install, ub_refused, ub_link_install, ub_refused, ub_take, ub_give, ub_state, ub_tick,
              ub_bad_blocks, ub_leave, ub_result, ub_result_clear, ub_reset, ub_caught, ub_host_hold, ub_host_go,
-             ub_partner_go, frlg_free_field, ub_join_kind, ub_join_trainers, frlg_partner_free, frlg_give_mon,
+             ub_partner_go, frlg_free_field, ub_join_kind, ub_join_trainers, frlg_partner_free, ub_give_mon,
              frlg_save_game, ub_white_out, frlg_set_call, frlg_set_cap, frlg_story_arm, frlg_no, frlg_story_go, frlg_minus,
              frlg_void, frlg_minus, frlg_trade_mon, frlg_evolve_trade, 0, 0, 0, 0, 0, 0x1200u, 0xF20u, 1};
 
