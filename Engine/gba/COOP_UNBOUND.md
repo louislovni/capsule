@@ -87,10 +87,20 @@ pd_coop_battle.inc's flow drives it as it drives Emerald's:
 - The partner joins from its field.
 - Tested with two games and the real flow (offer, prompt, JOIN): a level 82 trainer's team on both screens.
 
+**Step 4: wild battles.** A plain wild battle on the host (Task_BattleStart, no flag) is offered too (kind WILD):
+- The rolled monster goes on the left. A second of its kind and level goes on the right, made by CFRU's CreateWildMon
+  without purging (into gEnemyParty[1]).
+- The TRAINER flag that LinkBattleComputeBattleTypeFlags always sets goes again before the intro reads it.
+- The multi intro's DRAWTRAINERPIC for OPPONENT_RIGHT is patched out (`cmp r0, #3` at 0x080132E8), so the right wild
+  foe gets its monster's sprite.
+- Tested with two games: two wild Rattata, the battle won, both back on the field. Running is the link battle's own
+  (LOST | LINK_BATTLE_RAN: no white-out).
+
 **Next:**
-- The end with a trainer's script: CB2_EndTrainerBattle on the host. A loss currently whites both players out.
+- Catching: a ball in a link battle has no catcher yet.
+- EXP: link battles give none.
 - The AI trainers' names and pictures on the partner's screen.
-- Wild battles (LINK without TRAINER), EXP, catching.
+- A second wild monster rolled from the area's table instead of a twin.
 - The A menu's FIGHT TOGETHER.
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).

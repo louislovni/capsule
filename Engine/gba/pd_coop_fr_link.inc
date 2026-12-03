@@ -26,7 +26,7 @@ static struct {
   int inLen[FRL_Q], inHead, inCount;
   int frames;
   const char *why;
-  bool held, aiHave, resultReady;
+  bool held, aiHave, resultReady, wild;
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -43,6 +43,10 @@ static void frl_put(uint32_t a, const uint8_t *p, uint32_t n) {
 static void frl_get(uint32_t a, uint8_t *p, uint32_t n) {
   for (uint32_t i = 0; i < n; i++)
     p[i] = frl_r8(a + i);
+}
+static uint32_t frl_call4(uint32_t fn, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+  const uint32_t args[4] = {a, b, c, d};
+  return cb_call(core, fn | 1u, args);
 }
 static uint32_t frl_call(uint32_t fn, uint32_t a, uint32_t b) {
   const uint32_t args[4] = {a, b, 0, 0};
@@ -238,8 +242,22 @@ static void frl_virtual_slots(void) {
   frl_w8(FRL_gBlockReceivedStatus + 3, 1);
 }
 
+/* A wild battle: the multi intro draws the right flank's trainers (PLAYER_RIGHT, OPPONENT_RIGHT); the wild foe on the right
+ * gets its monster's sprite instead (`cmp r0, #3` -> `cmp r0, #255` at 0x080132E8). */
+#define FRL_WILD_INTRO 0x080132E8u
+static bool frlWildPatch;
+static bool frl_wild_in(void) {
+  const uint8_t expect[2] = {0x03, 0x28}, value[2] = {0xFF, 0x28};
+  if (pk_cheats_patch_overlaps(FRL_WILD_INTRO, 2) || !pk_cheats_patch(core, FRL_WILD_INTRO, expect, 2, FRL_WILD_INTRO, value, 2))
+    return false;
+  frl.wild = frlWildPatch = true;
+  return true;
+}
+
 static void frl_finish(void) {
   frl_patches_out();
+  if (frlWildPatch)
+    pk_cheats_unpatch_range(core, FRL_WILD_INTRO, 2), frlWildPatch = false;
   frl_w8(FRL_RAM, 0);
   frl_w8(FRL_gReceivedRemoteLinkPlayers, 0);
   frl_w32(FRL_gLinkStatus, 0);
@@ -275,6 +293,11 @@ static void frl_tick(void) {
     frl.inCount--;
   }
   frl_virtual_slots();
+  /* a wild battle: FireRed's link start always makes it a trainer battle (LinkBattleComputeBattleTypeFlags, at the
+   * headers' exchange); the flag goes again before anything reads it (the intro, the controllers) */
+  if (frl.wild && (frl_r32(FRL_gMain + 4) & ~1u) == FRL_CB2_HandleStartMultiBattle && frl_r8(FRL_gBattleCommunication) >= 3 &&
+      (frl_r32(FRL_gBattleTypeFlags) & 0x08u))
+    frl_w32(FRL_gBattleTypeFlags, frl_r32(FRL_gBattleTypeFlags) & ~0x08u);
   /* the AI side's controllers on the host, once the game set the link ones (state 12: before any controller runs) */
   if (!frl.ctrlSet && (frl_r32(FRL_gMain + 4) & ~1u) == FRL_CB2_HandleStartMultiBattle &&
       frl_r8(FRL_gBattleCommunication + FRL_MULTIUSE_STATE) == 12) {
@@ -304,6 +327,10 @@ static int frl_take(uint8_t *out, int cap) {
   if (n > cap)
     return -1;
   memcpy(out, frl.out[frl.outHead], (size_t)n);
+#ifdef PD_COOP_TEST
+  if (getenv("PD_FRL_LOG"))
+    fprintf(stderr, "frl%d> t%d b%d d%02X sz%d\n", frl.master ? 0 : 1, out[0], out[1], n > 8 ? out[8] : 0, out[4] | out[5] << 8);
+#endif
   frl.outHead = (frl.outHead + 1) % FRL_Q;
   frl.outCount--;
   return n;
@@ -345,19 +372,55 @@ static int ub_host_hold(struct mCore *c) {
   if (frl.active || !frlgCfru)
     return 0;
   uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
-  return ub_task_battle_start() >= 0 && (flags & 0x08u) && !(flags & 0x02u) ? 1 : 0;
+  /* a trainer's battle (not two trainers' yet), or a plain wild one (no double, legendary, scripted...) */
+  return ub_task_battle_start() >= 0 && (flags == 0x08u || flags == 0) ? 1 : 0;
 }
-static int ub_join_kind(struct mCore *c) { return ub_host_hold(c) ? 3 : 0; } /* SINGLE: one trainer, shared out */
+static int ub_join_kind(struct mCore *c) {
+  if (!ub_host_hold(c))
+    return 0;
+  return frl_r32(FRL_gBattleTypeFlags) & 0x08u ? 3 : 1; /* SINGLE: one trainer, shared out; WILD */
+}
 static void ub_join_trainers(struct mCore *c, int *t) {
   (void)c;
-  t[0] = frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8;
+  t[0] = frl_r32(FRL_gBattleTypeFlags) & 0x08u ? frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8 : 0;
   t[1] = 0;
 }
 
 /* The host: the held trainer battle's opponents built (CFRU's own party setup, as the battle would), shared out between the
  * two AI players, then the link battle in its place (the battle start goes on into it, with the trainer's own end). */
+#define FRL_CreateWildMon 0x080829FCu /* CFRU's CreateWildMon(species, level, header index, purge party), at FireRed's GenerateWildMon */
+
+/* The host's wild battle: the monster the game rolled on the left, a second of its kind and level (its own nature, IVs)
+ * on the right. */
+static int ub_host_go_wild(const struct pk_coop_link_setup *s) {
+  static uint8_t ai[6 * FRL_MON];
+  memset(ai, 0, sizeof ai);
+  frl_get(FRL_gEnemyParty, ai, FRL_MON);
+  int species = ai[0x20] | ai[0x21] << 8, level = ai[0x54];
+  if (!species || level < 1 || level > 100) {
+    frl.why = "no wild monster";
+    return 0;
+  }
+  frl_call4(FRL_CreateWildMon, (uint32_t)species, (uint32_t)level, 0, 0); /* not purged: into gEnemyParty[1] */
+  frl_get(FRL_gEnemyParty + FRL_MON, ai + 3 * FRL_MON, FRL_MON);
+  if ((ai[3 * FRL_MON + 0x20] | ai[3 * FRL_MON + 0x21] << 8) != species) {
+    frl.why = "second wild monster";
+    return 0;
+  }
+  if (!frl_begin(true, s->partnerName, s->partnerGender, s->partnerOtId, ai, true))
+    return 0;
+  if (!frl_wild_in()) {
+    frl.why = "wild intro";
+    frl_finish();
+    return 0;
+  }
+  return 1;
+}
+
 static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
   (void)c;
+  if (!(frl_r32(FRL_gBattleTypeFlags) & 0x08u))
+    return ub_host_go_wild(s);
   if (frl_r32(0x089A2D2Cu) != FRL_BUILD_PARTY_HEAD) {
     frl.why = "party setup";
     return 0;
@@ -382,12 +445,23 @@ static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
     for (int i = 0; i < n; i++)
       memcpy(ai + ((i & 1) ? 3 + r++ : l++) * FRL_MON, built + i * FRL_MON, FRL_MON);
   }
-  return frl_begin(true, s->partnerName, s->partnerGender, s->partnerOtId, ai, true);
+  if (!frl_begin(true, s->partnerName, s->partnerGender, s->partnerOtId, ai, true))
+    return 0;
+  frl.wild = false;
+  return 1;
 }
 
 static int ub_partner_go(struct mCore *c, const struct pk_coop_link_setup *s) {
   (void)c;
-  return frl_begin(false, s->partnerName, s->partnerGender, s->partnerOtId, NULL, false);
+  if (!frl_begin(false, s->partnerName, s->partnerGender, s->partnerOtId, NULL, false))
+    return 0;
+  frl.wild = false;
+  if (s->kind == PK_COOP_LINK_WILD && !frl_wild_in()) {
+    frl.why = "wild intro";
+    frl_finish();
+    return 0;
+  }
+  return 1;
 }
 
 /* The wire: [kind][seq][u16 size][bytes]; kind 1 a game's block, 2 the host's opponents (u8 part, 200 bytes). */
@@ -528,5 +602,15 @@ RETRO_API int retro_pd_test_frl_fake_trainer(int trainer) {
   frl_w16(FRL_gTrainerBattleOpponent_A, (uint16_t)trainer);
   frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u);
   return (int)frl_call(0x0807F690u, 0, 0); /* CreateBattleStartTask(transition 0, song 0) */
+}
+#endif
+
+#ifdef PD_COOP_TEST
+/* The test build: a wild battle starting as the grass starts one. */
+RETRO_API int retro_pd_test_frl_fake_wild(int species, int level) {
+  frl_call4(FRL_CreateWildMon, (uint32_t)species, (uint32_t)level, 0, 1);
+  frl_w32(FRL_gBattleTypeFlags, 0);
+  frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u);
+  return (int)frl_call(0x0807F690u, 0, 0);
 }
 #endif
