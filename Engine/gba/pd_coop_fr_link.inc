@@ -27,6 +27,9 @@ static struct {
   int frames;
   const char *why;
   bool held, aiHave, resultReady, wild;
+  /* the end: the host's copy of the partner's three (the battle's own: EXP, levels, moves, HP of all three) for the partner */
+  uint8_t final[3 * FRL_MON];
+  int finalSent, finalGot, endWait; /* the host: parts sent (2 = all); the partner: parts got (bits) */
   int outcome, aiSent;
   uint8_t seqOut;
 } frl;
@@ -83,6 +86,9 @@ static const struct { uint32_t addr, cfru, fr; } FRL_UNDO[] = {
     /* CFRU's atk23_getexp gives no EXP in a LINK battle: its flags mask without LINK (the battle's EXP is the master's, and
      * each player's three come back from the battle party) */
     {0x089E1E54u, 0x0E080982u, 0x0E080980u},
+    /* the battle script's level-up box and move learning for the partner's Pokemon (coop_link_fr.s: LVLBOX, LEARN) */
+    {0x0899FFFCu + 0x6Cu * 4, FRL_Cmd_drawlvlupbox | 1u, FRL_ENTRY_LVLBOX},
+    {0x0899FFFCu + 0x59u * 4, FRL_Cmd_handlelearnnewmove | 1u, FRL_ENTRY_LEARN},
 };
 #define FRL_PATCHES ((int)(sizeof FRL_HOOKS / sizeof FRL_HOOKS[0]) * 2 + (int)(sizeof FRL_UNDO / sizeof FRL_UNDO[0]))
 
@@ -166,6 +172,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl.aiSent = master ? 0 : 3; /* the host sends the opponents' six first (three blocks), the partner waits for them */
   frl.resultReady = false;
   frl.outcome = 0;
+  frl.finalSent = 2, frl.finalGot = 0, frl.endWait = 0; /* nothing owed until the end */
   frl.seqOut = 0;
   if (ai)
     memcpy(frl.ai, ai, sizeof frl.ai);
@@ -316,7 +323,24 @@ static void frl_tick(void) {
       frl_w32(FRL_gBattlerControllerFuncs + 12, FRL_SetControllerToOpponent | 1u);
     }
   }
+  /* the host's battle levels up the partner's Pokemon too (its copy): no evolution of those here (the battle party's last
+   * three are this game's own other Pokemon once the party is back) */
+  if (frl.master)
+    frl_w8(FRL_gLeveledUpInBattle, (uint8_t)(frl_r8(FRL_gLeveledUpInBattle) & ~0x38u));
   if (frl_r8(FRL_RAM + 3) && (frl_r32(FRL_gMain + 4) & ~1u) != FRL_BattleMainCB2) {
+    if (frl.master) {
+      frl_get(FRL_gPlayerParty + 3 * FRL_MON, frl.final, sizeof frl.final);
+      frl.finalSent = 0;
+#ifdef PD_COOP_TEST
+      if (getenv("PD_FRL_LOG"))
+        for (int i = 0; i < 6; i++) {
+          uint8_t m[FRL_MON];
+          frl_get(FRL_gPlayerParty + (uint32_t)i * FRL_MON, m, FRL_MON);
+          fprintf(stderr, "frl end: battle party %d: %d exp %u lv %d\n", i, m[0x20] | m[0x21] << 8, m[0x24] | m[0x25] << 8 | m[0x26] << 16, m[0x54]);
+        }
+#endif
+    }
+    frl.endWait = 0;
     frl.ended = true;
     frl.outcome = frl_r8(FRL_gBattleOutcome) & 0x7F;
     frl_finish();
@@ -470,9 +494,22 @@ static int ub_partner_go(struct mCore *c, const struct pk_coop_link_setup *s) {
 /* The wire: [kind][seq][u16 size][bytes]; kind 1 a game's block, 2 the host's opponents (u8 part, 200 bytes). */
 static int ub_take(struct mCore *c, uint8_t *out, int cap) {
   (void)c;
-  if (!frl.active || cap < 4 + FRL_BLOCK)
+  if (cap < 4 + FRL_BLOCK)
     return 0;
   int n;
+  if (frl.master && frl.ended && !frl.active && frl.finalSent < 2) { /* the end: the partner's three as the battle left them */
+    int part = frl.finalSent++;
+    out[4] = (uint8_t)part;
+    n = part ? FRL_MON : 2 * FRL_MON;
+    memcpy(out + 5, frl.final + part * 2 * FRL_MON, (size_t)n);
+    n += 1;
+    out[0] = 3;
+    out[1] = frl.seqOut++;
+    put16(out + 2, n);
+    return 4 + n;
+  }
+  if (!frl.active)
+    return 0;
   if (frl.aiSent < 3) {
     out[4] = (uint8_t)frl.aiSent;
     memcpy(out + 5, frl.ai + frl.aiSent * 2 * FRL_MON, 2 * FRL_MON);
@@ -494,6 +531,13 @@ static int ub_give(struct mCore *c, const uint8_t *p, int n) {
   (void)c;
   if (n < 4 || get16(p + 2) != n - 4)
     return 1; /* malformed: dropped */
+  if (p[0] == 3) {
+    if (!frl.master && (n - 4 == 1 + 2 * FRL_MON || n - 4 == 1 + FRL_MON) && p[4] < 2) {
+      memcpy(frl.final + p[4] * 2 * FRL_MON, p + 5, (size_t)(n - 5));
+      frl.finalGot |= 1 << p[4];
+    }
+    return 1;
+  }
   if (p[0] == 2) {
     if (n - 4 == 1 + 2 * FRL_MON && p[4] < 3) {
       memcpy(frl.ai + p[4] * 2 * FRL_MON, p + 5, 2 * FRL_MON);
@@ -522,9 +566,35 @@ static void ub_leave(struct mCore *c, int blackout) {
 }
 /* The result once back on the field: [0] 1, [1] the outcome, the rest 0 (the host's trainer flag and prize are its own
  * script's: CB2_EndTrainerBattle). */
+/* The partner: of each of its three, the copy that gained the more EXP - the host's for one that stayed in the party (the
+ * host's battle gives it EXP Share's share), its own for the one on the field (its own controller adds the EXP its bar
+ * shows) - once both parts came (or never, a minute on: its own copies stay). The same monster only (personality, OT id). */
+static void ub_apply_final(void) {
+  for (uint32_t i = 0; i < 3; i++) {
+    const uint8_t *m = frl.final + i * FRL_MON;
+    uint8_t own[FRL_MON];
+    frl_get(FRL_gPlayerParty + i * FRL_MON, own, FRL_MON);
+    if (!(m[0x20] | m[0x21]) || memcmp(own, m, 8))
+      continue;
+    if (get32(m + 0x24) > get32(own + 0x24))
+      frl_put(FRL_gPlayerParty + i * FRL_MON, m, FRL_MON);
+  }
+}
+
 static int ub_result(struct mCore *c, uint8_t *out, int cap) {
   if (!frl.ended || frl.active || cap < PK_COOP_LINK_RESULT_SIZE || !frlg_free_field(c))
     return 0;
+  if (frl.master && frl.finalSent < 2)
+    return 0;
+  if (!frl.master && frl.finalGot != 3 && ++frl.endWait < 3600)
+    return 0;
+  if (!frl.master && frl.finalGot == 3) {
+#ifdef PD_COOP_TEST
+    if (!getenv("PD_FRL_NOFINAL"))
+#endif
+    ub_apply_final();
+    frl.finalGot = 0;
+  }
   memset(out, 0, PK_COOP_LINK_RESULT_SIZE);
   out[0] = 1;
   out[1] = (uint8_t)frl.outcome;

@@ -100,6 +100,19 @@ pd_coop_battle.inc's flow drives it as it drives Emerald's:
 bit for the battle. The master's battle gives the EXP, and each player's three come back from the battle party
 levelled. Tested: both players' monsters gained EXP and levels.
 
+**EXP, the partner's side.** Only the host runs the battle script, so:
+- The level-up box of a partner's Pokemon closes by itself on the host's screen (Cmd_drawlvlupbox's table entry: an A
+  press every 49 frames).
+- A partner's Pokemon with four moves isn't offered a new one there (Cmd_handlelearnnewmove's: the script's
+  nothingToLearnPtr).
+- The host's copy of the partner's three doesn't evolve on the host's game (gLeveledUpInBattle bits 3-5 cleared).
+- At the end the host sends its copy of the partner's three. For each one, the partner keeps whichever copy gained
+  more EXP: the host's for those that stayed in the party (EXP Share), its own for the one on the field (its own
+  controller adds the EXP its bar shows).
+
+Still to do: a partner's Pokemon levelled up on the field learns no move in battle (the host's copy of it never
+levelled). It should learn after the battle, in its own game.
+
 **Next:**
 - Catching: a ball in a link battle has no catcher yet.
 - The AI trainers' names and pictures on the partner's screen.

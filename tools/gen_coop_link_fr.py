@@ -18,10 +18,10 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
         "gLocalLinkPlayer", "gLinkStatus", "gLinkType", "gBattleCommunication", "gMain", "gBattlerControllerFuncs",
         "gPlayerParty", "gPlayerPartyCount", "gEnemyParty", "gTrainerBattleOpponent_A", "gSaveBlock2Ptr", "gBattleOutcome",
         "gLinkCallback", "gWirelessCommType", "gSavedLinkPlayerCount", "gBattleStruct", "gBattleControllerExecFlags",
-        "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA"]
+        "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle"]
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
-         "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand"]
+         "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
          ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted")]
@@ -73,6 +73,8 @@ def main(elf, rom_path):
         L.append('  {"%s", 0x%08Xu, 0x%08Xu, 0x%08Xu, 0x%08Xu},' % (fn, addr[fn], int.from_bytes(rom[o:o + 4], "little"),
                  int.from_bytes(rom[o + 4:o + 8], "little"), entries["link_entry_" + entry] | 1))
     L.append("};")
+    for e in ("LVLBOX", "LEARN"):
+        L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
     L.append("#define FRL_ENTRY_DBG18 0x%08Xu" % (entries["link_entry_DBG18"] | 1))
     L.append("#define FRL_ENTRY_DBGAI 0x%08Xu" % (entries["link_entry_DBGAI"] | 1))
     open(OUT, "w").write("\n".join(L) + "\n")

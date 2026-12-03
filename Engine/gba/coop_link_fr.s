@@ -22,6 +22,7 @@
     .set frl_pending, 2
     .set frl_ended, 3
     .set frl_size, 4
+    .set frl_boxframes, 6
 
     .global link_entry_SENDBLOCK
     .thumb_func
@@ -167,6 +168,70 @@ link_entry_LINKOPPDONE:
     pop {r0}
     bx r0
 3:  bx r3
+
+@ Cmd_drawlvlupbox's table entry: the level-up box of a Pokemon of the partner's side (the battle party's last three, on the
+@ host: the only game that runs the battle script) closes by itself - an A press every 49 frames, the link's text pace - so
+@ the host's player isn't asked to answer for the partner's Pokemon; the host's own boxes stay the game's.
+    .global link_entry_LVLBOX
+    .thumb_func
+link_entry_LVLBOX:
+    ldr r0, =FRL_gBattleStruct
+    ldr r0, [r0]
+    ldrb r0, [r0, #0x10]             @ expGetterMonId
+    cmp r0, #3
+    blt 9f
+    ldr r1, =FRL_RAM
+    ldrb r0, [r1, #frl_boxframes]
+    adds r0, #1
+    cmp r0, #49
+    blt 8f
+    movs r0, #0
+    ldr r2, =FRL_gMain + 0x2E        @ newKeys
+    ldrh r3, [r2]
+    movs r1, #1                      @ A_BUTTON
+    orrs r3, r1
+    strh r3, [r2]
+    ldr r1, =FRL_RAM
+8:  strb r0, [r1, #frl_boxframes]
+9:  ldr r3, =FRL_Cmd_drawlvlupbox + 1
+    bx r3
+
+@ Cmd_handlelearnnewmove's table entry: the game's, but a Pokemon of the partner's side with four moves isn't offered the new one
+@ on the host's screen (the host's player would answer for it): the script goes on as if there were nothing more to learn
+@ (its nothingToLearnPtr, bytes 5-8). A move learned outright (fewer than four) is the game's.
+    .global link_entry_LEARN
+    .thumb_func
+link_entry_LEARN:
+    push {r4, r5, lr}
+    ldr r4, =FRL_gBattlescriptCurrInstr
+    ldr r5, [r4]
+    ldr r3, =FRL_Cmd_handlelearnnewmove + 1
+    bl 7f
+    ldr r0, =FRL_gBattleStruct
+    ldr r0, [r0]
+    ldrb r0, [r0, #0x10]             @ expGetterMonId
+    cmp r0, #3
+    blt 9f
+    ldr r0, [r4]
+    movs r1, #10                     @ the MON_HAS_MAX_MOVES way: the question
+    adds r1, r1, r5
+    cmp r0, r1
+    bne 9f
+    ldrb r0, [r5, #5]
+    ldrb r1, [r5, #6]
+    lsls r1, r1, #8
+    orrs r0, r1
+    ldrb r1, [r5, #7]
+    lsls r1, r1, #16
+    orrs r0, r1
+    ldrb r1, [r5, #8]
+    lsls r1, r1, #24
+    orrs r0, r1
+    str r0, [r4]
+9:  pop {r4, r5}
+    pop {r0}
+    bx r0
+7:  bx r3
 
 @ The test build's count of the AI's action choices (RAM + 8), then CFRU's own AI_TrySwitchOrUseItem.
     .global link_entry_DBGAI
