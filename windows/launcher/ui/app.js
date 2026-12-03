@@ -328,22 +328,52 @@ setInterval(refresh, 2000);
 setInterval(loadTeams, 120000);
 window.addEventListener("resize", () => { const n = document.querySelector(".hero-name"); if (n) { n.style.fontSize = "104px"; fitName(n); } });
 
-// MODE SOMBRE: auto (as Windows is set), clair or sombre - kept in this PC's page storage.
+// THÈMES: Auto, the game's colours under a dark veil (the default), five dark gradients of their own (Minuit, Braise, Forêt,
+// Améthyste, Ardoise: the window's background in place of the game's, a dark glass of their tint, their accent on the
+// pills), or the light look - all but the light one with a grain. Kept in this PC's page storage.
 (() => {
-  const THEMES = [["auto", "Thème : auto"], ["light", "Thème : clair"], ["dark", "Thème : sombre"]];
-  let theme = "auto";
-  try { theme = localStorage.getItem("capsuleTheme") || "auto"; } catch (e) {}
-  const dark = window.matchMedia("(prefers-color-scheme: dark)");
+  const grad = (c) => "linear-gradient(135deg, " + c[0] + " 0%, " + c[1] + " 35%, " + c[2] + " 70%, " + c[3] + " 100%)";
+  const THEMES = [
+    { id: "jeu", name: "Auto", swatch: "linear-gradient(135deg, #3a2414 0%, #1b2f45 50%, #3a1b40 100%)" },
+    { id: "minuit", name: "Minuit", g: ["#0b0f24", "#1c2552", "#2c1c4f", "#0d1430"], acc: "#9db2ff", glass: "14,18,40" },
+    { id: "braise", name: "Braise", g: ["#1a0a09", "#4d1a12", "#33102a", "#1d0d08"], acc: "#ff9a62", glass: "36,14,12" },
+    { id: "foret", name: "Forêt", g: ["#06130e", "#0f3d2d", "#11313d", "#07160f"], acc: "#74dcaa", glass: "10,30,24" },
+    { id: "amethyste", name: "Améthyste", g: ["#130a1e", "#3b1758", "#1c1543", "#150a21"], acc: "#cf9bff", glass: "30,14,44" },
+    { id: "ardoise", name: "Ardoise", g: ["#0d0f12", "#262c35", "#1a1f27", "#0f1114"], acc: "#c3cede", glass: "22,25,30" },
+    { id: "clair", name: "Clair", swatch: grad(["#f0e6d8", "#d8bf99", "#c2b6d8", "#efe2cf"]) },
+  ];
+  let theme = "jeu";
+  try { theme = { light: "clair", dark: "jeu", auto: "jeu" }[localStorage.getItem("capsuleTheme")] || localStorage.getItem("capsuleTheme") || "jeu"; } catch (e) {}
+  const box = $("themes");
   function apply() {
-    const t = THEMES.find((x) => x[0] === theme) || THEMES[0];
-    document.body.classList.toggle("dark", t[0] === "dark" || (t[0] === "auto" && dark.matches));
-    $("themeBtn").textContent = t[1];
+    const t = THEMES.find((x) => x.id === theme) || THEMES[0];
+    const b = document.body;
+    b.classList.toggle("dark", t.id !== "clair");
+    b.classList.toggle("fixed", !!t.g);
+    if (t.g) {
+      b.style.setProperty("--theme-bg", grad(t.g));
+      b.style.setProperty("--theme-acc", t.acc);
+      b.style.setProperty("--glass", t.glass);
+    } else {
+      for (const v of ["--theme-bg", "--theme-acc", "--glass"]) b.style.removeProperty(v);
+    }
+    $("themeName").textContent = t.name;
+    box.textContent = "";
+    for (const x of THEMES) {
+      const s = el("button", "swatch-btn tap" + (x.id === t.id ? " on" : ""));
+      s.type = "button";
+      s.title = x.name;
+      s.setAttribute("aria-label", x.name);
+      s.setAttribute("aria-pressed", x.id === t.id ? "true" : "false");
+      s.style.backgroundImage = x.swatch || grad(x.g);
+      if (x.acc) s.style.setProperty("--ring", x.acc);
+      s.onclick = () => {
+        theme = x.id;
+        try { localStorage.setItem("capsuleTheme", theme); } catch (e) {}
+        apply();
+      };
+      box.append(s);
+    }
   }
-  dark.addEventListener("change", apply);
-  $("themeBtn").onclick = () => {
-    theme = THEMES[(THEMES.findIndex((x) => x[0] === theme) + 1) % THEMES.length][0];
-    try { localStorage.setItem("capsuleTheme", theme); } catch (e) {}
-    apply();
-  };
   apply();
 })();

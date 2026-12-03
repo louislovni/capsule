@@ -19,13 +19,16 @@
         <button class="nav" type="button" data-view="bank">Banque<span class="key">B</span></button>
         <div class="grow"></div>
         <div class="update" id="update" hidden></div>
+        <div class="themes">
+          <div class="themes-head"><span class="caps">Thème</span><b id="themeName"></b></div>
+          <div class="swatches" id="themes" role="group" aria-label="Thème"></div>
+        </div>
         <div class="sync">
           <div class="sync-title"><span class="dot" id="syncDot"></span><span id="syncTitle">Connexion…</span></div>
           <div class="sync-text" id="syncText"></div>
           <div class="sync-actions">
             <button class="chip" id="syncNow" type="button">Synchroniser</button>
             <button class="chip" id="switchAccount" type="button">Changer de compte</button>
-            <button class="chip" id="themeBtn" type="button">Thème : auto</button>
           </div>
         </div>
         <div class="version" id="version"></div>
