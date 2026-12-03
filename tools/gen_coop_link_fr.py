@@ -19,13 +19,14 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
         "gPlayerParty", "gPlayerPartyCount", "gEnemyParty", "gTrainerBattleOpponent_A", "gSaveBlock2Ptr", "gBattleOutcome",
         "gLinkCallback", "gWirelessCommType", "gSavedLinkPlayerCount", "gBattleStruct", "gBattleControllerExecFlags",
         "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle", "gSpecialVar_ItemId",
-        "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks"]
+        "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks", "gPlayerAvatar"]
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
          "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove", "SanitizeItemId", "BattleUseFunc_PokeBallEtc",
          "Task_ReturnToBagFromContextMenu", "DisplayItemMessageInBag", "IsPlayerPartyAndPokemonStorageFull", "RemoveBagItem",
          "Bag_BeginCloseWin0Animation", "ItemMenu_StartFadeToExitCallback", "GiveMonToPlayer",
-         "CreateTasksForSendRecvLinkBuffers", "Task_HandleSendLinkBuffersData"]
+         "CreateTasksForSendRecvLinkBuffers", "Task_HandleSendLinkBuffersData", "Random",
+         "ChooseWildMonIndex_Land", "ChooseWildMonIndex_WaterRock", "ChooseWildMonIndex_Fishing"]
 HOOKS = [("SENDBLOCK", "SendBlock"), ("ISLINKTASKFINISHED", "IsLinkTaskFinished"), ("GETMULTIPLAYERID", "GetMultiplayerId"),
          ("HANDLELINKCONNECTION", "HandleLinkConnection"), ("OPENLINK", "OpenLink"), ("CLOSELINK", "CloseLink"),
          ("CLOSELINK", "SetCloseLinkCallback"), ("OPPDONE", "OpponentBufferExecCompleted"), ("LINKOPPDONE", "LinkOpponentBufferExecCompleted"),

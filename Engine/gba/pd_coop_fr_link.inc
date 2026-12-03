@@ -475,6 +475,58 @@ static void ub_join_trainers(struct mCore *c, int *t) {
 
 /* The host's wild battle: the monster the game rolled on the left, a second of its kind and level (its own nature, IVs)
  * on the right. */
+/* The second wild Pokemon, rolled as the game rolls the first: the encounter table the first one is in (CFRU's
+ * LoadProperMonsData(type): land, water, fishing, rock smash; the one the player stands on first), a slot by the game's
+ * own odds for it (ChooseWildMonIndex_*; fishing: the rod of the first one's slot) and a level in that slot's range. A
+ * first level outside its slots' ranges (level scaling, a flute) is taken as it is. False: a twin of the first. */
+#define FRL_LOAD_MONS_DATA 0x08A155B0u
+#define FRL_LOAD_MONS_DATA_HEAD 0x68134A2Bu
+static bool ub_wild_second(int species, int level, int *outSpecies, int *outLevel, int *outIndex) {
+  if (frl_r32(FRL_LOAD_MONS_DATA) != FRL_LOAD_MONS_DATA_HEAD)
+    return false;
+  static const int onLand[4] = {0, 3, 2, 1}, onWater[4] = {1, 2, 0, 3}, counts[4] = {12, 5, 10, 5};
+  const int *order = (frl_r8(FRL_gPlayerAvatar) & 0x08u) ? onWater : onLand; /* PLAYER_AVATAR_FLAG_SURFING */
+  for (int k = 0; k < 4; k++) {
+    int type = order[k], count = counts[type], slot = -1;
+    uint32_t info = frl_call(FRL_LOAD_MONS_DATA, (uint32_t)type, 0), mons;
+    if (info < 0x08000000u || info >= 0x0A000000u || (mons = frl_r32(info + 4)) < 0x08000000u || mons >= 0x0A000000u)
+      continue;
+    bool inRange = false;
+    for (int i = 0; i < count; i++) {
+      uint32_t e = mons + (uint32_t)i * 4u;
+      if ((frl_r8(e + 2) | frl_r8(e + 3) << 8) != species)
+        continue;
+      int lo = frl_r8(e), hi = frl_r8(e + 1);
+      if (slot < 0)
+        slot = i;
+      if (level >= (lo < hi ? lo : hi) && level <= (lo < hi ? hi : lo))
+        inRange = true;
+    }
+    if (slot < 0)
+      continue;
+    uint32_t pick = type == 0   ? frl_call(FRL_ChooseWildMonIndex_Land | 1u, 0, 0)
+                    : type == 2 ? frl_call(FRL_ChooseWildMonIndex_Fishing | 1u, slot < 2 ? 0u : slot < 5 ? 1u : 2u, 0)
+                                : frl_call(FRL_ChooseWildMonIndex_WaterRock | 1u, 0, 0);
+    pick &= 0xFFu;
+    if ((int)pick >= count)
+      return false;
+    uint32_t e = mons + pick * 4u;
+    int sp = frl_r8(e + 2) | frl_r8(e + 3) << 8, lo = frl_r8(e), hi = frl_r8(e + 1);
+    if (!sp)
+      return false;
+    if (lo > hi) {
+      int t = lo;
+      lo = hi, hi = t;
+    }
+    *outSpecies = sp;
+    *outLevel = inRange && lo >= 1 && hi <= 100 ? lo + (int)((frl_call(FRL_Random | 1u, 0, 0) & 0xFFFFu) % (uint32_t)(hi - lo + 1))
+                                                : level;
+    *outIndex = (int)pick;
+    return true;
+  }
+  return false;
+}
+
 static int ub_host_go_wild(const struct pk_coop_link_setup *s) {
   static uint8_t ai[6 * FRL_MON];
   memset(ai, 0, sizeof ai);
@@ -484,13 +536,20 @@ static int ub_host_go_wild(const struct pk_coop_link_setup *s) {
     frl.why = "no wild monster";
     return 0;
   }
-  frl_call4(FRL_CreateWildMon, (uint32_t)species, (uint32_t)level, 0, 0); /* not purged: into gEnemyParty[1] */
+  int species2 = species, level2 = level, index2 = 0;
+  if (!ub_wild_second(species, level, &species2, &level2, &index2))
+    species2 = species, level2 = level, index2 = 0;
+#ifdef PD_COOP_TEST
+  if (getenv("PD_FRL_LOG"))
+    fprintf(stderr, "frl wild: %d L%d + %d L%d (slot %d)\n", species, level, species2, level2, index2);
+#endif
+  frl_call4(FRL_CreateWildMon, (uint32_t)species2, (uint32_t)level2, (uint32_t)index2, 0); /* not purged: gEnemyParty[1] */
   frl_get(FRL_gEnemyParty + FRL_MON, ai + 3 * FRL_MON, FRL_MON);
 #ifdef PD_COOP_TEST
   if (getenv("PD_FRL_RIGHT1HP")) /* the test: the right foe goes at the first hit */
     ai[3 * FRL_MON + 0x56] = 1, ai[3 * FRL_MON + 0x57] = 0;
 #endif
-  if ((ai[3 * FRL_MON + 0x20] | ai[3 * FRL_MON + 0x21] << 8) != species) {
+  if ((ai[3 * FRL_MON + 0x20] | ai[3 * FRL_MON + 0x21] << 8) != species2) {
     frl.why = "second wild monster";
     return 0;
   }

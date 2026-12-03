@@ -88,8 +88,12 @@ pd_coop_battle.inc's flow drives it as it drives Emerald's:
 - Tested with two games and the real flow (offer, prompt, JOIN): a level 82 trainer's team on both screens.
 
 **Step 4: wild battles.** A plain wild battle on the host (Task_BattleStart, no flag) is offered too (kind WILD):
-- The rolled monster goes on the left. A second of its kind and level goes on the right, made by CFRU's CreateWildMon
-  without purging (into gEnemyParty[1]).
+- The rolled monster goes on the left. The second one, on the right, is rolled as the game rolls the first: from the
+  encounter table the first one is in (CFRU's LoadProperMonsData at 0x08A155B0, its head checked; the table the player
+  stands on searched first), a slot by the game's odds (ChooseWildMonIndex_Land / WaterRock / Fishing with the first
+  one's rod) and a level in the slot's range (the first one's level if it lies outside its slots' ranges: level
+  scaling, a flute). Made by CFRU's CreateWildMon without purging (into gEnemyParty[1]). Not found in any table (a
+  swarm, a map without one): a twin of the first. Tested: Ratentif L9 rolled with Azurill L8 on Unbound's 3.69.
 - The TRAINER flag that LinkBattleComputeBattleTypeFlags always sets goes again before the intro reads it.
 - The multi intro's DRAWTRAINERPIC for OPPONENT_RIGHT is patched out (`cmp r0, #3` at 0x080132E8), so the right wild
   foe gets its monster's sprite.
@@ -142,7 +146,6 @@ the LINK bit for the battle. ItemId_GetBattleFunc is hooked while the battle run
 
 **Next:**
 - The AI trainers' names and pictures on the partner's screen.
-- A second wild monster rolled from the area's table instead of a twin.
 - The A menu's FIGHT TOGETHER.
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).

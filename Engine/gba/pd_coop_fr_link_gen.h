@@ -40,6 +40,7 @@
 #define FRL_gBattlerByTurnOrder 0x02023BDEu
 #define FRL_gCurrentTurnActionNumber 0x02023BE2u
 #define FRL_gTasks 0x03005090u
+#define FRL_gPlayerAvatar 0x02037078u
 #define FRL_CB2_PreInitMultiBattle 0x080109C8u
 #define FRL_CB2_HandleStartMultiBattle 0x08010BA0u
 #define FRL_CB2_InitBattle 0x0800FD9Cu
@@ -69,6 +70,10 @@
 #define FRL_GiveMonToPlayer 0x08040B14u
 #define FRL_CreateTasksForSendRecvLinkBuffers 0x0800D93Cu
 #define FRL_Task_HandleSendLinkBuffersData 0x0800DB6Cu
+#define FRL_Random 0x08044EC8u
+#define FRL_ChooseWildMonIndex_Land 0x0808274Cu
+#define FRL_ChooseWildMonIndex_WaterRock 0x08082808u
+#define FRL_ChooseWildMonIndex_Fishing 0x0808285Cu
 static const uint8_t FRL_CODE_BYTES[908] = {
   0x70, 0xB5, 0x9D, 0x4E, 0xB0, 0x78, 0x00, 0x28, 0x17, 0xD1, 0x12, 0x04, 0x12, 0x0C, 0x01, 0x20,
   0x00, 0x02, 0x82, 0x42, 0x11, 0xD8, 0x73, 0x78, 0x1C, 0x02, 0x98, 0x48, 0x24, 0x18, 0x00, 0x25,
