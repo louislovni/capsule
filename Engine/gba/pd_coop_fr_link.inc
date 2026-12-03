@@ -26,6 +26,9 @@ static struct {
   int inLen[FRL_Q], inHead, inCount;
   int frames;
   const char *why;
+  bool held, aiHave, resultReady;
+  int outcome, aiSent;
+  uint8_t seqOut;
 } frl;
 
 static uint32_t frl_r32(uint32_t a) { return (uint32_t)core->busRead32(core, a); }
@@ -128,7 +131,7 @@ static void frl_link_player(int index, const uint8_t *name, int gender, uint32_t
 
 /* Into the battle, from the free field. [ai]: the opponents' six (gEnemyParty's order: the second AI's three, then the
  * first's), the same bytes on both games. 1 = begun. */
-static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGender, uint32_t partnerOt, const uint8_t ai[600]) {
+static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGender, uint32_t partnerOt, const uint8_t *ai, bool held) {
   if (frl.active) {
     frl.why = "already";
     return 0;
@@ -151,7 +154,14 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl.master = master;
   frl.ctrlSet = frl.ended = false;
   frl.frames = 0;
-  memcpy(frl.ai, ai, sizeof frl.ai);
+  frl.held = held;
+  frl.aiHave = ai != NULL;
+  frl.aiSent = master ? 0 : 3; /* the host sends the opponents' six first (three blocks), the partner waits for them */
+  frl.resultReady = false;
+  frl.outcome = 0;
+  frl.seqOut = 0;
+  if (ai)
+    memcpy(frl.ai, ai, sizeof frl.ai);
   frl_get(FRL_gPlayerParty, frl.backup, sizeof frl.backup);
   frl.partyCount = frl_r8(FRL_gPlayerPartyCount);
   /* the bridge's RAM */
@@ -183,11 +193,13 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   frl_w32(FRL_gLinkCallback, 0);
   frl_call(FRL_SaveLinkPlayers, 2, 0);
   frl_w32(FRL_gBattleTypeFlags, FRL_BATTLE_TYPE);
-  frl_w16(FRL_gTrainerBattleOpponent_A, 1);
-  frl_call(FRL_CleanupOverworldWindowsAndTilemaps, 0, 0);
-  frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u); /* savedCallback */
-  frl_call(FRL_PlayBattleBGM, 0, 0);
-  frl_call(FRL_SetMainCallback2, FRL_CB2_InitBattle | 1u, 0);
+  if (!held) { /* from the field; a held battle start goes on into CB2_InitBattle itself, with its trainer's end */
+    frl_w16(FRL_gTrainerBattleOpponent_A, 1);
+    frl_call(FRL_CleanupOverworldWindowsAndTilemaps, 0, 0);
+    frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u); /* savedCallback */
+    frl_call(FRL_PlayBattleBGM, 0, 0);
+    frl_call(FRL_SetMainCallback2, FRL_CB2_InitBattle | 1u, 0);
+  }
   frl.active = true;
   frl.why = "";
   return 1;
@@ -209,6 +221,8 @@ static void frl_virtual_slots(void) {
   } else if (cb2 == FRL_CB2_HandleStartMultiBattle && state == 2) {
     frl_get(FRL_gBlockRecvBuffer, blk[0], FRL_BLOCK); /* the host's header: the same version, the master stays 0 */
     memcpy(blk[1], blk[0], FRL_BLOCK);
+  } else if ((state == 4 || state == 8) && !frl.aiHave) {
+    return; /* the host's opponents not here yet */
   } else if (cb2 == FRL_CB2_HandleStartMultiBattle && state == 4) {
     memcpy(blk[0], frl.ai + 3 * FRL_MON, 2 * FRL_MON); /* link id 1: gEnemyParty + 3 */
     memcpy(blk[1], frl.ai, 2 * FRL_MON);               /* link id 3: gEnemyParty */
@@ -278,6 +292,7 @@ static void frl_tick(void) {
   }
   if (frl_r8(FRL_RAM + 3) && (frl_r32(FRL_gMain + 4) & ~1u) != FRL_BattleMainCB2) {
     frl.ended = true;
+    frl.outcome = frl_r8(FRL_gBattleOutcome) & 0x7F;
     frl_finish();
   }
 }
@@ -305,6 +320,155 @@ static int frl_give(const uint8_t *p, int n) {
   return 1;
 }
 
+/* ---- the coop_api for Unbound (pd_coop_battle.inc's offer / join flow; the trades stay pd_coop_frlg.inc's) ---- */
+
+#define FRL_BUILD_PARTY 0x089C7EBCu      /* CFRU's BuildTrainerPartySetup (CB2_InitBattleInternal's hook at 0x0800FF7C) */
+#define FRL_BUILD_PARTY_HEAD 0xF8C6F025u /* the hook's `bl BuildTrainerPartySetup` at 0x089A2D2C, checked (this release's) */
+#define FRL_Task_BattleStart 0x0807F620u
+
+static int ub_task_battle_start(void) {
+  for (uint32_t t = 0; t < 16; t++) {
+    uint32_t task = 0x03005090u + t * 0x28u;
+    if (frl_r8(task + 4) && (frl_r32(task) & ~1u) == FRL_Task_BattleStart)
+      return (int)t;
+  }
+  return -1;
+}
+
+static int ub_install(struct mCore *c) { (void)c; return frl_install(); }
+static const char *ub_refused(void) { return frl.why ? frl.why : ""; }
+static int ub_link_install(struct mCore *c, pk_coop_call_fn f) { (void)c, (void)f; return frl_install(); }
+
+/* A trainer battle on its way (its transition running, Task_BattleStart): held while the partner is asked. */
+static int ub_host_hold(struct mCore *c) {
+  (void)c;
+  if (frl.active || !frlgCfru)
+    return 0;
+  uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
+  return ub_task_battle_start() >= 0 && (flags & 0x08u) && !(flags & 0x02u) ? 1 : 0;
+}
+static int ub_join_kind(struct mCore *c) { return ub_host_hold(c) ? 3 : 0; } /* SINGLE: one trainer, shared out */
+static void ub_join_trainers(struct mCore *c, int *t) {
+  (void)c;
+  t[0] = frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8;
+  t[1] = 0;
+}
+
+/* The host: the held trainer battle's opponents built (CFRU's own party setup, as the battle would), shared out between the
+ * two AI players, then the link battle in its place (the battle start goes on into it, with the trainer's own end). */
+static int ub_host_go(struct mCore *c, const struct pk_coop_link_setup *s) {
+  (void)c;
+  if (frl_r32(0x089A2D2Cu) != FRL_BUILD_PARTY_HEAD) {
+    frl.why = "party setup";
+    return 0;
+  }
+  for (uint32_t b = 0; b < 6 * FRL_MON; b++)
+    frl_w8(FRL_gEnemyParty + b, 0);
+  frl_call(FRL_BUILD_PARTY, 0, 0);
+  static uint8_t built[6 * FRL_MON], ai[6 * FRL_MON];
+  frl_get(FRL_gEnemyParty, built, sizeof built);
+  int n = 0;
+  while (n < 6 && (built[n * FRL_MON + 0x20] | built[n * FRL_MON + 0x21]))
+    n++;
+  if (!n) {
+    frl.why = "no party";
+    return 0;
+  }
+  memset(ai, 0, sizeof ai);
+  if (n > 3 || (frl_r32(FRL_gBattleTypeFlags) & 0x8000u)) {
+    memcpy(ai, built, sizeof ai); /* six, or two trainers' three each: as built */
+  } else {                        /* one trainer's three or fewer: in turn to the left foe and the right one */
+    int l = 0, r = 0;
+    for (int i = 0; i < n; i++)
+      memcpy(ai + ((i & 1) ? 3 + r++ : l++) * FRL_MON, built + i * FRL_MON, FRL_MON);
+  }
+  return frl_begin(true, s->partnerName, s->partnerGender, s->partnerOtId, ai, true);
+}
+
+static int ub_partner_go(struct mCore *c, const struct pk_coop_link_setup *s) {
+  (void)c;
+  return frl_begin(false, s->partnerName, s->partnerGender, s->partnerOtId, NULL, false);
+}
+
+/* The wire: [kind][seq][u16 size][bytes]; kind 1 a game's block, 2 the host's opponents (u8 part, 200 bytes). */
+static int ub_take(struct mCore *c, uint8_t *out, int cap) {
+  (void)c;
+  if (!frl.active || cap < 4 + FRL_BLOCK)
+    return 0;
+  int n;
+  if (frl.aiSent < 3) {
+    out[4] = (uint8_t)frl.aiSent;
+    memcpy(out + 5, frl.ai + frl.aiSent * 2 * FRL_MON, 2 * FRL_MON);
+    n = 1 + 2 * FRL_MON;
+    out[0] = 2;
+    frl.aiSent++;
+  } else {
+    n = frl_take(out + 4, cap - 4);
+    if (n <= 0)
+      return 0;
+    out[0] = 1;
+  }
+  out[1] = frl.seqOut++;
+  put16(out + 2, n);
+  return 4 + n;
+}
+
+static int ub_give(struct mCore *c, const uint8_t *p, int n) {
+  (void)c;
+  if (n < 4 || get16(p + 2) != n - 4)
+    return 1; /* malformed: dropped */
+  if (p[0] == 2) {
+    if (n - 4 == 1 + 2 * FRL_MON && p[4] < 3) {
+      memcpy(frl.ai + p[4] * 2 * FRL_MON, p + 5, 2 * FRL_MON);
+      if (p[4] == 2)
+        frl.aiHave = true;
+    }
+    return 1;
+  }
+  return frl_give(p + 4, n - 4);
+}
+
+static int ub_state(struct mCore *c) {
+  (void)c;
+  if (frl.ended)
+    return PK_COOP_LINK_ENDED;
+  if (!frl.active)
+    return PK_COOP_LINK_IDLE;
+  return frl_r8(FRL_gMain + 0x439) & 2 ? PK_COOP_LINK_BATTLE : PK_COOP_LINK_SETUP;
+}
+static void ub_tick(struct mCore *c) { (void)c; } /* frl_tick runs after every frame (cb_after_frame) */
+static int ub_bad_blocks(uint8_t *p, int n) { (void)p, (void)n; return 0; }
+static void ub_leave(struct mCore *c, int blackout) {
+  (void)c, (void)blackout;
+  if (frl.active)
+    frl_finish();
+}
+/* The result once back on the field: [0] 1, [1] the outcome, the rest 0 (the host's trainer flag and prize are its own
+ * script's: CB2_EndTrainerBattle). */
+static int ub_result(struct mCore *c, uint8_t *out, int cap) {
+  if (!frl.ended || frl.active || cap < PK_COOP_LINK_RESULT_SIZE || !frlg_free_field(c))
+    return 0;
+  memset(out, 0, PK_COOP_LINK_RESULT_SIZE);
+  out[0] = 1;
+  out[1] = (uint8_t)frl.outcome;
+  return PK_COOP_LINK_RESULT_SIZE;
+}
+static void ub_result_clear(struct mCore *c) { (void)c; frl.ended = false; }
+static void ub_reset(struct mCore *c) {
+  (void)c;
+  if (frl.active)
+    frl_finish();
+  frl.ended = false;
+}
+static int ub_caught(struct mCore *c, uint8_t *p) { (void)c, (void)p; return 0; }
+static int ub_white_out(struct mCore *c) { (void)c; return -1; }
+
+static struct coop_api COOP_UB = {ub_install, ub_refused, ub_link_install, ub_refused, ub_take, ub_give, ub_state, ub_tick,
+             ub_bad_blocks, ub_leave, ub_result, ub_result_clear, ub_reset, ub_caught, ub_host_hold, ub_host_go,
+             ub_partner_go, frlg_free_field, ub_join_kind, ub_join_trainers, frlg_partner_free, frlg_give_mon,
+             frlg_save_game, ub_white_out, frlg_set_call, frlg_set_cap, frlg_story_arm, frlg_no, frlg_story_go, frlg_minus,
+             frlg_void, frlg_minus, frlg_trade_mon, frlg_evolve_trade, 0, 0, 0, 0, 0, 0x1200u, 0xF20u, 1};
+
 #ifdef PD_COOP_TEST
 /* The two-game test: begin with the opponents taken from this game's own first three (both games the same save). */
 RETRO_API int retro_pd_test_frl_begin(int master) {
@@ -325,7 +489,7 @@ RETRO_API int retro_pd_test_frl_begin(int master) {
     put32(v, FRL_ENTRY_DBG18);
     pk_cheats_patch(core, 0x08250A34u + 18 * 4, e2, 4, 0x08250A34u + 18 * 4, v, 4);
   }
-  int r = frl_begin(master != 0, name, 0, 0x12345678u, ai);
+  int r = frl_begin(master != 0, name, 0, 0x12345678u, ai, false);
   for (uint32_t i = 0; r && i < 3 && getenv("PD_FRL_WEAK"); i++) /* the players' side strong (the party comes back after) */
     for (uint32_t o = 0x56; o <= 0x62; o += 2)
       frl_w16(FRL_gPlayerParty + i * FRL_MON + o, 999);
@@ -337,5 +501,32 @@ RETRO_API int retro_pd_test_frl_give(const uint8_t *p, int n) { return frl_give(
 RETRO_API int retro_pd_test_frl_state(void) {
   return (frl.active ? 1 : 0) | (frl.ended ? 2 : 0) | (frl.ctrlSet ? 4 : 0) | frl_r8(FRL_gBattleCommunication) << 4 |
          (int)((frl_r32(FRL_gMain + 4) & 0xFFFFFu) << 12);
+}
+#endif
+
+#ifdef PD_COOP_TEST
+/* The test build: a trainer's party built as the host will build it (CFRU's party setup, from the field). */
+RETRO_API int retro_pd_test_frl_party(int trainer, uint16_t out[6]) {
+  uint32_t flags = frl_r32(FRL_gBattleTypeFlags);
+  uint16_t opp = (uint16_t)(frl_r8(FRL_gTrainerBattleOpponent_A) | frl_r8(FRL_gTrainerBattleOpponent_A + 1) << 8);
+  frl_w32(FRL_gBattleTypeFlags, 0x08u);
+  frl_w16(FRL_gTrainerBattleOpponent_A, (uint16_t)trainer);
+  uint32_t r = frl_call(0x089C7EBCu, 0, 0); /* BuildTrainerPartySetup (CB2_InitBattleInternal's hook) */
+  for (int i = 0; i < 6; i++)
+    out[i] = (uint16_t)(frl_r8(FRL_gEnemyParty + (uint32_t)i * FRL_MON + 0x20) | frl_r8(FRL_gEnemyParty + (uint32_t)i * FRL_MON + 0x21) << 8);
+  frl_w32(FRL_gBattleTypeFlags, flags);
+  frl_w16(FRL_gTrainerBattleOpponent_A, opp);
+  return (int)r;
+}
+#endif
+
+#ifdef PD_COOP_TEST
+/* The test build: a trainer battle starting as a trainer's script starts one (Task_BattleStart, its transition), its end the
+ * wild one's (no script waits for it here). */
+RETRO_API int retro_pd_test_frl_fake_trainer(int trainer) {
+  frl_w32(FRL_gBattleTypeFlags, 0x08u);
+  frl_w16(FRL_gTrainerBattleOpponent_A, (uint16_t)trainer);
+  frl_w32(FRL_gMain + 8, FRL_CB2_EndWildBattle | 1u);
+  return (int)frl_call(0x0807F690u, 0, 0); /* CreateBattleStartTask(transition 0, song 0) */
 }
 #endif

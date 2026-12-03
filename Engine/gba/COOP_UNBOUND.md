@@ -77,11 +77,21 @@ function is hooked too (LINKOPPDONE): on the host the AI keeps its own controlle
 and each player's party comes back with its three as the battle left them. The animation "hang" was the test's: its
 first move did nothing to a Flying foe, so the battle never ended.
 
+**Step 3: the offer / join flow.** Unbound has its own coop_api (COOP_UB, pd_coop_fr_link.inc), and
+pd_coop_battle.inc's flow drives it as it drives Emerald's:
+- A trainer battle starting on the host (Task_BattleStart, its transition) is held and offered to a partner nearby
+  (kind SINGLE: one trainer).
+- On a yes, the host builds the trainer's party with CFRU's own BuildTrainerPartySetup and shares it out between the
+  two AI players. It sends that party to the partner ahead of the game's blocks, and lets the battle start go on into
+  the link battle.
+- The partner joins from its field.
+- Tested with two games and the real flow (offer, prompt, JOIN): a level 82 trainer's team on both screens.
+
 **Next:**
-- The real trainers: CFRU's CreateNPCTrainerParty on the host, the parties sent with the offer. Then the AI
-  trainers' names and pictures, and the trainer flag and prize on the host.
-- Plugging it into pd_coop_battle.inc's offer / join flow (COOP_FRLG's battle calls).
-- Wild battles, EXP, catching.
+- The end with a trainer's script: CB2_EndTrainerBattle on the host. A loss currently whites both players out.
+- The AI trainers' names and pictures on the partner's screen.
+- Wild battles (LINK without TRAINER), EXP, catching.
+- The A menu's FIGHT TOGETHER.
 
 Test (the test build, -DPD_COOP_TEST): two processes each load the core and call retro_pd_test_frl_begin(master).
 They pass the blocks retro_pd_test_frl_take gives to the other's retro_pd_test_frl_give, then press A in battle.

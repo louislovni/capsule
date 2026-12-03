@@ -124,6 +124,8 @@ static struct coop_api COOP_FRLG = {frlg_no, frlg_refused, frlg_link_install, fr
              frlg_set_call, frlg_set_cap, frlg_story_arm, frlg_no, frlg_story_go, frlg_minus, frlg_void, frlg_minus,
              frlg_trade_mon, frlg_evolve_trade, 0, 0, 0, 0, 0, 0x1200u, 0xF20u, 0};
 
+static struct coop_api COOP_UB; /* pd_coop_fr_link.inc */
+
 /* Retail English and French Emerald (their SHA-1s: the bridge's addresses are those carts'), and for trades only English
  * FireRed / LeafGreen 1.0 and French FireRed. */
 static const struct coop_api *cb_api(void) {
@@ -137,10 +139,11 @@ static const struct coop_api *cb_api(void) {
   for (size_t i = 0; i <= sizeof FRLG_CARTS / sizeof FRLG_CARTS[0]; i++)
     if (i == sizeof FRLG_CARTS / sizeof FRLG_CARTS[0] ? frlgCfru : !strcmp(game.sha1, FRLG_CARTS[i].sha1)) {
       frlg = i == sizeof FRLG_CARTS / sizeof FRLG_CARTS[0] ? frlg_unbound() : &FRLG_CARTS[i];
-      COOP_FRLG.battleMoves = frlg->gBattleMoves;
-      COOP_FRLG.party = frlg->gPlayerParty, COOP_FRLG.partyCount = frlg->gPlayerPartyCount;
-      COOP_FRLG.sb1Ptr = frlg->gSaveBlock1Ptr, COOP_FRLG.sb2Ptr = frlg->gSaveBlock2Ptr;
-      return &COOP_FRLG;
+      struct coop_api *a = frlgCfru ? &COOP_UB : &COOP_FRLG; /* Unbound: its joined battles too (pd_coop_fr_link.inc) */
+      a->battleMoves = frlg->gBattleMoves;
+      a->party = frlg->gPlayerParty, a->partyCount = frlg->gPlayerPartyCount;
+      a->sb1Ptr = frlg->gSaveBlock1Ptr, a->sb2Ptr = frlg->gSaveBlock2Ptr;
+      return a;
     }
   return NULL;
 }
@@ -237,7 +240,8 @@ static bool cb_decode(int type, const uint8_t *p, int n, struct cb_msg *m) {
     m->kind = b[0], m->trainerA = get16(b + 1), m->trainerB = get16(b + 3), m->species = get16(b + 5);
     memcpy(m->name, b + 7, CB_NAME);
     m->gender = b[15], m->otId = get32(b + 16);
-    if (m->kind < 1 || m->kind > 4 || m->trainerA >= CB_TRAINERS || m->trainerB >= CB_TRAINERS)
+    if (m->kind < 1 || m->kind > 4 || m->trainerA >= (frlgCfru ? 0x1000 : CB_TRAINERS) ||
+        m->trainerB >= (frlgCfru ? 0x1000 : CB_TRAINERS)) /* Unbound: more trainers than Emerald */
       return false;
     if ((m->kind == 1 && (m->trainerA || m->trainerB)) || (m->kind == 2 && (!m->trainerA || !m->trainerB)) ||
         (m->kind == 3 && (!m->trainerA || m->trainerB)) || (m->kind == 4 && !m->trainerA))
@@ -1066,6 +1070,10 @@ static void cb_offered(const struct cb_msg *m) {
   }
   bool busy = cb.phase != CBP_IDLE || lb.pumping || !api || !api->partner_free(core);
   if (busy || !cb.ready) {
+    char t[96];
+    snprintf(t, sizeof t, "offer refused: phase %d pumping %d free %d ready %d", cb.phase, lb.pumping,
+             api ? api->partner_free(core) : -1, cb.ready);
+    cb_log(t);
     cb_send_cancel(m->id, CB_BUSY);
     return;
   }
@@ -1158,7 +1166,7 @@ static int cb_story_at(int *trainer, bool *beaten) {
   if (!pk_partner_self(core, self) || !self[PK_PARTNER_SELF_VALID])
     return 0;
   const struct coop_api *api = cb_api();
-  if (!api || !api->battles)
+  if (!api || !api->battles || frlgCfru)
     return 0; /* the spots are Emerald's maps */
   int tx = self[PK_PARTNER_SELF_FX] / 16 - 7, ty = self[PK_PARTNER_SELF_FY] / 16 - 7;
   for (size_t i = 0; i < sizeof CB_STORY_SPOTS / sizeof CB_STORY_SPOTS[0]; i++) {
