@@ -725,47 +725,71 @@ const game = (() => {
   return { canvas, connect, disconnect, keyLabel };
 })();
 
-// Plein écran (F11, anywhere, the menu's "Plein écran" or the "Grand écran" button): the window over the whole screen,
-// without Windows's title bar; in a game, the game alone
-// in it, its picture widened to the screen's shape (the core lays its view out for the slot).
-// The same again to come back.
+// Two things apart:
+// - Plein écran (F11, anywhere, or the menu's "Plein écran"): the window over the whole screen, without Windows's title
+//   bar, the interface as it is (the team, the assistant beside the game). Kept for the next start.
+// - Grand écran (its button, in a game): the game alone in the window, its picture widened to the screen's shape (the
+//   core lays its view out for the slot), the window in full screen while it lasts. F11 (or the game's end) comes back
+//   to the interface, the window as it was before.
 let full = false;
+let big = false, fullBeforeBig = false;
 let bigHintTimer = 0;
 function bigAllowed() {
   return window.capsuleView === "play" && !!state && !!state.playing && !!(state.embedded || state.inPage);
 }
+function hint(text) {
+  const h = $("bigHint");
+  clearTimeout(bigHintTimer);
+  h.textContent = text;
+  h.classList.add("on");
+  bigHintTimer = setTimeout(() => h.classList.remove("on"), 2500);
+}
 function drawBig() {
-  const on = full && bigAllowed();
+  const on = big && bigAllowed();
   if (document.body.classList.contains("biggame") === on) return;
   document.body.classList.toggle("biggame", on);
   sendSlot();
 }
-function setFull(on) {
+function setFull(on, quiet) {
   on = !!on;
   if (on === full) return;
   full = on;
   api("/api/fullscreen", { on: on ? "1" : "0" }).catch(() => {});
-  // kept for the next start: Capsule opens as it was left (the menu's "Plein écran", F11)
-  try { localStorage.setItem("capsuleFull", on ? "1" : "0"); } catch (e) {}
   const fb = $("fullBtn");
   fb.classList.toggle("on", on);
   fb.setAttribute("aria-pressed", on ? "true" : "false");
   fb.textContent = on ? "Quitter le plein écran" : "Plein écran";
-  const hint = $("bigHint");
-  clearTimeout(bigHintTimer);
-  hint.classList.toggle("on", on);
-  if (on) bigHintTimer = setTimeout(() => hint.classList.remove("on"), 2500);
+  if (on && !quiet) hint("F11 pour quitter le plein écran · Alt F4 pour fermer");
+}
+function keepFull(on) {
+  setFull(on);
+  try { localStorage.setItem("capsuleFull", on ? "1" : "0"); } catch (e) {}
+}
+function setBig(on) {
+  on = !!on && bigAllowed();
+  if (on === big) return;
+  big = on;
+  if (on) {
+    fullBeforeBig = full;
+    setFull(true, true);
+    hint("F11 pour revenir à l'interface");
+  } else {
+    setFull(fullBeforeBig, true);
+  }
   drawBig();
 }
-$("playBig").onclick = () => setFull(true);
-$("fullBtn").onclick = () => setFull(!full);
-try { if (localStorage.getItem("capsuleFull") === "1") setFull(true); } catch (e) {}
+$("playBig").onclick = () => setBig(true);
+$("fullBtn").onclick = () => keepFull(!full);
+try { if (localStorage.getItem("capsuleFull") === "1") setFull(true, true); } catch (e) {}
 document.addEventListener("keydown", (e) => {
   if (e.code !== "F11") return;
   e.preventDefault();
-  if (!e.repeat) setFull(!full);
+  if (e.repeat) return;
+  if (big) setBig(false);
+  else keepFull(!full);
 });
 setInterval(() => {
-  $("playBig").hidden = !bigAllowed() || full;
-  drawBig(); // a game started or ended while in full screen
+  if (big && !bigAllowed()) setBig(false); // the game ended, or another view
+  $("playBig").hidden = !bigAllowed() || big;
+  drawBig();
 }, 300);
