@@ -204,6 +204,7 @@ static int frl_begin(bool master, const uint8_t partnerName[8], int partnerGende
   for (uint32_t b = 0; b < 8; b++)
     frl_w8(FRL_RAM + b, 0);
   frl_w8(FRL_RAM + 0x20, 0); /* no catch */
+  frl_w8(FRL_RAM + 0x0C, 0); /* not one trainer (yet) */
   frl.partnerOt = partnerOt;
   frl_w8(FRL_RAM + 0, 1);
   frl_w8(FRL_RAM + 1, master ? 0 : 1);
@@ -358,6 +359,9 @@ static void frl_trainer_in(int trainer) {
   }
   if (trainer <= 0)
     return;
+  frl_w8(FRL_RAM + 0x0C, 1); /* one trainer: one picture (coop_link_fr.s: link_trainer_one) */
+  if (frl.master)
+    frl_opt_in(FRL_OPP_COMMANDS + 7 * 4, FRL_OPP_DRAWTRAINERPIC, FRL_ENTRY_TRAINERPIC_HOST);
   for (size_t i = 0; i < sizeof FRL_TRAINER_TEXTS / sizeof FRL_TRAINER_TEXTS[0]; i++)
     frl_opt_in(FRL_TRAINER_TEXTS[i].addr, FRL_TRAINER_TEXTS[i].link, FRL_TRAINER_TEXTS[i].trainer);
 }

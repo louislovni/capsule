@@ -359,9 +359,51 @@ link_entry_TRAINERPIC:
     ldr r1, =FRL_gBattlerControllerFuncs
     ldr r2, =FRL_LINKOPP_COMPLETE_ON_SPRITE + 1
     str r2, [r1, r0]
+    bl link_trainer_one
     pop {r0}
     bx r0
 7:  bx r3
+
+@ The host's (the AI's own opponent controller): CFRU's, then one picture for one trainer.
+    .global link_entry_TRAINERPIC_HOST
+    .thumb_func
+link_entry_TRAINERPIC_HOST:
+    push {lr}
+    ldr r3, =FRL_OpponentHandleDrawTrainerPic + 1
+    bl 8f
+    bl link_trainer_one
+    pop {r0}
+    bx r0
+8:  bx r3
+
+@ One trainer for both AI players (RAM+0x0C): one picture, centred - the left one's (battler 1) at x 176, where a
+@ single trainer stands, the right one's (battler 3) hidden.
+link_trainer_one:
+    ldr r0, =FRL_RAM + 0x0C
+    ldrb r0, [r0]
+    cmp r0, #0
+    beq 9f
+    ldr r0, =FRL_gActiveBattler
+    ldrb r0, [r0]
+    ldr r1, =FRL_gBattlerSpriteIds
+    ldrb r1, [r1, r0]
+    movs r2, #0x44
+    muls r1, r2
+    ldr r2, =FRL_gSprites
+    adds r1, r1, r2
+    cmp r0, #1
+    bne 1f
+    movs r2, #176
+    strh r2, [r1, #0x20]                @ pos1.x
+    b 9f
+1:  cmp r0, #3
+    bne 9f
+    adds r1, #0x3E
+    ldrb r2, [r1]
+    movs r3, #4                         @ invisible
+    orrs r2, r3
+    strb r2, [r1]
+9:  bx lr
 
 @ Who threw the ball: the battler whose action this is (gBattlerByTurnOrder[gCurrentTurnActionNumber]; not gBattlerAttacker,
 @ which the catch's EXP and level-ups leave on another battler). r0 = 0 the host's, 2 the partner's.

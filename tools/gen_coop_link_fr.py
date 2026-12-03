@@ -21,7 +21,7 @@ DATA = ["gBlockRecvBuffer", "gBlockReceivedStatus", "gReceivedRemoteLinkPlayers"
         "gLinkCallback", "gWirelessCommType", "gSavedLinkPlayerCount", "gBattleStruct", "gBattleControllerExecFlags",
         "gBattleMainFunc", "gBattlerPositions", "gBattlerPartyIndexes", "gActiveBattler", "gBattleBufferA", "gBattlescriptCurrInstr", "gLeveledUpInBattle", "gSpecialVar_ItemId",
         "gBattlerTarget", "gBattlerByTurnOrder", "gCurrentTurnActionNumber", "gTasks", "gPlayerAvatar", "gSpecialVar_0x8004",
-        "gSpecialVar_0x8005", "gMoveToLearn", "gCB2_AfterEvolution"]
+        "gSpecialVar_0x8005", "gMoveToLearn", "gCB2_AfterEvolution", "gBattlerSpriteIds", "gSprites"]
 FUNCS = ["CB2_PreInitMultiBattle", "CB2_HandleStartMultiBattle", "CB2_InitBattle", "SetControllerToOpponent",
          "SetMainCallback2", "CleanupOverworldWindowsAndTilemaps", "SaveLinkPlayers", "PlayBattleBGM", "CB2_EndWildBattle",
          "CB2_EndTrainerBattle", "CB2_Overworld", "BattleMainCB2", "ArePlayerFieldControlsLocked", "OpponentBufferRunCommand", "PrepareBufferDataTransferLink", "LinkOpponentBufferRunCommand", "Cmd_drawlvlupbox", "Cmd_handlelearnnewmove", "SanitizeItemId", "BattleUseFunc_PokeBallEtc",
@@ -81,7 +81,9 @@ def main(elf, rom_path):
             # the link opponent's command table (sLinkOpponentBufferCommands) and its DRAWTRAINERPIC entry, and that
             # controller's CompleteOnBattlerSpriteCallbackDummy (a static name FireRed has seven of)
             "LINKOPP_COMMANDS": 0x08250B20, "LINKOPP_DRAWTRAINERPIC": rom32(0x08250B20 + 7 * 4),
-            "LINKOPP_COMPLETE_ON_SPRITE": 0x0803A6D4}
+            "LINKOPP_COMPLETE_ON_SPRITE": 0x0803A6D4,
+            # the opponent controller's (sOpponentBufferCommands) DRAWTRAINERPIC entry
+            "OPP_COMMANDS": 0x08250A34, "OPP_DRAWTRAINERPIC": rom32(0x08250A34 + 7 * 4)}
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "a.s")
         with open(src, "w") as f:
@@ -121,7 +123,7 @@ def main(elf, rom_path):
     L.append("};")
     for n, v in cfru.items():
         L.append("#define FRL_%s 0x%08Xu  /* Unbound's own */" % (n, v))
-    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC"):
+    for e in ("LVLBOX", "LEARN", "CATCH_DEX", "CATCH_GIVE", "TRAINERPIC", "TRAINERPIC_HOST"):
         L.append("#define FRL_ENTRY_%s 0x%08Xu" % (e, entries["link_entry_" + e] | 1))
     for sc in ("GROW_LEARNED", "GROW_ASK", "GROW_FORGOT"):
         L.append("#define FRL_SCRIPT_%s 0x%08Xu" % (sc, entries["link_script_" + sc.lower()]))

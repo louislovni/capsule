@@ -151,6 +151,9 @@ players ("Tu es défié par AI et AI !", the player's own sprite on the partner'
   the link text: "Tu es défié par Boss Zeph !", "Boss Zeph envoie Flambusard et Fulguris !", "Tu as battu Boss Zeph !".
 - The partner's gTrainerBattleOpponent_A is the host's trainer for the battle, and its link opponents' DRAWTRAINERPIC
   (sLinkOpponentBufferCommands' entry) is CFRU's opponent one, the trainer's picture (coop_link_fr.s: TRAINERPIC).
+- One trainer shared out between the two AI players is drawn once, where a single trainer stands: after each
+  DRAWTRAINERPIC (the host's opponent controller's entry too: TRAINERPIC_HOST), battler 1's picture goes to x 176 and
+  battler 3's is hidden (coop_link_fr.s: link_trainer_one, RAM+0x0C set by frl_trainer_in).
 - The AI players' link names (the VS screen) are the trainer's name (7 letters). In a wild join they are blank, and the
   end's "Joueur a battu / a perdu contre AI et AI" is an empty message.
 
