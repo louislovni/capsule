@@ -66,10 +66,10 @@ enum CapsuleTheme {
         return Tint(r: 0.55, g: 0.75, b: 0.5)
     }
 
-    /// "Sauvé il y a 3 min", "Sauvé le 17 nov.", or "Pas encore de sauvegarde".
+    /// "Sauvé il y a 3 min", "Sauvé le 17 nov.", or "Jamais sauvé".
     static func savedLine(_ url: URL, now: Date = Date()) -> String {
         guard let date = Storage.modificationDate(of: url) else {
-            return "Pas encore de sauvegarde"
+            return "Jamais sauvé"
         }
         let seconds = now.timeIntervalSince(date)
         if seconds < 60 { return "Sauvé à l'instant" }

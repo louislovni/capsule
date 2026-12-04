@@ -28,7 +28,8 @@ struct SyncBadge: View {
             .foregroundStyle(cloud.lastFailed && !cloud.syncing ? Color.orange : Color.capsuleCream.opacity(0.75))
             .padding(.horizontal, 10)
             .frame(height: 26)
-            .background(Color.capsulePanel, in: Capsule())
+            .background(Color.black.opacity(0.28), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.08), lineWidth: 1))
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Ouvre le compte et la synchronisation")

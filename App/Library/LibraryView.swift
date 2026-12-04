@@ -236,7 +236,7 @@ struct LibraryView: View {
                 .padding(.top, 6)
                 HStack(spacing: 10) {
                     NavigationLink(value: Route.compat) {
-                        pill("checklist", "Jeux compatibles")
+                        pill("checklist", "Compatibilité")
                     }
                     Button {
                         patching = PatchRequest(patch: nil)
@@ -405,6 +405,8 @@ struct LibraryView: View {
     private func pill(_ icon: String, _ title: String) -> some View {
         Label(title, systemImage: icon)
             .font(.system(size: 15, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .foregroundStyle(Color.capsuleCream)
             .padding(.horizontal, 18)
             .frame(height: 48)
