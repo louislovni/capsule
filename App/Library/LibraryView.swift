@@ -29,6 +29,13 @@ struct LibraryView: View {
     @State private var launchStep = 0
     @State private var launchClipped = false
     @Namespace private var cartridges
+    /// The home screen's dark gradient (Backdrop.swift), kept on the phone.
+    @AppStorage("capsuleBackdrop") private var backdropRaw = Backdrop.auto.rawValue
+    private var backdrop: Binding<Backdrop> {
+        Binding(get: { Backdrop(rawValue: backdropRaw) ?? .auto }, set: { backdropRaw = $0.rawValue })
+    }
+    /// Auto's colour: the first game's.
+    private var homeTint: Tint? { library.games.first.map { CapsuleTheme.tint(for: $0) } }
 
     struct PatchRequest: Identifiable {
         let id = UUID()
@@ -197,13 +204,16 @@ struct LibraryView: View {
                 if library.games.isEmpty {
                     emptyCard
                 }
-                ForEach(library.games) { game in
-                    GameCard(game: game, tilt: tilt, cartridges: cartridges, launching: launching == game,
-                             play: { launch(game) },
-                             openBank: { transferGame = game },
-                             history: { historyGame = game },
-                             deleteSave: { pendingSaveDelete = game },
-                             delete: { pendingDelete = game })
+                // Two games a row: more of them at once.
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                    ForEach(library.games) { game in
+                        GameCard(game: game, tilt: tilt, cartridges: cartridges, launching: launching == game,
+                                 play: { launch(game) },
+                                 openBank: { transferGame = game },
+                                 history: { historyGame = game },
+                                 deleteSave: { pendingSaveDelete = game },
+                                 delete: { pendingDelete = game })
+                    }
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                     NavigationLink(value: Route.dexStore) {
@@ -244,6 +254,8 @@ struct LibraryView: View {
                     }
                 }
                 .buttonStyle(SquishStyle())
+                BackdropPicker(selection: backdrop, tint: homeTint)
+                    .padding(.top, 6)
                 Text("Capsule \(Self.version)")
                     .smallCaps(.capsuleCream, opacity: 0.35)
                     .frame(maxWidth: .infinity)
@@ -252,7 +264,7 @@ struct LibraryView: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 30)
         }
-        .background(Color.capsuleBlack.ignoresSafeArea())
+        .background(BackdropView(backdrop: backdrop.wrappedValue, tint: homeTint))
         .overlay { launchOverlay }
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { tilt.start() }
@@ -397,8 +409,8 @@ struct LibraryView: View {
             .padding(.horizontal, 18)
             .frame(height: 48)
             .frame(maxWidth: .infinity)
-            .background(Color.capsulePanel, in: Capsule())
-            .overlay(Capsule().stroke(Color.capsuleCream.opacity(0.08), lineWidth: 1))
+            .background(Color.black.opacity(0.26), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.08), lineWidth: 1))
     }
 
     /// "0.1.36", the number AltStore shows too.
@@ -510,8 +522,8 @@ struct LibraryView: View {
     }
 }
 
-/// A game on the home screen: its cartridge in 3D, when it was last saved, and its buttons; a tap on the
-/// cartridge plays it.
+/// A game on the home screen, half the width: its cartridge in 3D (a tap plays it), when it was last saved, Jouer and
+/// a menu (boxes, saves, delete).
 private struct GameCard: View {
     let game: Game
     /// Passed on to the cartridge, which alone redraws as the phone moves.
@@ -528,7 +540,7 @@ private struct GameCard: View {
     var body: some View {
         let tint = CapsuleTheme.tint(for: game)
         let kind = CartridgeKind(game)
-        VStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 10) {
             ZStack {
                 if launching {
                     // Its place kept while it's out.
@@ -538,32 +550,33 @@ private struct GameCard: View {
                         .matchedGeometryEffect(id: game.id, in: cartridges)
                 }
             }
-            .frame(maxWidth: kind == .wide ? 330 : 230)
-                .padding(.top, 10)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: play)
-                .accessibilityElement()
-                .accessibilityLabel(GameTitles.shared.title(for: game))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction(named: "Jouer", play)
+            .frame(maxWidth: kind == .wide ? .infinity : (kind == .card ? 120 : 100))
+            .frame(maxWidth: .infinity, minHeight: 100, maxHeight: 100)
+            .padding(.top, 6)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: play)
+            .accessibilityElement()
+            .accessibilityLabel(GameTitles.shared.title(for: game))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Jouer", play)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text("\(game.platformLabel)\n\(CapsuleTheme.savedLine(game.saveURL, now: context.date))")
+                    .lineSpacing(3)
+                    .smallCaps(.capsuleCream, opacity: 0.6)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             HStack(spacing: 8) {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    Text("\(game.platformLabel)\n\(CapsuleTheme.savedLine(game.saveURL, now: context.date))")
-                        .lineSpacing(3)
-                        .smallCaps(.capsuleCream, opacity: 0.55)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: 4)
                 Button(action: play) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: "play.fill")
                         Text("Jouer")
                     }
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .frame(height: 44)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
                     .background(
                         LinearGradient(colors: [Color(CardColors.accent(tint).mixed(with: .white, 0.25)), Color(CardColors.accent(tint))],
                                        startPoint: .top, endPoint: .bottom),
@@ -571,39 +584,35 @@ private struct GameCard: View {
                     )
                 }
                 .buttonStyle(SquishStyle())
-                if game.supportsMonTools {
-                    Button(action: openBank) {
-                        GlassCircle(icon: "archivebox")
-                    }
-                    .buttonStyle(SquishStyle())
-                    .disabled(!game.hasSave)
-                    .opacity(game.hasSave ? 1 : 0.5)
-                    .accessibilityLabel("Boîtes et banque")
-                }
                 Menu {
                     menuItems
                 } label: {
-                    GlassCircle(icon: "ellipsis")
+                    GlassCircle(icon: "ellipsis", size: 40)
                 }
                 .accessibilityLabel("Plus")
             }
         }
-        .padding(18)
+        .padding(12)
         .frame(maxWidth: .infinity)
         .background(
             ZStack {
-                Color.capsulePanel
+                Color.black.opacity(0.28)
                 // The game's colour glowing under its cartridge.
-                RadialGradient(colors: [Color(red: tint.r, green: tint.g, blue: tint.b).opacity(0.28), .clear],
-                               center: UnitPoint(x: 0.5, y: 0.35), startRadius: 0, endRadius: 240)
+                RadialGradient(colors: [Color(red: tint.r, green: tint.g, blue: tint.b).opacity(0.32), .clear],
+                               center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 150)
             }
-            .clipShape(RoundedRectangle(cornerRadius: 34, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         )
-        .overlay(RoundedRectangle(cornerRadius: 34, style: .continuous).stroke(Color.capsuleCream.opacity(0.06), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 1))
         .contextMenu { menuItems }
     }
 
     @ViewBuilder private var menuItems: some View {
+        if game.supportsMonTools && game.hasSave {
+            Button(action: openBank) {
+                Label("Boîtes et banque", systemImage: "archivebox")
+            }
+        }
         if game.hasSave || SafetySave.date(for: game) != nil {
             Button(action: history) {
                 Label("Revenir à une sauvegarde", systemImage: "clock.arrow.circlepath")
@@ -653,7 +662,7 @@ private struct HomeTile: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(Color.capsuleCream.opacity(0.06), lineWidth: 1))
+        .background(Color.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 1))
     }
 }

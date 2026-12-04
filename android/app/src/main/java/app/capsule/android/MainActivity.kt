@@ -137,7 +137,10 @@ class MainActivity : ComponentActivity() {
             }
         }
         val list = games ?: emptyList()
-        LazyColumn(Modifier.fillMaxSize().background(Capsule.black).systemBarsPadding(),
+        var backdrop by remember { mutableStateOf(Backdrop.load(this@MainActivity)) }
+        val homeTint = remember(list) { list.firstOrNull()?.let { Capsule.tint(it) } }
+        val drift = rememberDrift()
+        LazyColumn(Modifier.fillMaxSize().background(Capsule.black).backdrop(backdrop, homeTint, drift).systemBarsPadding(),
             contentPadding = PaddingValues(14.dp, 8.dp, 14.dp, 30.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,9 +161,14 @@ class MainActivity : ComponentActivity() {
                         color = Capsule.ink.copy(alpha = 0.75f), fontSize = 15.sp)
                 }
             }
-            items(list, key = { it.file.path }) { game ->
-                GameCard(game, tilt, play = { play(game) }, openBank = { BankActivity.openTransfer(this@MainActivity, game) },
-                    more = { menu = game })
+            // Two games a row: more of them at once.
+            items(list.chunked(2), key = { row -> row.first().file.path }) { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (game in row) Box(Modifier.weight(1f)) {
+                        GameCard(game, tilt, play = { play(game) }, more = { menu = game })
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
             item {
                 val bank = remember(bankVersion) { BankStore.get(this@MainActivity).entries.size }
@@ -184,6 +192,7 @@ class MainActivity : ComponentActivity() {
                             startActivity(Intent(this@MainActivity, FriendsActivity::class.java))
                         }
                     }
+                    BackdropPicker(backdrop, homeTint) { backdrop = it; Backdrop.save(this@MainActivity, it) }
                     SmallCaps("Capsule ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth().padding(top = 16.dp), alpha = 0.35f)
                 }
             }
@@ -193,7 +202,8 @@ class MainActivity : ComponentActivity() {
                 title = { Text(g.title, fontWeight = FontWeight.Black) },
                 text = {
                     Column {
-                        TextButton({ menu = null; BankActivity.openTransfer(this@MainActivity, g) }) { Text("Boîtes et banque", color = Capsule.cream) }
+                        if (library.saveFile(g).isFile)
+                            TextButton({ menu = null; BankActivity.openTransfer(this@MainActivity, g) }) { Text("Boîtes et banque", color = Capsule.cream) }
                         if (library.saveFile(g).isFile)
                             TextButton({ menu = null; erasing = g }) { Text("Supprimer la sauvegarde", color = Capsule.danger) }
                         TextButton({ menu = null; removing = g }) { Text("Supprimer le jeu", color = Capsule.danger) }
@@ -240,31 +250,30 @@ class MainActivity : ComponentActivity() {
         startActivity(Intent(this, GameActivity::class.java).putExtra(GameActivity.EXTRA_ROM, game.file.path))
     }
 
-    /** A game on the home screen: its cartridge, when it was last saved, and its buttons; a tap on the cartridge plays it. */
+    /** A game on the home screen, half the width: its cartridge (a tap plays it), when it was last saved, Jouer and
+     *  the menu (boxes, saves, delete). */
     @Composable
-    private fun GameCard(game: Game, tilt: kotlin.Pair<() -> Float, () -> Float>, play: () -> Unit, openBank: () -> Unit, more: () -> Unit) {
+    private fun GameCard(game: Game, tilt: kotlin.Pair<() -> Float, () -> Float>, play: () -> Unit, more: () -> Unit) {
         val tint = remember(game) { Capsule.tint(game) }
         val kind = CartridgeKind.of(game)
-        val hasSave = remember(game, resumed.value) { library.saveFile(game).isFile }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(34.dp)).background(Capsule.panel)
-            .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.28f), Color.Transparent), radius = 700f))
-            .border(1.dp, Capsule.cream.copy(alpha = 0.06f), RoundedCornerShape(34.dp)).padding(18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            CartridgeFace(game, Modifier.padding(top = 10.dp).widthIn(max = if (kind == CartridgeKind.WIDE) 330.dp else 230.dp)
-                .fillMaxWidth(if (kind == CartridgeKind.WIDE) 1f else 0.7f).squish(play), tilt)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.28f))
+            .background(Brush.radialGradient(listOf(tint.copy(alpha = 0.32f), Color.Transparent), radius = 420f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().height(100.dp).padding(top = 6.dp), contentAlignment = Alignment.Center) {
+                CartridgeFace(game, Modifier.fillMaxWidth(when (kind) { CartridgeKind.WIDE -> 1f; CartridgeKind.TALL -> 0.55f; else -> 0.62f })
+                    .squish(play), tilt)
+            }
+            SmallCaps(Capsule.platform(game) + "\n" + Capsule.savedLine(library.saveFile(game)), Modifier.fillMaxWidth(), alpha = 0.6f)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallCaps(Capsule.platform(game) + "\n" + Capsule.savedLine(library.saveFile(game)), Modifier.weight(1f))
-                Row(Modifier.height(44.dp).clip(CircleShape)
+                Row(Modifier.weight(1f).height(40.dp).clip(CircleShape)
                     .background(Brush.verticalGradient(listOf(Capsule.lighter(Capsule.strong(tint), 0.25f), Capsule.strong(tint))))
-                    .squish(play).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Jouer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    .squish(play), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text("Jouer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
-                Box(Modifier.graphicsLayer { alpha = if (hasSave) 1f else 0.5f }) {
-                    GlassCircle(Icons.Filled.Archive, "Boîtes et banque") { if (hasSave) openBank() }
-                }
-                GlassCircle(Icons.Filled.MoreHoriz, "Plus", onClick = more)
+                GlassCircle(Icons.Filled.MoreHoriz, "Plus", size = 40, onClick = more)
             }
         }
     }
@@ -273,7 +282,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun HomeTile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String, progress: Float?,
                          modifier: Modifier, onClick: () -> Unit) {
-        Column(modifier.heightIn(min = 150.dp).panel(28).squish(onClick).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(modifier.heightIn(min = 150.dp).clip(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.26f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(28.dp)).squish(onClick).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                 if (progress != null) {
                     CircularProgressIndicator(progress = { 1f }, Modifier.fillMaxSize(), color = Capsule.cream.copy(alpha = 0.12f), strokeWidth = 4.dp)
