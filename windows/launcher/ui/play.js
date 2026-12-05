@@ -394,15 +394,28 @@ const game = (() => {
   const DIFFICULTIES = ["Normale", "Difficile", "Extrême"];
   const SEASONS = ["Non", "5e génération (chaque mois)", "Calendrier", "Toujours le printemps", "Toujours l'été",
     "Toujours l'automne", "Toujours l'hiver", "Toutes les 20 minutes", "Selon le lieu"];
+  // look, weatherFx, battleSprites, dsWeather, dynWeather, nature, seasons, follower (options.go's same three)
+  const PRESETS = [
+    ["Performance", [0, false, false, false, false, false, 0, false]],
+    ["Équilibré", [0, true, true, true, false, false, 0, true]],
+    ["Graphismes et effets", [0, true, true, true, true, true, 1, true]],
+  ];
+  let resetArmed = false;
   function optItems() {
     if (!opts) return [];
     const bw = opts.haveBW ? "" : "Mets une cartouche DS de 5e génération dans « roms »";
     const hg = opts.haveHGSS ? "" : "Mets une cartouche DS de 4e génération dans « roms »";
+    // PRÉRÉGLAGE GRAPHIQUE: the phones' three (options.go's "preset"), Personnalisé when changed by hand
+    const now = [opts.look, opts.weatherFx, opts.battleSprites, opts.dsWeather, opts.dynWeather, opts.nature, opts.seasons, opts.follower].join();
+    const preset = PRESETS.findIndex((p) => p[1].join() === now);
     return [
+      { key: "preset", name: "Préréglage graphique", value: preset < 0 ? "Personnalisé" : PRESETS[preset][0],
+        hint: "Le rendu, la météo, les sprites animés et le monstre qui suit d'un coup" },
       { key: "look", name: "Rendu de l'image", value: (LOOKS.find((l) => l[0] === opts.look) || LOOKS[0])[1], hint: fx ? "" : "Demande WebGL 2" },
       { key: "difficulty", name: "Difficulté des dresseurs", value: DIFFICULTIES[opts.difficulty || 0],
         hint: ["Comme le jeu", "IV au maximum, le dresseur ouvre avec son meilleur monstre contre le tien, pas de changement quand le sien tombe, champions d'arène +50 % de l'écart avec ton niveau le plus haut",
           "Pareil, plus des EV sur leurs meilleures stats, champions d'arène +75 % de l'écart"][opts.difficulty || 0] + " · jeux GBA d'origine" },
+      { key: "ffSound", name: "Son en accéléré", on: opts.ffSound, hint: "La musique et les bruitages à vitesse normale quand le jeu va vite" },
       { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },
       { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
@@ -415,7 +428,9 @@ const game = (() => {
     ].concat(BINDS.map((b) => ({
       key: "bind", action: b[0], name: "Touche : " + b[1], value: listening === b[0] ? "Appuie sur une touche…" : keyName(bindOf(b[0])),
       hint: listening === b[0] ? "Échap pour annuler" : "",
-    })), [{ key: "bindsReset", name: "Touches par défaut", value: "Remettre", hint: "ZQSD, R / T (A / B), A / E (L / R)" }]
+    })), [{ key: "bindsReset", name: "Touches par défaut", value: "Remettre", hint: "ZQSD, R / T (A / B), A / E (L / R)" },
+      { key: "reset", name: "Redémarrer le jeu", value: resetArmed ? "Confirmer" : "Redémarrer",
+        hint: resetArmed ? "Clique encore : ce qui n'est pas sauvegardé dans le jeu sera perdu" : "Ce qui n'est pas sauvegardé dans le jeu sera perdu" }]
     ).concat((evts && evts.events || []).map((e) => ({
       key: "event", id: e.id, have: e.have, name: "Événement : " + e.monster, value: e.have ? "Reçu" : "Recevoir",
       hint: e.item + " · " + e.where + " · " + e.when,
@@ -437,6 +452,19 @@ const game = (() => {
     if (it.key === "bind") { listening = it.action; drawOpts(); return; }
     if (it.key === "bindsReset") { binds = {}; try { localStorage.removeItem("capsuleKeys"); } catch (e) {} drawOpts(); return; }
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
+    if (it.key === "reset") {
+      if (!resetArmed) { resetArmed = true; drawOpts(); setTimeout(() => { resetArmed = false; if (optsShown()) drawOpts(); }, 4000); return; }
+      resetArmed = false;
+      send("o reset");
+      $("optSheet").hidden = true;
+      return;
+    }
+    if (it.key === "preset") {
+      const now = [opts.look, opts.weatherFx, opts.battleSprites, opts.dsWeather, opts.dynWeather, opts.nature, opts.seasons, opts.follower].join();
+      const at = PRESETS.findIndex((p) => p[1].join() === now);
+      send("o preset " + ((at + 1) % PRESETS.length));
+      return;
+    }
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
     else if (it.key === "difficulty") send("o difficulty " + (((opts.difficulty || 0) + 1) % 3));
     else if (it.key === "volume") send("o volume " + ((opts.volume ?? 100) <= 0 ? 100 : Math.max(0, Math.round(((opts.volume ?? 100) - 25) / 25) * 25)));
@@ -462,6 +490,7 @@ const game = (() => {
   document.querySelectorAll("#playSpeed button").forEach((b) => b.addEventListener("click", () => { setSpeed(+b.dataset.v); b.blur(); }));
   $("playZoomOut").onclick = () => zoomBy(-1);
   $("playZoomIn").onclick = () => zoomBy(1);
+  $("playPC").addEventListener("click", (e) => { send("o pc"); e.currentTarget.blur(); });
   $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
   $("optClose").addEventListener("click", () => { $("optSheet").hidden = true; });
 
@@ -559,7 +588,7 @@ const game = (() => {
         $("playVolPct").textContent = (opts.volume ?? 100) + " %";
       }
       // the zoom is a GBA game's (its map)
-      $("playZoomOut").hidden = $("playZoomIn").hidden = !!(state && /\.nds$/i.test(state.playing || ""));
+      $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = !!(state && /\.nds$/i.test(state.playing || ""));
       if (optsShown()) drawOpts();
       return;
     }
@@ -605,7 +634,7 @@ const game = (() => {
     $("playOpts").hidden = true;
     $("playVol").hidden = true;
     $("playSpeed").hidden = true;
-    $("playZoomOut").hidden = $("playZoomIn").hidden = true;
+    $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
     held = padHeld = 0;

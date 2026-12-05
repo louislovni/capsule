@@ -198,6 +198,17 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			select {
 			case cmd := <-p.optCmds:
 				f := strings.Fields(cmd)
+				if len(f) == 1 && f[0] == "reset" { // REDÉMARRER LE JEU
+					core.reset()
+					p.note("n Le jeu redémarre")
+					continue
+				}
+				if len(f) == 1 && f[0] == "pc" { // the game's PC, where the game allows it (the phones' HUD button)
+					if core.action(1) == 0 {
+						p.note("n Le PC ne s'ouvre pas ici : sur la carte, hors d'un combat ou d'un menu")
+					}
+					continue
+				}
 				if len(f) >= 1 && f[0] == "events" { // ÉVÉNEMENTS: "events" (the list), "events <id>" (one given)
 					if len(f) == 2 {
 						id, _ := strconv.Atoi(f[1])
@@ -269,11 +280,16 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 				}
 			}
 		}
+		// SON EN ACCÉLÉRÉ: fast, the game's sound at 1x (the fast frames without theirs, one frame's queued after)
+		steady := core.ffSound(opts.FFSound && runs > 1)
 		for i := 0; i < runs; i++ {
-			core.runFrame(i < runs-1)
+			core.runFrame(steady || i < runs-1)
 			if co != nil {
 				co.afterRun()
 			}
+		}
+		if steady {
+			core.ffAudio()
 		}
 		if w, h, px := core.video(); px != nil {
 			// the scene after it (the page's weather and night lights: play.js), and the lights while on the field

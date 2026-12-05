@@ -131,6 +131,10 @@ func (k *cgoCore) events() string {
 	return string(buf[:n])
 }
 
+func (k *cgoCore) reset()               { C.lr_reset(k.c) }
+func (k *cgoCore) action(a int) int     { return int(C.lr_action(k.c, C.int(a))) }
+func (k *cgoCore) ffSound(on bool) bool { return bool(C.lr_ff_sound(k.c, C.bool(on))) }
+func (k *cgoCore) ffAudio()             { C.lr_ff_audio(k.c) }
 func (k *cgoCore) eventGive(id int) int { return int(C.lr_event_give(k.c, C.int(id))) }
 
 func (k *cgoCore) scene(out []int32) int {

@@ -45,6 +45,14 @@ type gameCore interface {
 	eventGive(id int) int
 	scene(out []int32) int
 	lights(out []float32) int
+	// reset: the game started again (REDÉMARRER: what wasn't saved in the game is lost)
+	reset()
+	// action: the HUD's buttons (lr_action: 1 = the game's PC, where the game allows it); 1 = started, 0 = not here
+	action(a int) int
+	// SON EN ACCÉLÉRÉ (lr_ff_sound, lr_ff_audio): before a batch of fast frames, whether the game's sound can stay at
+	// 1x (true: the fast frames run without theirs, then ffAudio queues one frame's at the normal pace)
+	ffSound(on bool) bool
+	ffAudio()
 	destroy()
 }
 

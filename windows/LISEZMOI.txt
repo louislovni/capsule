@@ -23,8 +23,9 @@ Tes jeux GBA, Game Boy et DS sur PC, avec les mêmes sauvegardes que sur ton iPh
      vitesse rapide), F2 / F4 (sauver / charger l'état),
      - / + ou les boutons Dézoomer / Zoomer (voir plus ou moins de la
      carte, jeux GBA),
-     F11 (plein écran, partout ; en jeu, le jeu seul avec ton équipe en
-     petit, l'image élargie à la forme de l'écran ; F11 pour revenir),
+     F11 (plein écran, sans la barre de Windows, l'interface gardée ;
+     le bouton Grand écran : le jeu seul, F11 pour revenir),
+     le bouton PC (le PC du jeu, où que tu sois, jeux GBA),
      Échap (les options : rendu de l'image - original ou télé
      CRT -, météo et lumières - pluie, neige, brume, la nuit et
      les fenêtres éclairées -, sprites animés en combat, monstre qui

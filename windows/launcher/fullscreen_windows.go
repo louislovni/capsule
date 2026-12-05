@@ -22,6 +22,8 @@ const (
 	swpFrameChanged    = 0x0020
 	swpNoOwnerZOrder   = 0x0200
 	swMaximize         = 3
+	swRestore          = 9
+	swpShowWindow      = 0x0040
 	monitorNearest     = 2
 )
 
@@ -51,14 +53,19 @@ func fullscreener(hwnd uintptr) func(on bool) {
 			if ok, _, _ := procGetMonitorInfoW.Call(mon, uintptr(unsafe.Pointer(&mi))); ok == 0 {
 				return
 			}
-			style, _, _ = procGetWindowLongPtrW.Call(hwnd, gwlStyle)
 			z, _, _ := procIsZoomed.Call(hwnd)
 			maximized = z != 0
+			if maximized {
+				// a maximized window keeps its frame and the work area (the taskbar's edge) whatever its style says:
+				// restored first, maximized again on the way back
+				procShowWindow.Call(hwnd, swRestore)
+			}
+			style, _, _ = procGetWindowLongPtrW.Call(hwnd, gwlStyle)
 			procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&saved)))
 			procSetWindowLongPtrW.Call(hwnd, gwlStyle, style&^wsOverlappedWindow)
 			m := mi.monitor
 			procSetWindowPos.Call(hwnd, 0, uintptr(m.left), uintptr(m.top), uintptr(m.right-m.left), uintptr(m.bottom-m.top),
-				swpNoZOrder|swpNoOwnerZOrder|swpFrameChanged)
+				swpNoZOrder|swpNoOwnerZOrder|swpFrameChanged|swpShowWindow)
 		} else {
 			procSetWindowLongPtrW.Call(hwnd, gwlStyle, style)
 			procSetWindowPos.Call(hwnd, 0, uintptr(saved.left), uintptr(saved.top), uintptr(saved.right-saved.left),
