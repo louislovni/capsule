@@ -527,7 +527,27 @@ static struct {
   bool unsaved;
   uint32_t givenIds[16];
   int givenCount;
+  /* more than one catch owed (battles one after the other before the first is acknowledged or given): kept in order,
+   * the first being pendingId / pendingMon (the host) and lateId / lateMon (the partner) */
+  struct { uint32_t id; uint8_t mon[CB_MON]; } pendQ[6], lateQ[6];
+  int pendN, lateN;
 } cb;
+
+static void cb_pend_head(void) {
+  cb.pending = cb.pendN > 0;
+  if (cb.pending) {
+    cb.pendingId = cb.pendQ[0].id;
+    memcpy(cb.pendingMon, cb.pendQ[0].mon, CB_MON);
+  }
+  cb.caughtSent = 0;
+}
+static void cb_late_head(void) {
+  cb.lateGive = cb.lateN > 0;
+  if (cb.lateGive) {
+    cb.lateId = cb.lateQ[0].id;
+    memcpy(cb.lateMon, cb.lateQ[0].mon, CB_MON);
+  }
+}
 
 /* the block pump (CoopLinkBattle.kt) */
 #define CB_RING 64
@@ -774,10 +794,15 @@ static void cb_ended(const uint8_t *r, int caughtBy, const uint8_t *caught, bool
       cb_log("caught Pokemon dropped: not a sound record");
     } else if (caughtBy == 2) {
       /* the partner's ball: kept until the partner says it has it, resent every few seconds and on a reconnect */
-      cb.pending = true;
-      cb.pendingId = cb.id;
-      memcpy(cb.pendingMon, caught, CB_MON);
-      cb.caughtSent = 0;
+      if (cb.pendN < 6) {
+        cb.pendQ[cb.pendN].id = cb.id;
+        memcpy(cb.pendQ[cb.pendN].mon, caught, CB_MON);
+        cb.pendN++;
+      } else {
+        cb_log("caught Pokemon dropped: six owed already");
+      }
+      if (!cb.pending)
+        cb_pend_head();
     }
   }
   if (r) {
@@ -886,8 +911,11 @@ static void cb_caught_message(const struct cb_msg *m) {
       cb_send_id(CB_RESULT_ACK, m->id, NULL, 0);
       return;
     }
-  if ((cb.unsaved && cb.unsavedId == m->id) || (cb.lateGive && cb.lateId == m->id))
+  if (cb.unsaved && cb.unsavedId == m->id)
     return;
+  for (int i = 0; i < cb.lateN; i++)
+    if (cb.lateQ[i].id == m->id)
+      return;
   struct cb_identity me;
   cb_identity(&me);
   struct pd_box_mon b;
@@ -896,9 +924,14 @@ static void cb_caught_message(const struct cb_msg *m) {
     cb_log("caught Pokemon refused: another OT ID");
     return;
   }
-  cb.lateGive = true;
-  cb.lateId = m->id;
-  memcpy(cb.lateMon, m->mon, CB_MON);
+  if (cb.lateN >= 6) {
+    cb_log("caught Pokemon refused: six owed already");
+    return;
+  }
+  cb.lateQ[cb.lateN].id = m->id;
+  memcpy(cb.lateQ[cb.lateN].mon, m->mon, CB_MON);
+  cb.lateN++;
+  cb_late_head();
 }
 
 static void cb_late_step(void) {
@@ -920,13 +953,16 @@ static void cb_late_step(void) {
   int r = api->give_mon(core, cb.lateMon);
   if (r == -1)
     return;
-  cb.lateGive = false;
+  uint32_t gave = cb.lateId;
+  memmove(cb.lateQ, cb.lateQ + 1, sizeof cb.lateQ[0] * (size_t)(cb.lateN - 1));
+  cb.lateN--;
+  cb_late_head(); /* the next one owed, if any: after this one's save (the ops first, above) */
   if (r == 2) {
     cb_notice("NO ROOM FOR THE CAUGHT POKéMON.");
     return;
   }
   cb.unsaved = true;
-  cb.unsavedId = cb.lateId;
+  cb.unsavedId = gave;
   int save = CBO_SAVE;
   cb_ops_load(&save, 1);
 }
@@ -1436,8 +1472,14 @@ RETRO_API void retro_pd_coop_battle_in(int type, const uint8_t *p, size_t n) {
     cb_caught_message(&m);
     break;
   case CB_RESULT_ACK:
-    if (cb.pending && m.id == cb.pendingId)
-      cb.pending = false;
+    for (int i = 0; i < cb.pendN; i++)
+      if (cb.pendQ[i].id == m.id) {
+        memmove(cb.pendQ + i, cb.pendQ + i + 1, sizeof cb.pendQ[0] * (size_t)(cb.pendN - i - 1));
+        cb.pendN--;
+        if (i == 0)
+          cb_pend_head();
+        break;
+      }
     break;
   case CB_STORY_STATE:
     cb_story_message(&m, m.story);
