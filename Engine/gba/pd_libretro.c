@@ -1979,7 +1979,8 @@ RETRO_API void retro_run(void) {
         flash_flasher(&snap) < 0 ? flash_reason(FLASH_NO_FLASHER) : dark == 0 ? flash_reason(FLASH_CANT_USE_HERE) : NULL,
         0, 0, NULL};
   }
-  if (itemsOk || polishedActions) {
+  // Capsule: no REPEL in the quick menu (the player asked: a Repel is used from the game's own bag)
+  if (false && (itemsOk || polishedActions)) {
     repelKindCount = 0;
     for (int k = 0; k < REPEL_KINDS; k++) {
       int item = polishedActions ? (int)pd_pc_repels[k].id : repel_kinds[k][0];
@@ -2999,6 +3000,9 @@ static void bs_after_run(void) {
       uint8_t sp[2];
       if (!anims[b] || (anims[b] >> 24) != 0x08 || !pd_lr_read_memory(core, game.cfg->battleMons + b * 0x58u, sp, 2))
         continue;
+      uint8_t pm[0x58];
+      if (link && !(sp[0] | sp[1]) && bs_party_mon(b, pos[b], pm)) // Capsule: the partner's side (bs_party_mon)
+        sp[0] = pm[0], sp[1] = pm[1];
       if (!(pos[b] & 1) && !bsMonBack && ((!link && bsTrainerBack && anims[b] != bsTrainerBack) || picking))
         bsMonBack = anims[b];
       // A wild battle's foe is its monster from the start - but its first frames can hold another picture's anims: the

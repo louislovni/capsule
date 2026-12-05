@@ -462,7 +462,7 @@ fun CapsuleHud(data: Assist.Data, map: android.graphics.Bitmap?, look: HudLook, 
                 if (look.zone && data.wild.isNotEmpty())
                     HudButton(Pixel.GRASS, data.missing?.takeIf { it > 0 }?.toString(), k, done = data.missing == 0) { open(1) }
             }
-            if (look.repel && data.repel > 0)
+            if (false && look.repel && data.repel > 0) // Capsule: no REPEL in the HUD (the player asked)
                 Row(Modifier.pixelFrame(p).padding(horizontal = p * 4, vertical = p * 3), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(p * 2)) {
                     PixelIcon(Pixel.REPEL, p)

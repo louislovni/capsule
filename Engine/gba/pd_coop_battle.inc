@@ -706,6 +706,10 @@ static void lb_after_frame(void) {
   const struct coop_api *api = cb_api();
   if (!lb.pumping || !api)
     return;
+  /* the end's steps call the game (a level-up's evolution check, the prize, the trainers' flags): its caller set first,
+   * or a first battle's end waited for nothing until the 3600 frames gave up (the battle icon left, no new battle) */
+  api->set_call(cb_call);
+  api->set_cap(cb_cap);
   api->tick(core); /* the end's steps ride the state pump */
   int st = api->state(core);
   if (!lb.active) {

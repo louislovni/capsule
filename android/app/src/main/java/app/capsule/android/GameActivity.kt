@@ -427,7 +427,6 @@ class GameActivity : ComponentActivity() {
                             Toggle("PC", null, settings.hudPC, true) { settings.hudPC = it; look() }
                             Toggle("Sac (Balls)", null, settings.hudBag, true) { settings.hudBag = it; look() }
                             Toggle("Zone (à attraper)", null, settings.hudZone, true) { settings.hudZone = it; look() }
-                            Toggle("Repousse", null, settings.hudRepel, true) { settings.hudRepel = it; look() }
                             Choice("Taille du HUD", HudLook.SIZES, settings.hudSize) { settings.hudSize = it; look() }
                             Choice("Opacité du HUD", HudLook.OPACITIES, settings.hudOpacity) { settings.hudOpacity = it; look() }
                             Choice("Coin du HUD", HudLook.CORNERS, settings.hudCorner) { settings.hudCorner = it; look() }

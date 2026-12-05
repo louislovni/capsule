@@ -584,7 +584,7 @@ struct CapsuleHud: View {
     }
 
     @ViewBuilder private var repelLine: some View {
-        if showRepel, let repel = data.repel, repel > 0 {
+        if false, showRepel, let repel = data.repel, repel > 0 { // Capsule: no REPEL in the HUD (the player asked)
             let p = Pixel.unit(size)
             HStack(spacing: p * 2) {
                 PixelIcon(rows: Pixel.repel, p: p)
@@ -777,7 +777,6 @@ struct HudSettingsView: View {
                     Toggle(isOn: $showPC) { Label("PC", systemImage: "desktopcomputer") }
                     Toggle(isOn: $showBag) { Label("Sac (Balls)", systemImage: "bag") }
                     Toggle(isOn: $showZone) { Label("Zone (à attraper)", systemImage: "leaf") }
-                    Toggle(isOn: $showRepel) { Label("Repousse", systemImage: "drop") }
                 }
                 .disabled(!hud)
                 Section("Apparence") {
