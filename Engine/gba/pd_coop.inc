@@ -949,4 +949,8 @@ placed:
   return sent;
 }
 
+#ifdef PD_COOP_TEST
+RETRO_API int retro_pd_test_my_status(void) { return coop_my_status(true, coopNow); }
+#endif
+
 #endif

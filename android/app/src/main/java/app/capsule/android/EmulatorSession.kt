@@ -171,6 +171,8 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         val rate = Native.audioRate(made)
         val audioTarget = rate / 20 // about 50 ms queued
         var deadline = System.nanoTime()
+        var frameCost = 0L // one emulated frame's time on this phone (averaged)
+        var restCost = 0L  // the rest of a tick
         var frames = 0
         var pixels = IntArray(0)
         var bitmaps = arrayOfNulls<Bitmap>(2)
@@ -183,13 +185,18 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
                 deadline = System.nanoTime()
                 continue
             }
-            val s = speed
+            // Fast: as many frames as fit in one frame's time on this phone (up to the speed asked), so the picture and
+            // the music (SON EN ACCÉLÉRÉ: one frame's sound a tick) keep their pace on a phone that can't run x4.
+            val s = if (speed > 1 && frameCost > 0) ((frameNanos * 85 / 100 - restCost) / frameCost).toInt().coerceIn(1, speed) else speed
             val coop = coopReady && CoopService.isLinked
             val steady = Native.ffSound(made, ffSound && s > 1)
+            val ran = System.nanoTime()
             for (i in 0 until s) {
                 Native.runFrameHidden(made, s > 1, i < s - 1) // only the last fast frame is drawn
                 if (coop) coopFrame(made)
             }
+            val ranFor = System.nanoTime() - ran
+            frameCost = if (frameCost == 0L) ranFor / s else (frameCost * 7 + ranFor / s) / 8
             if (steady) Native.ffAudio(made)
             if (coopWasLinked && !coop) CoopNative.coreStop(made) // the partner goes from the map with the link
             // A joined battle waits for the link, or is undone: the link to the partner it goes with (a group: the core's
@@ -236,6 +243,9 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             if (frames % 120 == 0 && !Native.flushSave(made)) notice("La sauvegarde n'a pas pu être écrite")
             if (hudOn && frames % 120 == 60) postMap(made) // the HUD's map, every two seconds
 
+            // the rest of the tick (the picture, the assistant): what's left for the fast frames
+            val rest = System.nanoTime() - ran - ranFor
+            restCost = if (restCost == 0L) rest else (restCost * 7 + rest) / 8
             // Paced to the game's rate, nudged by the sound queued (too much: wait a little longer).
             deadline += frameNanos
             val queued = Native.audioQueued(made)

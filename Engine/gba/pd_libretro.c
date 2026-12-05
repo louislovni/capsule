@@ -2916,6 +2916,29 @@ static bool bs_game(void) {
  * opens over itself (the bag, the party, a summary) runs its own, and the pictures stay off while it's up. */
 static uint32_t bsBattleCb2;
 
+/* Capsule: in a joined co-op battle only the host's game runs the battle (pd_coop_fr_link.inc, pd_coop_battle.inc): the
+ * partner's gBattleMons stay empty. The battler's monster is then its party's (gBattlerPartyIndexes: the players' own in
+ * gPlayerParty, the foes' in gEnemyParty), its species, HP, personality and trainer ID put where gBattleMons has them. */
+static bool bs_party_mon(int b, uint8_t pos, uint8_t mon[0x58]) {
+  const struct pd_config *cfg = game.cfg;
+  const struct pd_party_layout *lay = cfg->partyLayout ? cfg->partyLayout : &pd_party_layout_vanilla;
+  uint8_t ix[2], raw[256];
+  if (!cfg->battlerPartyIndexes || !cfg->enemyParty || lay->size <= 0 || lay->size > (int)sizeof raw ||
+      !pd_lr_read_memory(core, cfg->battlerPartyIndexes + 2u * (uint32_t)b, ix, 2) || ix[0] >= 6)
+    return false;
+  uint32_t at = ((pos & 1) ? cfg->enemyParty : cfg->playerParty) + (uint32_t)ix[0] * (uint32_t)lay->size;
+  struct pd_mon m;
+  if (!pd_lr_read_memory(core, at, raw, (size_t)lay->size) || !pd_decode_party_mon_for(cfg, raw, &m) || m.egg ||
+      m.species <= 0)
+    return false;
+  memset(mon, 0, 0x58);
+  mon[0] = (uint8_t)m.species, mon[1] = (uint8_t)(m.species >> 8);
+  mon[0x28] = (uint8_t)m.hp, mon[0x29] = (uint8_t)(m.hp >> 8);
+  memcpy(mon + 0x48, raw, 4);     /* personality */
+  memcpy(mon + 0x54, raw + 4, 4); /* trainer ID */
+  return true;
+}
+
 static void bs_after_run(void) {
   uint16_t tiles[4];
   int16_t centres[8];
@@ -2993,6 +3016,8 @@ static void bs_after_run(void) {
       uint8_t spr[0x44], mon[0x58];
       if (!pd_lr_read_memory(core, BS_SPRITES + ids[b] * 0x44u, spr, sizeof spr) ||
           !pd_lr_read_memory(core, game.cfg->battleMons + b * 0x58u, mon, sizeof mon) || !(spr[0x3E] & 1))
+        continue;
+      if (link && !(mon[0] | mon[1]) && !bs_party_mon(b, pos[b], mon)) // Capsule: a joined battle's partner side
         continue;
       uint32_t status2 = mon[0x50] | mon[0x51] << 8 | mon[0x52] << 16 | (uint32_t)mon[0x53] << 24;
       if (status2 & (0x01000000u | 0x00200000u)) // behind a substitute, or transformed: the game's own picture
