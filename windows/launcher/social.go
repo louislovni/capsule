@@ -431,6 +431,7 @@ func relayCode(key string) string {
 	body, _ := json.Marshal(map[string]string{"key": key})
 	r, err := c.Post(strings.TrimRight(relayBase, "/")+"/code", "application/json", bytes.NewReader(body))
 	if err != nil {
+		relayLogf("room code: %v", err)
 		return ""
 	}
 	defer r.Body.Close()
@@ -438,8 +439,10 @@ func relayCode(key string) string {
 		Code string `json:"code"`
 	}
 	if r.StatusCode != 200 || json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&out) != nil {
+		relayLogf("room code: status %d", r.StatusCode)
 		return ""
 	}
+	relayLogf("room code %s for %.8s…", out.Code, key)
 	return oneLine(out.Code)
 }
 
@@ -460,9 +463,11 @@ func relayKey(code string) (string, bool) {
 	c := &http.Client{Timeout: 15 * time.Second}
 	r, err := c.Get(strings.TrimRight(relayBase, "/") + "/code/" + url.PathEscape(clean))
 	if err != nil {
+		relayLogf("code %s: %v", clean, err)
 		return "", false
 	}
 	defer r.Body.Close()
+	relayLogf("code %s: status %d", clean, r.StatusCode)
 	if r.StatusCode == 404 {
 		return "", true
 	}

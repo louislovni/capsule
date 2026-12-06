@@ -24,6 +24,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,31 @@ var relayBase = func() string {
 	}
 	return "https://capsule-relay.louislovni-capsule.workers.dev"
 }()
+
+// relayLog: what the relay does for the game, in coop/relais.txt (this session's, for debugging a link that won't come up).
+var relayLog = struct {
+	sync.Mutex
+	path string
+	f    *os.File
+}{}
+
+func relayLogf(format string, args ...any) {
+	relayLog.Lock()
+	defer relayLog.Unlock()
+	if relayLog.path == "" {
+		return
+	}
+	if relayLog.f == nil {
+		os.MkdirAll(filepath.Dir(relayLog.path), 0o755)
+		f, err := os.Create(relayLog.path)
+		if err != nil {
+			relayLog.path = ""
+			return
+		}
+		relayLog.f = f
+	}
+	fmt.Fprintf(relayLog.f, "%s %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(format, args...))
+}
 
 // ---- WebSocket (RFC 6455), client side
 
@@ -218,6 +244,9 @@ func bridge(local net.Conn, social *Social) {
 		return
 	}
 	f := strings.Fields(line)
+	if len(f) > 0 && f[0] != "s" && f[0] != "i" {
+		relayLogf("game asks: %s", strings.TrimSpace(line))
+	}
 	switch {
 	case len(f) == 2 && f[0] == "d":
 		pipe(local, r, relayBase+"/d/"+f[1])
@@ -238,9 +267,12 @@ func bridge(local net.Conn, social *Social) {
 func pipe(local net.Conn, r *bufio.Reader, link string) {
 	ws, err := wsDial(link)
 	if err != nil {
+		relayLogf("%s: %v", link, err)
 		local.Close()
 		return
 	}
+	relayLogf("%s: open", link)
+	defer relayLogf("%s: closed", link)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -287,9 +319,12 @@ func pipe(local net.Conn, r *bufio.Reader, link string) {
 func listen(local net.Conn, r *bufio.Reader, box string) {
 	ws, err := wsDial(relayBase + "/l/" + box)
 	if err != nil {
+		relayLogf("listen %s: %v", box, err)
 		local.Close()
 		return
 	}
+	relayLogf("listening at %s", box)
+	defer relayLogf("listen %s: closed", box)
 	go func() {
 		io.Copy(io.Discard, r) // the game closing its end
 		ws.close()
@@ -308,6 +343,7 @@ func listen(local net.Conn, r *bufio.Reader, box string) {
 			break
 		}
 		if op == wsText && strings.HasPrefix(string(data), "c ") {
+			relayLogf("dial in at %s: %s", box, data)
 			if _, err := fmt.Fprintf(local, "%s\n", data); err != nil {
 				break
 			}

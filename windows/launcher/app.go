@@ -96,6 +96,9 @@ func (a *App) setAssist(b []byte) {
 func newApp(dir string, offline bool) *App {
 	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame, fetchCollection: cloudCollection}
 	a.social.onAssist = a.setAssist
+	relayLog.Lock()
+	relayLog.path = filepath.Join(dir, "coop", "relais.txt")
+	relayLog.Unlock()
 	a.bridge = startBridge(a.social)
 	return a
 }

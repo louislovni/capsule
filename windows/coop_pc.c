@@ -61,19 +61,47 @@ static int64_t now_ms(void) {
 #endif
 }
 
-/* CAPSULE_COOP_LOG=1: what the link does, on stderr. */
+/* A UTF-8 path (accents included) opened as fopen would. */
+static FILE* u8open(const char* path, const char* mode) {
+#ifdef _WIN32
+	wchar_t w[1024], m[8];
+	if (MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) > 0 && MultiByteToWideChar(CP_UTF8, 0, mode, -1, m, 8) > 0)
+		return _wfopen(w, m);
+#endif
+	return fopen(path, mode);
+}
+
+/* What the link does: coop/journal.txt (the last session, 512 KB at most), and stderr with CAPSULE_COOP_LOG=1. */
+static char logPath[1100];
 static void logf_(const char* fmt, ...) {
 	static int on = -1;
+	static FILE* file;
+	static long written;
 	if (on < 0)
 		on = getenv("CAPSULE_COOP_LOG") != NULL;
-	if (!on)
-		return;
+	if (!file && logPath[0] && written >= 0) {
+		file = u8open(logPath, "w");
+		if (!file)
+			written = -1;
+	}
+	if (file && written > 512 * 1024) {
+		fclose(file);
+		file = u8open(logPath, "w");
+		written = 0;
+	}
+	char text[600];
 	va_list a;
 	va_start(a, fmt);
-	fprintf(stderr, "coop %lld: ", (long long)now_ms());
-	vfprintf(stderr, fmt, a);
-	fputc('\n', stderr);
+	vsnprintf(text, sizeof text, fmt, a);
 	va_end(a);
+	if (on)
+		fprintf(stderr, "coop %lld: %s\n", (long long)now_ms(), text);
+	if (file) {
+		int k = fprintf(file, "%lld %s\n", (long long)now_ms(), text);
+		if (k > 0)
+			written += k;
+		fflush(file);
+	}
 }
 
 static void set_nonblocking(sock_t s) {
@@ -857,6 +885,7 @@ static void launcher_poll(int64_t now) {
 	if (C.relayL.s == BAD_SOCK && now >= C.relayL.retry) {
 		C.relayL.s = local_connect();
 		C.relayL.retry = now + 5000;
+		logf_("relay listen at %s: %s", box, C.relayL.s != BAD_SOCK ? "asked" : "launcher unreachable");
 		char line[64];
 		snprintf(line, sizeof line, "l %s\n", box);
 		line_send(&C.relayL, line);
@@ -924,11 +953,13 @@ static void launcher_poll(int64_t now) {
 			}
 			break;
 		case 'K': /* this room's code at the relay */
+			logf_("room code: %s", l);
 			snprintf(C.roomCode, sizeof C.roomCode, "%s", l[1] == ' ' && l[2] != '-' ? l + 2 : "");
 			if (!C.roomCode[0])
 				say("%s", "Pas de code Internet (le serveur ne repond pas) : salle sur le Wi-Fi seulement");
 			break;
 		case 'Q': /* the key a typed code stands for: into that room, no question */
+			logf_("typed code: %.20s", l);
 			if (l[1] == ' ' && strlen(l + 2) == 64) {
 				coop_pair_open(C.host, now);
 				coop_pair_auto(C.host, true);
@@ -987,7 +1018,12 @@ static void launcher_poll(int64_t now) {
 
 /* ---- the frontend's calls ---- */
 
-void capsule_coop_init(const char* dataDir) { snprintf(C.dir, sizeof C.dir, "%s", dataDir); }
+void capsule_coop_init(const char* dataDir) {
+	snprintf(C.dir, sizeof C.dir, "%s", dataDir);
+	make_dir(C.dir);
+	snprintf(logPath, sizeof logPath, "%s/journal.txt", dataDir);
+	logf_("Capsule %s", dataDir);
+}
 
 void capsule_coop_config(unsigned launcherPort, const char* join) {
 	cfg.set = true;
@@ -996,19 +1032,10 @@ void capsule_coop_config(unsigned launcherPort, const char* join) {
 }
 
 /* The battery save's trainer for the host: false while the game has never been saved. 1 MB: a DS save is 512 KB. */
-static FILE* open_read(const char* path) { /* a UTF-8 path, accents included */
-#ifdef _WIN32
-	wchar_t w[1024];
-	if (MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) > 0)
-		return _wfopen(w, L"rb");
-#endif
-	return fopen(path, "rb");
-}
-
 static bool use_save(void) {
 	uint8_t* save = NULL;
 	size_t saveLen = 0;
-	FILE* f = C.savPath[0] ? open_read(C.savPath) : NULL;
+	FILE* f = C.savPath[0] ? u8open(C.savPath, "rb") : NULL;
 	if (f) {
 		save = malloc(1024 * 1024);
 		if (save)
@@ -1016,6 +1043,7 @@ static bool use_save(void) {
 		fclose(f);
 	}
 	C.ready = save && coop_host_set_game(C.host, C.sha, save, saveLen);
+	logf_("save %s: %zu bytes, %s", C.savPath, saveLen, C.ready ? "ready" : "no trainer");
 	free(save);
 	if (C.ready && coop_pairs_has_current(C.host))
 		coop_link_start(C.host, now_ms());
@@ -1033,6 +1061,8 @@ void capsule_coop_game(const unsigned char* rom, size_t romSize, const char* sav
 		return;
 	uint8_t sha[20];
 	coop_sha1(rom, romSize, sha);
+	logf_("game: %zu bytes, sha %02x%02x%02x%02x, %s", romSize, sha[0], sha[1], sha[2], sha[3],
+	      coop_rom_accepted(sha) ? "accepted" : "not a co-op game");
 	if (!coop_rom_accepted(sha))
 		return;
 	C.offered = true;
@@ -1150,6 +1180,11 @@ void capsule_coop_poll(void) {
 	if (now >= C.nextTick) {
 		coop_host_tick(C.host, now);
 		C.nextTick = now + 150;
+		static int lastStep = -1, lastFail = -1;
+		int step = coop_pair_step(C.host), fail = coop_pair_fail(C.host);
+		if (step != lastStep || fail != lastFail)
+			logf_("pairing: step %d, fail %d", step, fail);
+		lastStep = step, lastFail = fail;
 		char u[160];
 		coop_host_lan_user_data(C.host, u, sizeof u);
 		if (strcmp(u, C.txtU)) {
@@ -1485,6 +1520,7 @@ bool capsule_coop_page_pick(int r) {
 		return false;
 	}
 	case ACT_ROOM:
+		logf_("room opened (launcher %s)", C.soc.s != BAD_SOCK ? "on" : "off");
 		C.roomCode[0] = 0;
 		if (C.bridge && C.soc.s != BAD_SOCK) { /* its code at the relay, for players far away */
 			char line[80];
