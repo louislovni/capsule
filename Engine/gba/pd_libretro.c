@@ -3021,7 +3021,9 @@ static void bs_after_run(void) {
     }
     for (int b = 0; b < 4; b++) {
       bsMon[b].on = false;
-      if (b >= count || ids[b] >= 64 || (decided && (pos[b] & 1)))
+      // A catch (outcome 7): the caught one's picture comes up in the middle on the player's battler's sprite (its
+      // nickname, "sent to the PC"): none animated then, the player's own would show over it.
+      if (b >= count || ids[b] >= 64 || (decided && ((pos[b] & 1) || outcome == 7)))
         continue;
       uint8_t spr[0x44], mon[0x58];
       if (!pd_lr_read_memory(core, BS_SPRITES + ids[b] * 0x44u, spr, sizeof spr) ||
