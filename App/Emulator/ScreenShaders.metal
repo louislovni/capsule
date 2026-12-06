@@ -12,7 +12,7 @@ struct ScreenUniforms {
     float4 b;
     float4 c;
     float4 d;
-    float4 e; // x: the core drew the weather's particles (MÉTÉO DS): only its colours here
+    float4 e; // x: the core drew the weather's particles (MÉTÉO DS): only its colours here; y: a battle
 };
 
 struct ScreenOut {
@@ -231,6 +231,7 @@ fragment float4 screen_fragment(ScreenOut in [[stage_in]], texture2d<float> fram
     int weather = int(u.b.z + 0.5);
     float strength = u.b.w;
     float night = u.c.x, flash = u.c.y, cave = u.c.z, outdoors = u.c.w;
+    bool battle = u.e.y > 0.5;
 
     float3 color;
     if (look == 1 || look == 4) {
@@ -247,14 +248,15 @@ fragment float4 screen_fragment(ScreenOut in [[stage_in]], texture2d<float> fram
         color *= sub;
     } else if (look == 3) { // CRT: scanlines, a soft bloom, darker corners
         float scan = 0.72 + 0.28 * sin(f.y * 3.14159);
-        color = color * scan + glow(frame, linear, uv, texel_size, 0.7, false) * 0.22;
+        // A battle's light backgrounds (FireRed's sky, the text box) bloomed to white: a quarter of the glow there.
+        color = color * scan + glow(frame, linear, uv, texel_size, 0.7, false) * (battle ? 0.06 : 0.22);
         float2 v = uv * (1 - uv);
         color *= pow(saturate(v.x * v.y * 18.0), 0.18);
     } else if (look == 4) { // REMASTER: richer colours, contrast, bloom, a light vignette
         float l = luma(color);
         color = mix(float3(l), color, 1.18);
         color = (color - 0.5) * 1.07 + 0.5;
-        color += glow(frame, linear, uv, texel_size, 0.62, false) * 0.28;
+        color += glow(frame, linear, uv, texel_size, 0.62, false) * (battle ? 0.08 : 0.28);
         float2 v = uv * (1 - uv);
         color *= mix(0.86, 1.0, saturate(pow(v.x * v.y * 16.0, 0.3)));
     }

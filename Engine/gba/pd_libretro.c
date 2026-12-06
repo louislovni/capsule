@@ -1753,7 +1753,10 @@ static void day_night_target(int out[3]) {
   out[0] = out[1] = out[2] = 256;
   const int type = snap.posOk ? snap.mapType : -1;
   const bool outdoors = type < 0 || type == 1 || type == 2 || type == 3 || type == 6;
-  if (!settings.dayNight || !outdoors || snap.inBattle || (fieldFlags & PK_FIELD_BATTLE))
+  // A battle out in the open keeps half the clock's tint (none was a white flash at night, the battle's sky at full
+  // light against the night's map); indoors and in caves none.
+  const bool battle = snap.inBattle || (fieldFlags & PK_FIELD_BATTLE);
+  if (!settings.dayNight || !outdoors)
     return;
   time_t now = time(NULL);
   struct tm tmv;
@@ -1767,8 +1770,11 @@ static void day_night_target(int out[3]) {
   while (i < 6 && keys[i + 1].h <= h)
     i++;
   const float t = keys[i + 1].h > keys[i].h ? (h - keys[i].h) / (keys[i + 1].h - keys[i].h) : 0;
-  for (int c = 0; c < 3; c++)
+  for (int c = 0; c < 3; c++) {
     out[c] = (int)(keys[i].c[c] + (keys[i + 1].c[c] - keys[i].c[c]) * t);
+    if (battle)
+      out[c] = (out[c] + 256) / 2;
+  }
 }
 static void day_night_tick(void) {
 #ifdef PD_ARMGBA

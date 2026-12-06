@@ -270,7 +270,9 @@ struct GameView: View {
                     // of PokeDaisy's minimap (top right) and its buttons (bottom right). Not on a DS
                     // game: its top screen fills the picture's width there, and the wheel hid its right
                     // edge (a battle's HP box, the dex's types); its tools are in the toolbar and ⋯.
-                    if !session.loadFailed && !session.game.isDS {
+                    // Not on a GBA game either now: it lay over the map's right edge (and a battle's grass), and its
+                    // two tools (pause, full screen) are the toolbar's too.
+                    if false && !session.loadFailed && !session.game.isDS {
                         CapsuleWheel(tint: session.pictureTint, tools: wheelTools)
                             .offset(y: 20)
                             .touchShield("wheel-upright")

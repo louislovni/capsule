@@ -232,8 +232,9 @@ final class ScreenRenderer {
         // The time of day: PokeDaisy's DAY AND NIGHT tints the game itself; without it the shader grades the picture by the
         // phone's clock (outdoors on the field, eased so a menu or a door doesn't flash it).
         let coreTinted = scene.tint.r != 256 || scene.tint.g != 256 || scene.tint.b != 256
-        let target = effects && !coreTinted && scene.outdoors && scene.field && !scene.battle
-            ? Self.dayGrade(Date()) : SIMD3<Float>(1, 1, 1)
+        // A battle out in the open: half the clock's grade (its sky at full light was a flash against the night's map).
+        let target = effects && !coreTinted && scene.outdoors && (scene.field || scene.battle)
+            ? (scene.battle ? (Self.dayGrade(Date()) + SIMD3<Float>(1, 1, 1)) / 2 : Self.dayGrade(Date())) : SIMD3<Float>(1, 1, 1)
         grade += (target - grade) * 0.03
         let ownNight = max(0, min(1, (1 - (grade.x + grade.y) / 2) / 0.45))
         let night = scene.outdoors ? max(scene.night, ownNight) : 0
@@ -245,7 +246,7 @@ final class ScreenRenderer {
                          shownWeather >= 0 ? strength : (lightsOn && (night > 0.01 || cave > 0) ? 1 : 0)),
             SIMD4<Float>(night * lightStrength, flash * strength, cave * lightStrength, scene.outdoors ? 1 : 0),
             SIMD4<Float>(grade.x, grade.y, grade.z, 0),
-            SIMD4<Float>(scene.coreWeather ? 1 : 0, 0, 0, 0),
+            SIMD4<Float>(scene.coreWeather ? 1 : 0, scene.battle ? 1 : 0, 0, 0),
         ]
         // The doors and windows that light up at night: a rect and its kind each (the shader's buffer 1).
         var lights = [SIMD4<Float>](repeating: .zero, count: 2 * Int(LR_LIGHTS_MAX))
