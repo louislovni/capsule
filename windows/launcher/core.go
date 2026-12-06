@@ -28,6 +28,8 @@ type gameCore interface {
 	companionOff()
 	// hudHidden: the core's own HUD (its team, map and buttons over the picture) off: the page shows its own
 	hudHidden(hidden bool)
+	// dsLayout: a DS game's screens (lr_ds_layout): the touch screen small in the bottom right corner, else one screen
+	dsLayout(small bool)
 	// zoom: the picture's zoom (lr_zoom: a GBA game's map), whole scales closer (+) or farther (-), 0 = as it fills
 	zoom(step int)
 	// difficulty: the trainers' teams stronger (lr_difficulty: 0 normal, 1 difficile, 2 extrême)

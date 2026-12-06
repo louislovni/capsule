@@ -106,6 +106,7 @@ typedef struct {
 	void (*pd_companion_off)(int);           /* PokeDaisy's companion off: the app's assistant asked for instead */
 	int (*pd_assist_request)(int*, int*);
 	void (*pd_hud_hidden)(int);              /* the core's HUD off: the app draws its own */
+	void (*pd_ds_layout)(int);               /* a DS game's screens: one, or the touch screen small */
 	void (*pd_zoom)(int);                    /* EXPAND's picture whole scales bigger or smaller */
 	void (*pd_difficulty)(int);              /* DIFFICULTÉ: the trainers' teams stronger (0, 1, 2) */
 	int (*pd_action)(int);                   /* the app's HUD buttons (1: the game's PC) */
@@ -276,6 +277,7 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_companion_off = dlsym(h, "retro_pd_companion_off");
 	*(void**) &loaded.pd_assist_request = dlsym(h, "retro_pd_assist_request");
 	*(void**) &loaded.pd_hud_hidden = dlsym(h, "retro_pd_hud_hidden");
+	*(void**) &loaded.pd_ds_layout = dlsym(h, "retro_pd_ds_layout");
 	*(void**) &loaded.pd_zoom = dlsym(h, "retro_pd_zoom");
 	*(void**) &loaded.pd_difficulty = dlsym(h, "retro_pd_difficulty");
 	*(void**) &loaded.pd_action = dlsym(h, "retro_pd_action");
@@ -997,6 +999,11 @@ void lr_zoom(LRCore* core, int step) {
 void lr_difficulty(LRCore* core, int level) {
 	if (core && api.pd_difficulty)
 		api.pd_difficulty(level);
+}
+
+void lr_ds_layout(LRCore* core, bool small) {
+	if (core && api.pd_ds_layout)
+		api.pd_ds_layout(small ? 1 : 0);
 }
 
 void lr_hud_hidden(LRCore* core, bool hidden) {

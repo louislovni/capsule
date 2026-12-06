@@ -166,6 +166,9 @@ int lr_assist_request(LRCore* core, int* tab, int* slot);
 void lr_difficulty(LRCore* core, int level);
 /* The core's own HUD hidden: the app draws its own (team, map, buttons). */
 void lr_hud_hidden(LRCore* core, bool hidden);
+/* A DS game's screens: [small] the touch screen small in the bottom right corner over the top one, else one screen
+ * (the touch screen when the game needs it). Nothing on a GBA game. Emulation thread. */
+void lr_ds_layout(LRCore* core, bool small);
 /* The picture's zoom (a GBA game in EXPAND): whole scales bigger (+) or smaller (-) than it fills the screen, 0 = as it
  * fills it. Emulation thread. */
 void lr_zoom(LRCore* core, int step);

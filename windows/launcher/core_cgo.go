@@ -70,6 +70,8 @@ func (k *cgoCore) setLanguage(code string) {
 	C.free(unsafe.Pointer(s))
 }
 
+func (k *cgoCore) dsLayout(small bool) { C.lr_ds_layout(k.c, C.bool(small)) }
+
 func (k *cgoCore) flushSave() bool { return bool(C.lr_flush_save(k.c)) }
 
 func (k *cgoCore) assistMap(out []uint32) (int, int, bool) {

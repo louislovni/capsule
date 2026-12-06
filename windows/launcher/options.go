@@ -29,12 +29,14 @@ type gameOptions struct {
 	Volume int `json:"volume"`
 	// SON EN ACCÉLÉRÉ: the music and sounds at 1x while the game runs fast (Gen 3 games)
 	FFSound bool `json:"ffSound"`
+	// ÉCRAN TACTILE EN PETIT (a DS game): the touch screen small in the bottom right corner, not one screen
+	DSSmall bool `json:"dsSmall"`
 	// the carts found in roms/ (read only)
 	HaveBW   bool `json:"haveBW"`
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume", "ff_sound"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume", "ff_sound", "ds_small"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
@@ -84,6 +86,8 @@ func loadOptions(dir string) gameOptions {
 			}
 		case "ff_sound":
 			o.FFSound = n != 0
+		case "ds_small":
+			o.DSSmall = n != 0
 		}
 	}
 	return o
@@ -98,7 +102,7 @@ func (o gameOptions) save(dir string) {
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
 		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
 		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom), "difficulty": strconv.Itoa(o.Difficulty), "volume": strconv.Itoa(o.Volume),
-		"ff_sound": b2s(o.FFSound)}
+		"ff_sound": b2s(o.FFSound), "ds_small": b2s(o.DSSmall)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -162,6 +166,8 @@ func (o *gameOptions) set(key string, v int) bool {
 		o.Volume = v
 	case "ffSound":
 		o.FFSound = v != 0
+	case "dsSmall":
+		o.DSSmall = v != 0
 	case "preset":
 		// PRÉRÉGLAGE GRAPHIQUE (the phones' same three): the look and every effect at once
 		switch v {
@@ -227,4 +233,5 @@ func applyOptions(core gameCore, o *gameOptions, roms string) {
 	core.follower(pick(o.Follower, hgss))
 	core.zoom(o.Zoom)
 	core.difficulty(o.Difficulty)
+	core.dsLayout(o.DSSmall)
 }

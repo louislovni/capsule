@@ -2398,6 +2398,12 @@ const char* method(int m){
 void pd_ds_assist_names(const std::vector<uint8_t>& rom){
   if(!ds_cart_names(rom,pd_ds::companionGame,pd_ds::assist::cart))pd_ds::assist::cart={};
 }
+// The screens' layout from the frontend (Capsule's PC: « Écran tactile en petit »): 1 = the touch screen small in the
+// bottom right corner over the top one (DS_PIP), 0 = one screen (DS_ONE).
+RETRO_API void retro_pd_ds_layout(int small){
+  const int want=small?DS_PIP:DS_ONE;
+  if(pd_ds::shell.layout!=want){pd_ds::shell.layout=want;++pd_ds::shell.displayRevision;}
+}
 RETRO_API void retro_pd_hud_hidden(int hidden){pd_ds::hudHidden=hidden!=0;if(hidden)pd_ds::wide::hudW=pd_ds::wide::hudH=0;}
 // The app's own HUD buttons: 1 = the game's PC. 1 = started, 0 = not here.
 RETRO_API int retro_pd_action(int action){

@@ -76,7 +76,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
 		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
 		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights", "lr_events", "lr_event_give", "lr_hud_hidden", "lr_zoom", "lr_difficulty",
-		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio", "lr_assist_map", "lr_assist_zone"} {
+		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio", "lr_assist_map", "lr_assist_zone", "lr_ds_layout"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -199,6 +199,7 @@ func (k *dllCore) assistZone(x, y int, buf []byte) int {
 
 func (k *dllCore) companionOff()        { k.call("lr_companion_off", 1) }
 func (k *dllCore) hudHidden(h bool)     { k.call("lr_hud_hidden", boolArg(h)) }
+func (k *dllCore) dsLayout(small bool)  { k.call("lr_ds_layout", boolArg(small)) }
 func (k *dllCore) difficulty(level int) { k.call("lr_difficulty", uintptr(level)) }
 func (k *dllCore) zoom(step int)        { k.call("lr_zoom", uintptr(int32(step))) }
 

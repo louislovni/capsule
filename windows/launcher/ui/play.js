@@ -461,6 +461,8 @@ const game = (() => {
         hint: ["Comme le jeu", "IV au maximum, le dresseur ouvre avec son meilleur monstre contre le tien, pas de changement quand le sien tombe, champions d'arène +50 % de l'écart avec ton niveau le plus haut",
           "Pareil, plus des EV sur leurs meilleures stats, champions d'arène +75 % de l'écart"][opts.difficulty || 0] + " · jeux GBA d'origine" },
       { key: "ffSound", name: "Son en accéléré", on: opts.ffSound, hint: "La musique et les bruitages à vitesse normale quand le jeu va vite" },
+      ...(state && /\.nds$/i.test(state.playing || "") ? [{ key: "dsSmall", name: "Écran tactile en petit", on: opts.dsSmall,
+        hint: "Le 2e écran toujours visible, en petit en bas à droite (au lieu d'un seul écran) · clique dessus" }] : []),
       { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },
       { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
