@@ -598,6 +598,11 @@ func (a *App) handler() http.Handler {
 				p.input(string(m))
 			}
 		}()
+		for _, m := range p.stickyNotes() { // the controls, as the page had them before it connected again
+			if ws.write(0x1, []byte(m)) != nil {
+				return
+			}
+		}
 		var buf []byte
 		var seen uint64
 		for {

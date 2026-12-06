@@ -56,6 +56,9 @@ type player struct {
 	// what the game says to the page between its pictures (pagews.go): "r <tab> <slot>" (the assistant asked for),
 	// "n <text>" (a notice), "c <json>" (the co-op panel: coopView), "o <json>" (the options: gameOptions)
 	notes []string
+	// the last word of each kind the page draws its controls from ("o" options, "c" co-op, "e" events): a page
+	// connecting again (its socket reopened) gets them at once, else its speed, sound and options stayed hidden
+	sticky map[byte]string
 }
 
 func newPlayer() *player {
@@ -396,6 +399,12 @@ func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32) {
 // note: a word for the page, sent before the next picture.
 func (p *player) note(s string) {
 	p.mu.Lock()
+	if len(s) > 1 && s[1] == ' ' && (s[0] == 'o' || s[0] == 'c' || s[0] == 'e') {
+		if p.sticky == nil {
+			p.sticky = map[byte]string{}
+		}
+		p.sticky[s[0]] = s
+	}
 	if len(p.notes) < 16 {
 		p.notes = append(p.notes, s)
 	}
@@ -511,4 +520,17 @@ func expandSettings(dataDir string) {
 	}
 	os.MkdirAll(filepath.Dir(path), 0o755)
 	os.WriteFile(path, []byte(strings.Join(out, "\n")+"\n"), 0o644)
+}
+
+// stickyNotes: the controls' words for a page connecting (see sticky).
+func (p *player) stickyNotes() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var out []string
+	for _, k := range []byte{'o', 'c', 'e'} {
+		if v, ok := p.sticky[k]; ok {
+			out = append(out, v)
+		}
+	}
+	return out
 }

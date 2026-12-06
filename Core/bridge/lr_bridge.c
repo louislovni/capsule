@@ -10,6 +10,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define RING_FRAMES 16384 /* power of two */
 #define RING_MASK (RING_FRAMES - 1)
@@ -137,13 +140,74 @@ static struct {
 	void* handle;
 } sLibraries[MAX_LIBRARIES];
 
+/* Files by their UTF-8 paths (what every frontend passes). On Windows the C library takes the ANSI code page (a save
+ * named "Pokémon ..." went elsewhere) and rename() never replaces an existing file: a save once there was never
+ * written again (the game's new save lost on the PC). Wide paths and MoveFileExW's replace there. */
+#ifdef _WIN32
+static wchar_t* wide_path(const char* path) {
+	int n = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+	if (n <= 0) {
+		return NULL;
+	}
+	wchar_t* w = malloc(sizeof(wchar_t) * (size_t) n);
+	if (w && MultiByteToWideChar(CP_UTF8, 0, path, -1, w, n) <= 0) {
+		free(w);
+		w = NULL;
+	}
+	return w;
+}
+#endif
+
+static FILE* u8_fopen(const char* path, const char* mode) {
+#ifdef _WIN32
+	wchar_t* w = wide_path(path);
+	wchar_t m[8];
+	size_t i = 0;
+	for (; mode[i] && i < 7; ++i) {
+		m[i] = (wchar_t) mode[i];
+	}
+	m[i] = 0;
+	FILE* f = w ? _wfopen(w, m) : NULL;
+	free(w);
+	return f ? f : fopen(path, mode);
+#else
+	return fopen(path, mode);
+#endif
+}
+
+/* [from] in place of [to], replacing it. */
+static bool u8_replace(const char* from, const char* to) {
+#ifdef _WIN32
+	wchar_t* a = wide_path(from);
+	wchar_t* b = wide_path(to);
+	bool ok = a && b && MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+	free(a);
+	free(b);
+	return ok;
+#else
+	return rename(from, to) == 0;
+#endif
+}
+
+static void u8_remove(const char* path) {
+#ifdef _WIN32
+	wchar_t* w = wide_path(path);
+	if (w) {
+		_wremove(w);
+	}
+	free(w);
+#else
+	remove(path);
+#endif
+}
+
 static void* open_library(const char* path) {
 	for (int i = 0; i < MAX_LIBRARIES; ++i) {
 		if (sLibraries[i].path && strcmp(sLibraries[i].path, path) == 0) {
 			return sLibraries[i].handle;
 		}
 	}
-	FILE* probe = fopen(path, "rb");
+	FILE* probe = u8_fopen(path, "rb");
 	if (!probe) {
 		set_error("core not found: %s", path);
 		return NULL;
@@ -438,7 +502,7 @@ static int16_t input_state(unsigned port, unsigned device, unsigned index, unsig
 
 static uint8_t* read_file(const char* path, size_t* sizeOut, size_t maxSize) {
 	*sizeOut = 0;
-	FILE* f = path ? fopen(path, "rb") : NULL;
+	FILE* f = path ? u8_fopen(path, "rb") : NULL;
 	if (!f) {
 		return NULL;
 	}
@@ -467,14 +531,14 @@ static bool write_file_atomically(const char* path, const uint8_t* data, size_t 
 	}
 	memcpy(temporary, path, length);
 	memcpy(temporary + length, ".tmp", 5);
-	FILE* f = fopen(temporary, "wb");
+	FILE* f = u8_fopen(temporary, "wb");
 	bool ok = f && fwrite(data, 1, size, f) == size;
 	if (f) {
 		ok = fclose(f) == 0 && ok;
 	}
-	ok = ok && rename(temporary, path) == 0;
+	ok = ok && u8_replace(temporary, path);
 	if (!ok) {
-		remove(temporary);
+		u8_remove(temporary);
 	}
 	free(temporary);
 	return ok;
