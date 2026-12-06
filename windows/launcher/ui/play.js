@@ -637,7 +637,8 @@ const game = (() => {
         $("playVolPct").textContent = (opts.volume ?? 100) + " %";
       }
       // the zoom is a GBA game's (its map)
-      $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = !!(state && /\.nds$/i.test(state.playing || ""));
+      // (only once the game playing is known: a DS game's first options came before it and showed them a moment)
+      $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = !(state && state.playing && !/\.nds$/i.test(state.playing));
       if (optsShown()) drawOpts();
       return;
     }

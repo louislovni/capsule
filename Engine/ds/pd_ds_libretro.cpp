@@ -2409,6 +2409,8 @@ RETRO_API void retro_pd_hud_hidden(int hidden){pd_ds::hudHidden=hidden!=0;if(hid
 RETRO_API int retro_pd_action(int action){
   using namespace pd_ds;
   if(action!=1||!nds||companionGame==DsGame::Unsupported||!game||!pk_nds_call_supported(game))return 0;
+  // Origin HeartGold moved the field's code: the PC's call into it crashes the game.
+  if(ds_origin())return 0;
   open_pc();
   return 1;
 }
