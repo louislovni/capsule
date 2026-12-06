@@ -995,15 +995,24 @@ void capsule_coop_config(unsigned launcherPort, const char* join) {
 	snprintf(cfg.join, sizeof cfg.join, "%s", join ? join : "");
 }
 
-/* The battery save's trainer for the host: false while the game has never been saved. */
+/* The battery save's trainer for the host: false while the game has never been saved. 1 MB: a DS save is 512 KB. */
+static FILE* open_read(const char* path) { /* a UTF-8 path, accents included */
+#ifdef _WIN32
+	wchar_t w[1024];
+	if (MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 1024) > 0)
+		return _wfopen(w, L"rb");
+#endif
+	return fopen(path, "rb");
+}
+
 static bool use_save(void) {
 	uint8_t* save = NULL;
 	size_t saveLen = 0;
-	FILE* f = C.savPath[0] ? fopen(C.savPath, "rb") : NULL;
+	FILE* f = C.savPath[0] ? open_read(C.savPath) : NULL;
 	if (f) {
-		save = malloc(256 * 1024);
+		save = malloc(1024 * 1024);
 		if (save)
-			saveLen = fread(save, 1, 256 * 1024, f);
+			saveLen = fread(save, 1, 1024 * 1024, f);
 		fclose(f);
 	}
 	C.ready = save && coop_host_set_game(C.host, C.sha, save, saveLen);
