@@ -12,6 +12,7 @@ type coopLink interface {
 	menuRow() string          // its menu's row ("JOUER ENSEMBLE", "...  CONNECTE")
 	page() (string, []string) // its page: title and rows
 	pick(row int) bool        // a row picked; true = the page closes
+	code(text string)         // a room's code typed in (its "Rejoindre avec un code" row)
 	left()                    // the page closed (an open invite closes)
 	end()                     // the game closing
 }

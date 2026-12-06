@@ -215,7 +215,7 @@ function drawFriends() {
     return;
   }
   if (!list.length) {
-    box.append(el("div", "muted", "Pas encore d'amis. Ajoute-les avec leur code ami dans l'app sur ton téléphone."));
+    box.append(el("div", "muted", "Pas encore d'amis : donne ton code ami, ou entre celui d'un ami ci-dessous."));
     return;
   }
   list.forEach((f, i) => {
@@ -237,9 +237,89 @@ function drawFriends() {
       j.onclick = () => { play(f.mine, f.uid); toast("Le jeu se lance et demande à " + (f.name || "ton ami") + " de te rejoindre : il doit accepter."); };
       row.append(j);
     }
+    const x = el("button", "unfriend tap", "✕");
+    x.type = "button";
+    x.title = "Retirer " + (f.name || "cet ami");
+    x.onclick = () => {
+      if (x.classList.contains("sure")) socialDo({ op: "remove", pair: f.pair }, (f.name || "Ton ami") + " ne fait plus partie de tes amis.");
+      else { x.classList.add("sure"); x.textContent = "Retirer ?"; setTimeout(() => { x.classList.remove("sure"); x.textContent = "✕"; }, 3000); }
+    };
+    row.append(x);
     box.append(row);
   });
 }
+
+// TON PROFIL (friends.go): the friend code to give, a friend's to enter, the requests both ways.
+let social = null, socialAt = 0;
+async function loadSocial(force) {
+  if (!state || !state.signedIn) { $("social").hidden = true; return; }
+  if (!force && Date.now() - socialAt < 20000) return;
+  socialAt = Date.now();
+  try {
+    const v = await (await fetch("/api/social")).json();
+    if (v.error) return;
+    social = v;
+    drawSocial();
+  } catch (e) { /* the next try */ }
+}
+function drawSocial() {
+  const box = $("social");
+  box.hidden = !social;
+  if (!social) return;
+  $("myName").textContent = social.name || "Dresseur";
+  $("myCode").textContent = social.code || "…";
+  const req = $("requests");
+  req.textContent = "";
+  for (const r of social.requests || []) {
+    const row = el("div", "request");
+    row.append(el("span", "friend-text", r.state === "in" ? r.name + " veut être ton ami" : "Demande envoyée à " + r.name));
+    if (r.state === "in") {
+      const ok = el("button", "chip", "Accepter");
+      ok.type = "button";
+      ok.onclick = () => socialDo({ op: "accept", pair: r.pair }, r.name + " est ton ami !");
+      row.append(ok);
+    }
+    const no = el("button", "chip", r.state === "in" ? "Refuser" : "Annuler");
+    no.type = "button";
+    no.onclick = () => socialDo({ op: "remove", pair: r.pair });
+    row.append(no);
+    req.append(row);
+  }
+}
+async function socialDo(body, said) {
+  const v = await api("/api/social", body);
+  if (v.error) { toast(v.error.charAt(0).toUpperCase() + v.error.slice(1) + "."); return false; }
+  if (said) toast(said);
+  lastText = ""; // the friends again
+  await loadSocial(true);
+  refresh();
+  return true;
+}
+$("addFriend").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("friendCode").value;
+  if (await socialDo({ op: "add", code }, "Demande envoyée : ton ami doit accepter (ou vous êtes amis s'il t'avait demandé).")) $("friendCode").value = "";
+});
+$("copyCode").addEventListener("click", () => {
+  if (!social || !social.code) return;
+  navigator.clipboard.writeText(social.code).then(() => toast("Code copié : " + social.code), () => toast("Ton code : " + social.code));
+});
+$("renameMe").addEventListener("click", () => {
+  const box = $("social");
+  if (box.querySelector(".renaming")) return;
+  const f = el("form", "addfriend renaming");
+  const i = el("input");
+  i.maxLength = 40;
+  i.value = social ? social.name : "";
+  i.setAttribute("aria-label", "Le nom que tes amis voient");
+  const b = el("button", "chip", "Enregistrer");
+  b.type = "submit";
+  f.append(i, b);
+  f.onsubmit = async (e) => { e.preventDefault(); if (await socialDo({ op: "rename", name: i.value }, "C'est noté.")) f.remove(); };
+  $("addFriend").before(f);
+  i.focus();
+  i.select();
+});
 
 function draw() {
   if (!state) return;
@@ -248,6 +328,7 @@ function draw() {
   drawHero();
   drawGrid();
   drawFriends();
+  loadSocial(false);
 }
 
 async function refresh() {
@@ -285,6 +366,7 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { const l = games(); if (l[0]) play(l[0].file); }
     return;
   }
+  if (e.target && e.target.tagName === "INPUT") return; // the friend card's fields
   const list = games();
   if (!list.length) return;
   let i = Math.max(0, list.findIndex((g) => g.file === (current() || {}).file));

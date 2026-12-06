@@ -33,6 +33,11 @@ func openCoop(dir string, core gameCore, romPath, sav string, launcherPort int, 
 		}
 		c.procs[name] = p.Addr()
 	}
+	for _, name := range []string{"capsule_coop_code_entry", "capsule_coop_page_code"} { // newer bridges: a room's code typed in
+		if p, err := bridgeDLL.FindProc(name); err == nil {
+			c.procs[name] = p.Addr()
+		}
+	}
 	rom, err := os.ReadFile(romPath)
 	if err != nil || len(rom) == 0 {
 		return nil
@@ -42,6 +47,9 @@ func openCoop(dir string, core gameCore, romPath, sav string, launcherPort int, 
 		c.call("capsule_coop_init", ptr(d))
 		runtime.KeepAlive(d)
 	})
+	if c.procs["capsule_coop_code_entry"] != 0 {
+		c.call("capsule_coop_code_entry", 1)
+	}
 	j := cstr(join)
 	c.call("capsule_coop_config", uintptr(launcherPort), ptr(j))
 	s := cstr(sav)
@@ -73,6 +81,16 @@ func (c *dllCoop) page() (string, []string) {
 		out = append(out, goString(rows[i]))
 	}
 	return goString(title), out
+}
+
+// code: a room's code typed in the page (Rejoindre avec un code).
+func (c *dllCoop) code(text string) {
+	if c.procs["capsule_coop_page_code"] == 0 {
+		return
+	}
+	t := cstr(text)
+	c.call("capsule_coop_page_code", ptr(t))
+	runtime.KeepAlive(t)
 }
 
 func (c *dllCoop) pick(row int) bool { return c.call("capsule_coop_page_pick", uintptr(row))&0xFF != 0 }

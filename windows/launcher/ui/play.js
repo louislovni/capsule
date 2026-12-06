@@ -616,11 +616,31 @@ const game = (() => {
     list.replaceChildren(...coop.rows.map((r, i) => {
       const row = el("button", i === coopSel ? "sel" : "", r);
       row.type = "button";
-      row.addEventListener("click", () => { coopSel = i; send("c p " + i); });
+      row.addEventListener("click", () => { coopSel = i; coopPick(i); });
       return row;
     }));
   }
-  function coopOpen() { coopSel = 0; send("c o"); }
+  // "Rejoindre avec un code" (coop_pc.c's row for this page): the code typed here, then its room joined.
+  const CODE_ROW = "Rejoindre avec un code";
+  function coopPick(i) {
+    if (coop.rows[i] === CODE_ROW) {
+      $("coopCode").hidden = false;
+      $("coopCodeText").focus();
+      return;
+    }
+    $("coopCode").hidden = true;
+    send("c p " + i);
+  }
+  $("coopCode").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const code = $("coopCodeText").value.replace(/[^0-9a-z]/gi, "").toUpperCase();
+    if (code.length !== 6) { toast("Un code de salle a 6 caractères."); return; }
+    send("c k " + code);
+    $("coopCodeText").value = "";
+    $("coopCode").hidden = true;
+    $("coopCodeText").blur();
+  });
+  function coopOpen() { coopSel = 0; $("coopCode").hidden = true; send("c o"); }
   function coopClose() { send("c x"); $("coopSheet").hidden = true; coop.open = false; }
   $("playCoop").addEventListener("click", () => (coop.open ? coopClose() : coopOpen()));
   $("coopClose").addEventListener("click", coopClose);
@@ -643,6 +663,10 @@ const game = (() => {
 
   document.addEventListener("keydown", (e) => {
     if (!playing() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target && e.target.tagName === "INPUT") { // the room's code being typed: not the game's keys
+      if (e.code === "Escape") { $("coopCode").hidden = true; e.target.blur(); }
+      return;
+    }
     if (optsShown() && listening) { // a button's new key
       e.preventDefault();
       const id = idOf(e);
@@ -666,7 +690,7 @@ const game = (() => {
       const n = coop.rows.length, k = keyOf(e);
       if (k === KEY.UP) coopSel = (coopSel + n - 1) % Math.max(n, 1);
       else if (k === KEY.DOWN) coopSel = (coopSel + 1) % Math.max(n, 1);
-      else if (e.code === "Enter" || k === KEY.A) { if (!e.repeat) send("c p " + coopSel); }
+      else if (e.code === "Enter" || k === KEY.A) { if (!e.repeat) coopPick(coopSel); }
       else if (e.code === "Escape" || e.code === "Backspace") coopClose();
       else return;
       e.preventDefault();

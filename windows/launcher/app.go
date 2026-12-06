@@ -7,6 +7,7 @@ package main
 import (
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net"
@@ -235,6 +236,7 @@ func (a *App) friendList() []friendInfo {
 
 type friendJSON struct {
 	UID     string `json:"uid"`
+	Pair    string `json:"pair"`
 	Name    string `json:"name"`
 	Online  bool   `json:"online"`
 	Playing bool   `json:"playing"`
@@ -264,7 +266,7 @@ func (a *App) state() stateJSON {
 	games := library(a.dir)
 	friends := []friendJSON{}
 	for _, f := range a.friendList() {
-		j := friendJSON{UID: f.uid, Name: f.name, Online: f.online, Playing: f.online && f.playing, Game: f.game}
+		j := friendJSON{UID: f.uid, Pair: f.pair, Name: f.name, Online: f.online, Playing: f.online && f.playing, Game: f.game}
 		for _, g := range games {
 			if f.rom != "" && strings.EqualFold(g.Sha1, f.rom) {
 				j.Mine = g.File
@@ -706,6 +708,19 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("/api/restart", post(func(r *http.Request) (any, error) {
 		return map[string]bool{"ok": true}, a.restart()
 	}))
+	// AMIS (friends.go): this account's name and friend code, the requests both ways; and what the card does.
+	mux.HandleFunc("/api/social", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			post(func(r *http.Request) (any, error) { return a.socialDo(body(r)) })(w, r)
+			return
+		}
+		v, err := a.socialInfo()
+		if err != nil {
+			reply(w, map[string]string{"error": err.Error()})
+			return
+		}
+		reply(w, v)
+	})
 	mux.HandleFunc("/api/account", post(func(r *http.Request) (any, error) {
 		a.switchAccount()
 		return map[string]bool{"ok": true}, nil
@@ -721,4 +736,68 @@ func (a *App) serve() (string, error) {
 	}
 	go http.Serve(ln, a.handler())
 	return "http://" + ln.Addr().String() + "/", nil
+}
+
+type socialJSON struct {
+	Name     string      `json:"name"`
+	Code     string      `json:"code"`
+	Requests []friendRow `json:"requests"` // asked by them ("in") or by this account ("out")
+}
+
+func (a *App) socialReady() (*Social, error) {
+	a.mu.Lock()
+	signedIn := a.account != nil
+	a.mu.Unlock()
+	if !signedIn || a.offline {
+		return nil, errors.New("connecte-toi à ton compte")
+	}
+	return a.social, nil
+}
+
+func (a *App) socialInfo() (socialJSON, error) {
+	s, err := a.socialReady()
+	if err != nil {
+		return socialJSON{}, err
+	}
+	name, code, err := s.profile()
+	if err != nil {
+		return socialJSON{}, err
+	}
+	all, err := s.allFriends()
+	if err != nil {
+		return socialJSON{}, err
+	}
+	v := socialJSON{Name: name, Code: code, Requests: []friendRow{}}
+	for _, f := range all {
+		if f.State != "ok" {
+			v.Requests = append(v.Requests, f)
+		}
+	}
+	return v, nil
+}
+
+func (a *App) socialDo(b map[string]string) (any, error) {
+	s, err := a.socialReady()
+	if err != nil {
+		return nil, err
+	}
+	switch b["op"] {
+	case "add":
+		err = s.addFriend(b["code"])
+	case "accept":
+		err = s.acceptFriend(b["pair"])
+	case "remove":
+		err = s.removeFriend(b["pair"])
+	case "rename":
+		err = s.rename(b["name"])
+	default:
+		err = errors.New("?")
+	}
+	a.mu.Lock()
+	a.friendAt = time.Time{} // the list again on the next state
+	a.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, nil
 }

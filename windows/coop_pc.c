@@ -166,6 +166,9 @@ static struct {
 	/* pairing with a friend's device, no questions asked (the join request was the question) */
 	char fKey[65];
 	bool fActive;
+	/* a room's code at the relay (6 characters, "" none yet), and the launcher's page that can type one in */
+	char roomCode[12];
+	bool codeEntry;
 	int64_t fDeadline;
 } C = {.listener = BAD_SOCK, .mdns = -1, .relayL = {.s = BAD_SOCK}, .soc = {.s = BAD_SOCK}};
 
@@ -920,6 +923,21 @@ static void launcher_poll(int64_t now) {
 				fold(l + 5, C.outText, sizeof C.outText);
 			}
 			break;
+		case 'K': /* this room's code at the relay */
+			snprintf(C.roomCode, sizeof C.roomCode, "%s", l[1] == ' ' && l[2] != '-' ? l + 2 : "");
+			if (!C.roomCode[0])
+				say("%s", "Pas de code Internet (le serveur ne repond pas) : salle sur le Wi-Fi seulement");
+			break;
+		case 'Q': /* the key a typed code stands for: into that room, no question */
+			if (l[1] == ' ' && strlen(l + 2) == 64) {
+				coop_pair_open(C.host, now);
+				coop_pair_auto(C.host, true);
+				coop_pair_join_lan(C.host, l + 2, now);
+				C.pairingOpen = true;
+			} else
+				say("%s", l[2] == '!' ? "Le serveur ne repond pas : verifie ta connexion Internet"
+				                      : "Ce code n'existe pas ou a expire (15 minutes)");
+			break;
 		case 'J':
 			if (C.incoming || C.fActive)
 				break;
@@ -1264,7 +1282,7 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 			n = row(n, ACT_FRIEND + i, line);
 		}
 		if (!C.frN)
-			n = row(n, ACT_NONE, C.signedIn ? "Pas d'ami (ajoute-en sur le telephone)" : "Connecte-toi au lancement de Capsule");
+			n = row(n, ACT_NONE, C.signedIn ? "Pas d'ami (ajoute-en dans Capsule : Amis)" : "Connecte-toi au lancement de Capsule");
 		n = row(n, ACT_FRIENDS_BACK, "Retour");
 	} else if (coop_pairs_has_current(C.host) && !C.pairingOpen) {
 		char name[140] = "";
@@ -1299,7 +1317,12 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 			if (coop_room_is_open(C.host)) { /* this PC's room: players come in from the Wi-Fi */
 				snprintf(line, sizeof line, "Ta salle : %d / 4 joueurs", coop_pairs_current_count(C.host) + 1);
 				fold(line, C.title, sizeof C.title);
-				n = row(n, ACT_NONE, "En attente des joueurs (sur le meme Wi-Fi)...");
+				if (C.bridge && C.roomCode[0]) {
+					snprintf(line, sizeof line, "Code de la salle : %s", C.roomCode);
+					n = row(n, ACT_NONE, line);
+					n = row(n, ACT_NONE, "A donner aux autres (Internet ou Wi-Fi)");
+				} else
+					n = row(n, ACT_NONE, "En attente des joueurs (sur le meme Wi-Fi)...");
 				n = row(n, ACT_CANCEL, "Fermer la salle");
 				break;
 			}
@@ -1339,6 +1362,8 @@ int capsule_coop_page(const char** title, const char** rows, int max) {
 			fold(C.bridge ? "Jouer ensemble (Wi-Fi ou amis)" : "Jouer ensemble (même Wi-Fi)", C.title, sizeof C.title);
 			n = row(n, ACT_ROOM, "Creer une salle");
 			n = row(n, ACT_PAIR, "Rejoindre une salle sur le Wi-Fi");
+			if (C.bridge && C.codeEntry)
+				n = row(n, ACT_NONE, "Rejoindre avec un code");
 			if (C.signedIn)
 				n = row(n, ACT_FRIENDS, "Rejoindre un ami");
 			n = row(n, ACT_BACK, "Retour");
@@ -1451,6 +1476,12 @@ bool capsule_coop_page_pick(int r) {
 		return false;
 	}
 	case ACT_ROOM:
+		C.roomCode[0] = 0;
+		if (C.bridge && C.soc.s != BAD_SOCK) { /* its code at the relay, for players far away */
+			char line[80];
+			snprintf(line, sizeof line, "k %s\n", C.txtK);
+			line_send(&C.soc, line);
+		}
 		coop_room_open(C.host, now);
 		C.pairingOpen = true;
 		C.roomCount = coop_pairs_current_count(C.host);
@@ -1502,4 +1533,31 @@ void capsule_coop_page_left(void) {
 		coop_pair_close(C.host);
 		C.pairingOpen = false;
 	}
+}
+
+/* The launcher's page can type a room's code (Rejoindre avec un code): its key asked at the relay, then into that room. */
+void capsule_coop_code_entry(bool on) { C.codeEntry = on; }
+
+void capsule_coop_page_code(const char* code) {
+	if (!C.host || !C.bridge || !code)
+		return;
+	char clean[12];
+	int n = 0;
+	for (const char* p = code; *p && n < 10; p++)
+		if ((*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9'))
+			clean[n++] = *p;
+		else if (*p >= 'a' && *p <= 'z')
+			clean[n++] = (char)(*p - 32);
+	clean[n] = 0;
+	if (n != 6) {
+		say("%s", "Un code de salle a 6 caracteres");
+		return;
+	}
+	if (C.soc.s == BAD_SOCK) {
+		say("%s", "Capsule n'est pas joignable : reessaie dans un instant");
+		return;
+	}
+	char line[32];
+	snprintf(line, sizeof line, "q %s\n", clean);
+	line_send(&C.soc, line);
 }

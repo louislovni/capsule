@@ -254,6 +254,10 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 							co.left()
 						}
 						coopOpen = false
+					case strings.HasPrefix(cmd, "k "):
+						if coopOpen {
+							co.code(strings.TrimSpace(cmd[2:]))
+						}
 					case strings.HasPrefix(cmd, "p "):
 						row, _ := strconv.Atoi(cmd[2:])
 						if coopOpen && co.pick(row) {

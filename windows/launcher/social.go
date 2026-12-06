@@ -8,15 +8,24 @@ package main
 //	               f                                    the friends, please
 //	               r <uid>\t<this save's partner key>   ask that friend to join their game
 //	               a <join id>\t<1|0>                   the answer to a request
+//	               k <key>                              a room's code at the relay for this device's key
+//	               q <code>                             the key a room's code stands for
 //	here -> game:  A <0|1>                              signed in or not
 //	               F <uid>\t<name>\t<online>\t<playing>\t<game>\t<rom>\t<key> ... then "F."
 //	               R wait|ok <key> <already>|no <text>  the request's progress
 //	               J <id>\t<name>\t<game>\t<key>\t<already>   a friend asking to join
+//	               K <code>|-                           the room's code (- none: the relay didn't answer)
+//	               Q <key>|-|!                          the code's key (- unknown or expired, ! the relay didn't answer)
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -108,6 +117,26 @@ func (s *Social) serve(local net.Conn, r *bufio.Reader) {
 			} else {
 				s.send("R no Connecte-toi a ton compte au lancement de Capsule")
 			}
+		case 'k': // a room's code at the relay, for this key (no account needed)
+			go func(key string) {
+				if code := relayCode(key); code != "" {
+					s.send("K %s", code)
+				} else {
+					s.send("K -")
+				}
+			}(arg)
+		case 'q': // the key a typed room code stands for
+			go func(code string) {
+				key, ok := relayKey(code)
+				switch {
+				case !ok:
+					s.send("Q !")
+				case key == "":
+					s.send("Q -")
+				default:
+					s.send("Q %s", key)
+				}
+			}(arg)
 		case 'a':
 			f := strings.SplitN(arg, "\t", 2)
 			if len(f) == 2 && signedIn {
@@ -390,4 +419,61 @@ func mapStr(d doc, key, field string) string {
 		return "?"
 	}
 	return s
+}
+
+// relayCode: a 6-character code at the relay standing for this key for 15 minutes ("" when it can't be had), as the
+// phones' Relay.makeCode.
+func relayCode(key string) string {
+	if len(key) != 64 {
+		return ""
+	}
+	c := &http.Client{Timeout: 15 * time.Second}
+	body, _ := json.Marshal(map[string]string{"key": key})
+	r, err := c.Post(strings.TrimRight(relayBase, "/")+"/code", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return ""
+	}
+	defer r.Body.Close()
+	var out struct {
+		Code string `json:"code"`
+	}
+	if r.StatusCode != 200 || json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&out) != nil {
+		return ""
+	}
+	return oneLine(out.Code)
+}
+
+// relayKey: the key a code stands for ("" unknown or expired); false when the relay can't be reached.
+func relayKey(code string) (string, bool) {
+	clean := strings.Map(func(r rune) rune {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		if r >= 'a' && r <= 'z' {
+			return r - 32
+		}
+		return -1
+	}, code)
+	if clean == "" {
+		return "", true
+	}
+	c := &http.Client{Timeout: 15 * time.Second}
+	r, err := c.Get(strings.TrimRight(relayBase, "/") + "/code/" + url.PathEscape(clean))
+	if err != nil {
+		return "", false
+	}
+	defer r.Body.Close()
+	if r.StatusCode == 404 {
+		return "", true
+	}
+	var out struct {
+		Key string `json:"key"`
+	}
+	if r.StatusCode != 200 || json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&out) != nil {
+		return "", false
+	}
+	if len(out.Key) != 64 || strings.Trim(strings.ToLower(out.Key), "0123456789abcdef") != "" {
+		return "", true
+	}
+	return out.Key, true
 }

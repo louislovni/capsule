@@ -70,7 +70,21 @@
           </div>
           <div id="friendList"></div>
         </div>
-        <div class="note">Les amis s'ajoutent avec le code ami, sur le téléphone. « Rejoindre » lance le même jeu et demande à ton ami de te rejoindre : il n'a plus qu'à accepter.</div>
+        <div class="card social" id="social" hidden>
+          <div class="card-head">
+            <h2>Ton profil</h2>
+            <button class="chip" id="renameMe" type="button">Renommer</button>
+          </div>
+          <div class="me-row"><span class="caps">Nom</span><b id="myName"></b></div>
+          <div class="me-row"><span class="caps">Code ami</span><b class="code" id="myCode"></b>
+            <button class="chip" id="copyCode" type="button">Copier</button></div>
+          <form class="addfriend" id="addFriend" autocomplete="off">
+            <input id="friendCode" maxlength="9" placeholder="Code d'un ami" aria-label="Code d'un ami">
+            <button class="chip" type="submit">Ajouter</button>
+          </form>
+          <div id="requests"></div>
+        </div>
+        <div class="note">Donne ton code ami, ou entre celui d'un ami : il accepte, et vous êtes amis sur PC et téléphone. « Rejoindre » lance le même jeu et demande à ton ami de te rejoindre : il n'a plus qu'à accepter.</div>
       </aside>
 
       <!-- EN JEU: the game being played - its team, its window's place, the assistant (the PC mockup) -->
@@ -111,6 +125,10 @@
               <div class="coopsheet" id="coopSheet" hidden role="dialog" aria-label="Jouer ensemble">
                 <div class="coopsheet-head"><h2 id="coopTitle">Jouer ensemble</h2><button type="button" class="chip btn" id="coopClose">Fermer</button></div>
                 <div class="coopsheet-rows" id="coopRows"></div>
+                <form class="coopcode" id="coopCode" hidden autocomplete="off">
+                  <input id="coopCodeText" maxlength="9" placeholder="Code de la salle (6 caractères)" aria-label="Code de la salle">
+                  <button type="submit" class="chip btn">Rejoindre</button>
+                </form>
               </div>
             </div>
             <div class="keys" id="playKeys"></div>

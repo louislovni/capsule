@@ -133,6 +133,17 @@ h2 { margin: 0; font-family: var(--title); font-weight: 800; font-size: 26px; le
 .join:disabled { opacity: .45; cursor: default; }
 .muted { font-size: 13px; line-height: 19px; color: var(--soft); }
 .note { font-size: 12px; line-height: 18px; color: rgba(var(--ink-rgb),0.66); padding: 0 6px; }
+.unfriend { flex: none; padding: 6px 9px; border-radius: 14px; border: 0; background: transparent; color: rgba(var(--ink-rgb),0.45); font-size: 12px; cursor: pointer; }
+.unfriend:hover, .unfriend.sure { color: #b3261e; background: rgba(179,38,30,0.1); }
+.me-row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.me-row .caps { width: 74px; flex: none; }
+.me-row b { flex-grow: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-row .code { font-size: 18px; letter-spacing: 3px; font-variant-numeric: tabular-nums; }
+.addfriend { display: flex; gap: 8px; }
+.addfriend input { flex-grow: 1; min-width: 0; padding: 8px 12px; border-radius: 14px; border: 1px solid rgba(var(--ink-rgb),0.18);
+  background: rgba(var(--glass),0.55); color: var(--ink); font: inherit; font-size: 14px; letter-spacing: 1px; }
+.addfriend input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.request { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 2px 0; }
 
 .toast { position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 30px); opacity: 0; padding: 12px 18px; border-radius: 18px;
   background: var(--pill); color: var(--cream); font-size: 14px; transition: all .3s; pointer-events: none; max-width: 70%; }
@@ -303,6 +314,10 @@ button.nav:hover:not(.on) { background: rgba(var(--glass),0.25); }
 .coopsheet-head { display: flex; align-items: center; gap: 12px; }
 .coopsheet-head h2 { flex: 1; margin: 0; font-size: 18px; white-space: pre-line; }
 .coopsheet-rows { display: flex; flex-direction: column; gap: 6px; }
+.coopcode { display: flex; gap: 8px; }
+.coopcode[hidden] { display: none; }
+.coopcode input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.25); background: rgba(255,255,255,0.1); color: #fff; font: inherit; letter-spacing: 2px; text-transform: uppercase; }
+.coopcode input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .coopsheet-rows button { text-align: left; border: 0; border-radius: 14px; padding: 11px 14px; background: rgba(255,255,255,0.08); color: #fff; font: inherit; cursor: pointer; }
 .coopsheet-rows button:hover, .coopsheet-rows button.sel { background: rgba(255,255,255,0.2); }
 .coopsheet-rows button .hint { display: block; font-size: 12px; opacity: 0.6; margin-top: 2px; }

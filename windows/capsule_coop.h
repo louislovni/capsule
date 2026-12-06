@@ -52,5 +52,8 @@ int capsule_coop_page(const char** title, const char** rows, int max);
 bool capsule_coop_page_pick(int row);
 /* The page is left (B or a pick): an open invite closes. */
 void capsule_coop_page_left(void);
+/* Capsule's launcher page: it can type a room's code in (the page's "Rejoindre avec un code" row), the code typed. */
+void capsule_coop_code_entry(bool on);
+void capsule_coop_page_code(const char* code);
 
 #endif
