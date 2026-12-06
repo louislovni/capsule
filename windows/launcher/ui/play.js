@@ -670,9 +670,10 @@ const game = (() => {
     }));
   }
   // "Rejoindre avec un code" (coop_pc.c's row for this page): the code typed here, then its room joined.
-  const CODE_ROW = "Rejoindre avec un code";
+  // (the rows come in capitals, without accents: compared without case)
+  const CODE_ROW = "rejoindre avec un code";
   function coopPick(i) {
-    if (coop.rows[i] === CODE_ROW) {
+    if ((coop.rows[i] || "").trim().toLowerCase() === CODE_ROW) {
       $("coopCode").hidden = false;
       $("coopCodeText").focus();
       return;
