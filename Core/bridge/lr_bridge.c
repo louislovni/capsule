@@ -116,6 +116,7 @@ typedef struct {
 	void (*pd_dynamic_weather)(int);        /* MÉTÉO DYNAMIQUE */
 	void (*pd_nature)(int);                 /* NATURE VIVANTE */
 	bool (*pd_ff_sound)(bool);              /* SON EN ACCÉLÉRÉ: FF running; whether the game can have it */
+	void (*pd_ff_sprites)(bool);            /* SPRITES EN ACCÉLÉRÉ: the animated pictures by the clock */
 	int (*pd_ff_audio)(int16_t*, int);      /* ... one frame of real time's music and sounds */
 } RetroAPI;
 
@@ -287,6 +288,7 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_dynamic_weather = dlsym(h, "retro_pd_dynamic_weather");
 	*(void**) &loaded.pd_nature = dlsym(h, "retro_pd_nature");
 	*(void**) &loaded.pd_ff_sound = dlsym(h, "retro_pd_ff_sound");
+	*(void**) &loaded.pd_ff_sprites = dlsym(h, "retro_pd_ff_sprites");
 	*(void**) &loaded.pd_ff_audio = dlsym(h, "retro_pd_ff_audio");
 	*(void**) &loaded.pd_dock = dlsym(h, "retro_pd_dock");
 	*(void**) &loaded.pd_dock_open = dlsym(h, "retro_pd_dock_open");
@@ -1069,6 +1071,11 @@ void lr_follower(LRCore* core, const char* ndsPath) {
 	if (core && api.pd_follower) {
 		api.pd_follower(ndsPath);
 	}
+}
+
+void lr_ff_sprites(LRCore* core, bool on) {
+	if (core && api.pd_ff_sprites)
+		api.pd_ff_sprites(on);
 }
 
 bool lr_ff_sound(LRCore* core, bool on) {

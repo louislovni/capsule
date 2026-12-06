@@ -18,6 +18,7 @@ import java.util.Locale
 class EmulatorSession(private val context: Context, val game: Game, private val library: GameLibrary) {
     @Volatile var speed = 1
     @Volatile var ffSound = true
+    @Volatile var ffSprites = true
     @Volatile var paused = false
     @Volatile private var alive = true
     @Volatile private var core = 0L
@@ -197,6 +198,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
             val s = if (speed > 1 && frameCost > 0) ((frameNanos * 85 / 100 - restCost) / frameCost).toInt().coerceIn(1, speed) else speed
             val coop = coopReady && CoopService.isLinked
             val steady = Native.ffSound(made, ffSound && s > 1)
+            Native.ffSprites(made, ffSprites)
             val ran = System.nanoTime()
             for (i in 0 until s) {
                 Native.runFrameHidden(made, s > 1, i < s - 1) // only the last fast frame is drawn

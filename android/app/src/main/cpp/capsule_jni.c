@@ -162,6 +162,11 @@ JNIEXPORT jboolean JNICALL FN(ffSound)(JNIEnv* env, jclass cls, jlong h, jboolea
 	return lr_ff_sound(CORE(h), on);
 }
 
+JNIEXPORT void JNICALL FN(ffSprites)(JNIEnv* env, jclass cls, jlong h, jboolean on) {
+	(void)env, (void)cls;
+	lr_ff_sprites(CORE(h), on);
+}
+
 JNIEXPORT void JNICALL FN(ffAudio)(JNIEnv* env, jclass cls, jlong h) {
 	(void)env, (void)cls;
 	lr_ff_audio(CORE(h));

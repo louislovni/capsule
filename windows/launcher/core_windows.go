@@ -76,7 +76,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
 		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
 		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights", "lr_events", "lr_event_give", "lr_hud_hidden", "lr_zoom", "lr_difficulty",
-		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio", "lr_assist_map", "lr_assist_zone", "lr_ds_layout"} {
+		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio", "lr_ff_sprites", "lr_assist_map", "lr_assist_zone", "lr_ds_layout"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -257,6 +257,7 @@ func (k *dllCore) reset()               { k.call("lr_reset") }
 func (k *dllCore) action(a int) int     { return int(int32(k.call("lr_action", uintptr(a)))) }
 func (k *dllCore) ffSound(on bool) bool { return k.call("lr_ff_sound", boolArg(on))&0xFF != 0 }
 func (k *dllCore) ffAudio()             { k.call("lr_ff_audio") }
+func (k *dllCore) ffSprites(on bool)    { k.call("lr_ff_sprites", boolArg(on)) }
 func (k *dllCore) eventGive(id int) int { return int(int32(k.call("lr_event_give", uintptr(id)))) }
 
 func (k *dllCore) scene(out []int32) int {

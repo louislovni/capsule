@@ -60,6 +60,8 @@ type gameCore interface {
 	// 1x (true: the fast frames run without theirs, then ffAudio queues one frame's at the normal pace)
 	ffSound(on bool) bool
 	ffAudio()
+	// SPRITES EN ACCÉLÉRÉ (lr_ff_sprites): the animated battle pictures by the clock (as at 1x when fast), or by frame
+	ffSprites(on bool)
 	destroy()
 }
 

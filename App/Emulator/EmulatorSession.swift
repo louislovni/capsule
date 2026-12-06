@@ -92,6 +92,7 @@ final class EmulatorSession: ObservableObject {
     private var pausedFlag = false
     private var speedFlag = 1
     private var ffSoundFlag = FFSound.enabled
+    private var ffSpritesFlag = FFSprites.enabled
     private var pending: [(OpaquePointer) -> Void] = []
 
     /// Where the core keeps its own files (the companion's settings).
@@ -488,6 +489,13 @@ final class EmulatorSession: ObservableObject {
         lock.unlock()
     }
 
+    /// SPRITES EN ACCÉLÉRÉ switched in the menu.
+    func setFFSprites(_ on: Bool) {
+        lock.lock()
+        ffSpritesFlag = on
+        lock.unlock()
+    }
+
     /// MONSTER QUI SUIT switched in the menu.
     func setFollower(_ on: Bool) {
         guard !game.isDS else { return }
@@ -548,6 +556,7 @@ final class EmulatorSession: ObservableObject {
             let paused = pausedFlag
             let speed = speedFlag
             let ffSound = ffSoundFlag
+            let ffSprites = ffSpritesFlag
             let work = pending
             pending.removeAll()
             lock.unlock()
@@ -568,6 +577,7 @@ final class EmulatorSession: ObservableObject {
             // Fast-forward: the fast frames are silent; with SON EN ACCÉLÉRÉ the core then gives one frame of real time's
             // music and sounds (a Gen 3 game; false elsewhere, which stays silent).
             let steady = lr_ff_sound(core, ffSound && speed > 1)
+            lr_ff_sprites(core, ffSprites)
             for i in 0..<speed {
                 lr_run_frame_hidden(core, speed > 1, i < speed - 1) // only the last fast frame is drawn
                 if coop {

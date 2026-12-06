@@ -18,6 +18,7 @@ struct GameView: View {
     @AppStorage(DSWeather.key) private var dsWeather = true
     @AppStorage(Follower.key) private var follower = true
     @AppStorage(FFSound.key) private var ffSound = true
+    @AppStorage(FFSprites.key) private var ffSprites = true
     @AppStorage(DynamicWeather.key) private var dynamicWeather = true
     @AppStorage(Nature.key) private var nature = true
     @AppStorage(Difficulty.key) private var difficulty = 0
@@ -664,6 +665,13 @@ struct GameView: View {
                 session.setFFSound(on)
             })) {
                 Label("Son en accéléré", systemImage: "speaker.wave.2")
+            }
+            // Fast-forward with the animated battle pictures at their normal speed.
+            Toggle(isOn: Binding(get: { ffSprites }, set: { on in
+                ffSprites = on
+                session.setFFSprites(on)
+            })) {
+                Label("Sprites en accéléré", systemImage: "figure.walk")
             }
             // AMBIANCE: everything about the world's look and life in one place.
             Menu {

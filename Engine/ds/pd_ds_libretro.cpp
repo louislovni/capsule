@@ -13,6 +13,7 @@
 #define retro_unserialize ds_unserialize
 #define retro_set_audio_sample_batch ds_set_audio_sample_batch
 #include "src/libretro.cpp"
+#include <chrono>
 #undef retro_set_environment
 #undef retro_set_video_refresh
 #undef retro_set_input_state
@@ -38,6 +39,7 @@
 #include "data_gen.h"
 #include "assist_fr_gen.h"
 #include "pk_nds_field.h"
+#include <chrono>
 #include <ctime>
 #include <cstdarg>
 #include "pk_nds_call_memory.h"
@@ -2085,6 +2087,22 @@ void reset(){playing=false;bgm=-1;waitFrames=-1;state=stateSeen=-1;stateFrames=0
 // or not): all but the last of a batch as long as the last one aren't drawn (DSperate's frame skip, and no EXPAND slices),
 // as only the last is shown - x4 drew four whole frames (EXPAND's margins upright the most) for one, its sound late.
 namespace pd_ds::ffs { int batchSeen=0, batchLen=0; }
+// SPRITES EN ACCÉLÉRÉ (retro_pd_ff_sprites): the animated battle pictures by the clock, not the game's frames.
+namespace pd_ds::ffspr {
+bool ffSpritesOn=false;
+int ffSpriteSteps(){
+  static double last=0,acc=0;
+  const double now=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  const double gone=last>0?now-last:1000.0/60;
+  last=now;
+  if(!ffSpritesOn)return 1;
+  acc+=gone>100?1000.0/60:gone;
+  int n=int(acc*60/1000);
+  acc-=n*1000.0/60;
+  return std::min(n,4);
+}
+}
+RETRO_API void retro_pd_ff_sprites(bool on){pd_ds::ffspr::ffSpritesOn=on;}
 RETRO_API bool retro_pd_ff_sound(bool want){
   using namespace pd_ds;
   ffs::batchLen=ffs::batchSeen;ffs::batchSeen=0;
@@ -2200,6 +2218,7 @@ void before_run(){
 }
 // After it: dontDraw as the game had it, and what's on screen now.
 void after_run(){
+  const int steps=pd_ds::ffspr::ffSpriteSteps();
   for(int k=0;k<4;++k)if(mons[k].hid&&manager){
     const uint32_t a=manager+k*0xAC+0x54;
     nds->bus.dma_write32(ds::Cpu::ARM9,a,read32(a)&~0x800u);
@@ -2235,7 +2254,7 @@ void after_run(){
       m.national=guess>0&&guess<2000?national_of(int(guess)):0;
       m.shiny=eight?pal!=chr+1:pal%6==5;
     }
-    ++m.t;
+    m.t+=steps;
     m.on=m.national>0&&bws_has(m.national,m.back);
   }
 }

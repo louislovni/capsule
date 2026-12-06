@@ -38,6 +38,15 @@ enum FFSound {
     }
 }
 
+/// SPRITES EN ACCÉLÉRÉ: in fast-forward, the animated battle pictures (Black / White's) move at their normal speed.
+enum FFSprites {
+    static let key = "ffSprites"
+
+    static var enabled: Bool {
+        UserDefaults.standard.object(forKey: key) as? Bool ?? true
+    }
+}
+
 /// MÉTÉO DYNAMIQUE: on the game's fine days outdoors, rain, storms or (in a season's winter) snow come and go by
 /// themselves, each area its own sky for each 12 minutes; drawn with HeartGold / SoulSilver's weather from the player's cart.
 enum DynamicWeather {

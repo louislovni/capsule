@@ -295,6 +295,7 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		}
 		// SON EN ACCÉLÉRÉ: fast, the game's sound at 1x (the fast frames without theirs, one frame's queued after)
 		steady := core.ffSound(opts.FFSound && runs > 1)
+		core.ffSprites(opts.FFSprites)
 		for i := 0; i < runs; i++ {
 			core.runFrame(steady || i < runs-1)
 			if co != nil {

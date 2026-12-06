@@ -40,6 +40,7 @@ object Native {
     @JvmStatic external fun saveState(core: Long, path: String): Boolean
     @JvmStatic external fun loadState(core: Long, path: String): Boolean
     @JvmStatic external fun ffSound(core: Long, on: Boolean): Boolean
+    @JvmStatic external fun ffSprites(core: Long, on: Boolean)
     @JvmStatic external fun ffAudio(core: Long)
     @JvmStatic external fun reset(core: Long)
     @JvmStatic external fun battleSprites(core: Long, ndsPath: String?)

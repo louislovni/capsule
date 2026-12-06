@@ -114,6 +114,7 @@ class GameActivity : ComponentActivity() {
         settings = Settings(this)
         session = EmulatorSession(this, game, library)
         session.ffSound = settings.ffSound
+        session.ffSprites = settings.ffSprites
         session.onError = { why ->
             Toast.makeText(this, why, Toast.LENGTH_LONG).show()
             finish()
@@ -453,6 +454,9 @@ class GameActivity : ComponentActivity() {
                         settings.battleSprites, bw != null) { settings.battleSprites = it; changed() }
                     Toggle("Son en accéléré", "La musique et les bruitages à vitesse normale", settings.ffSound, true) {
                         settings.ffSound = it; session.ffSound = it; tick++
+                    }
+                    Toggle("Sprites en accéléré", "Les Pokémon animés des combats à vitesse normale", settings.ffSprites, true) {
+                        settings.ffSprites = it; session.ffSprites = it; tick++
                     }
                     ListItem(headlineContent = { Text("Ambiance") }, supportingContent = { Text("Météo, nature, saisons, monstre qui suit") },
                         trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { page = "ambience" })

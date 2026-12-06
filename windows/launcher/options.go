@@ -29,6 +29,8 @@ type gameOptions struct {
 	Volume int `json:"volume"`
 	// SON EN ACCÉLÉRÉ: the music and sounds at 1x while the game runs fast (Gen 3 games)
 	FFSound bool `json:"ffSound"`
+	// SPRITES EN ACCÉLÉRÉ: the animated battle pictures at 1x while the game runs fast
+	FFSprites bool `json:"ffSprites"`
 	// ÉCRAN TACTILE EN PETIT (a DS game): the touch screen small in the bottom right corner, not one screen
 	DSSmall bool `json:"dsSmall"`
 	// the carts found in roms/ (read only)
@@ -36,11 +38,11 @@ type gameOptions struct {
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume", "ff_sound", "ds_small"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume", "ff_sound", "ff_sprites", "ds_small"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
-	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true, Volume: 100, FFSound: true}
+	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true, Volume: 100, FFSound: true, FFSprites: true}
 	d, _ := os.ReadFile(filepath.Join(dir, "host.ini"))
 	for _, line := range strings.Split(string(d), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -86,6 +88,8 @@ func loadOptions(dir string) gameOptions {
 			}
 		case "ff_sound":
 			o.FFSound = n != 0
+		case "ff_sprites":
+			o.FFSprites = n != 0
 		case "ds_small":
 			o.DSSmall = n != 0
 		}
@@ -102,7 +106,7 @@ func (o gameOptions) save(dir string) {
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
 		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
 		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom), "difficulty": strconv.Itoa(o.Difficulty), "volume": strconv.Itoa(o.Volume),
-		"ff_sound": b2s(o.FFSound), "ds_small": b2s(o.DSSmall)}
+		"ff_sound": b2s(o.FFSound), "ff_sprites": b2s(o.FFSprites), "ds_small": b2s(o.DSSmall)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -166,6 +170,8 @@ func (o *gameOptions) set(key string, v int) bool {
 		o.Volume = v
 	case "ffSound":
 		o.FFSound = v != 0
+	case "ffSprites":
+		o.FFSprites = v != 0
 	case "dsSmall":
 		o.DSSmall = v != 0
 	case "preset":

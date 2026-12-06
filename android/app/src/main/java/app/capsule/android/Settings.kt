@@ -9,6 +9,7 @@ class Settings(context: Context) {
     val prefs: SharedPreferences = context.getSharedPreferences("capsule", Context.MODE_PRIVATE)
 
     var ffSound by flag("ffSound", true)
+    var ffSprites by flag("ffSprites", true)
     var battleSprites by flag("battleSprites", true)
     /** The assistant's team in small over the game (GBA). */
     var teamStrip by flag("teamStrip", true)

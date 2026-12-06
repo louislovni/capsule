@@ -192,6 +192,9 @@ void lr_nature(LRCore* core, bool on);
  * and the game can have its music and sounds at 1x through FF). Then, once per frame of real time, lr_ff_audio queues that frame's sound (the FF
  * frames themselves run with discardAudio). Emulation thread. */
 bool lr_ff_sound(LRCore* core, bool on);
+/* SPRITES EN ACCÉLÉRÉ: the animated battle pictures (Black / White's) move by the clock, as at x1, when the game runs
+ * fast (on), or a step each of its frames (off). */
+void lr_ff_sprites(LRCore* core, bool on);
 void lr_ff_audio(LRCore* core);
 int lr_lights(const LRCore* core, float* out, int max);
 

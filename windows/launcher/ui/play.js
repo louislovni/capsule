@@ -461,6 +461,7 @@ const game = (() => {
         hint: ["Comme le jeu", "IV au maximum, le dresseur ouvre avec son meilleur monstre contre le tien, pas de changement quand le sien tombe, champions d'arène +50 % de l'écart avec ton niveau le plus haut",
           "Pareil, plus des EV sur leurs meilleures stats, champions d'arène +75 % de l'écart"][opts.difficulty || 0] + " · jeux GBA d'origine" },
       { key: "ffSound", name: "Son en accéléré", on: opts.ffSound, hint: "La musique et les bruitages à vitesse normale quand le jeu va vite" },
+      { key: "ffSprites", name: "Sprites en accéléré", on: opts.ffSprites, hint: "Les Pokémon animés des combats à vitesse normale quand le jeu va vite" },
       ...(state && /\.nds$/i.test(state.playing || "") ? [{ key: "dsSmall", name: "Écran tactile en petit", on: opts.dsSmall,
         hint: "Le 2e écran toujours visible, en petit en bas à droite (au lieu d'un seul écran) · clique dessus" }] : []),
       { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },

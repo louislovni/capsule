@@ -41,6 +41,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/stat.h>
 
 bool pd_lr_read_memory(void *ctx, uint32_t a, void *out, size_t n);
@@ -692,6 +693,24 @@ static size_t romLen;
 #ifndef PD_ARMGBA
 #include "pd_ffsound.h"
 static int ffsState; /* 0 not tried, 1 ready, -1 no m4a engine / not a GBA game */
+/* SPRITES EN ACCÉLÉRÉ (retro_pd_ff_sprites): the animated battle pictures by the clock, not the game's frames - at x4
+ * they move as at x1. How many steps this frame: the 1/60 s gone since the last one (at most 4). */
+static bool ffSprites;
+RETRO_API void retro_pd_ff_sprites(bool on) { ffSprites = on; }
+static int sprite_steps(void) {
+  static double last, acc;
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  const double now = (double)ts.tv_sec * 1e3 + (double)ts.tv_nsec / 1e6;
+  const double gone = last > 0 ? now - last : 1000.0 / 60;
+  last = now;
+  if (!ffSprites)
+    return 1;
+  acc += gone > 100 ? 1000.0 / 60 : gone; /* a pause: one step */
+  int n = (int)(acc * 60 / 1000);
+  acc -= n * 1000.0 / 60;
+  return n > 4 ? 4 : n;
+}
 static bool ffsOn;
 static void ffs_game_changed(void) {
   ffs_close();
@@ -2947,6 +2966,7 @@ static bool bs_party_mon(int b, uint8_t pos, uint8_t mon[0x58]) {
 }
 
 static void bs_after_run(void) {
+  const int steps = sprite_steps();
   uint16_t tiles[4];
   int16_t centres[8];
   int n = 0;
@@ -3082,7 +3102,7 @@ static void bs_after_run(void) {
       if (bsMon[b].gap < 0)
         continue;
       bsMon[b].on = true;
-      bsMon[b].t++;
+      bsMon[b].t += steps;
       bool invisible = spr[0x3E] & 4;
       centres[2 * n] = invisible ? (int16_t)((spr[0x20] | spr[0x21] << 8) + (spr[0x24] | spr[0x25] << 8)) : 0x7FFF;
       centres[2 * n + 1] = invisible ? (int16_t)((spr[0x22] | spr[0x23] << 8) + (spr[0x26] | spr[0x27] << 8)) : 0x7FFF;
