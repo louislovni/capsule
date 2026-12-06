@@ -3068,6 +3068,12 @@ static void bs_after_run(void) {
       // past the first with its National number) keep the game's own picture.
       if ((mon[0x28] | mon[0x29] << 8) == 0 || bs_is_form(species, national))
         continue;
+      // A picture in the screen's middle isn't a battler's (they stand left, x < 104, and right, x > 136): after a catch the
+      // dex page drops the battle's sprites and the caught one's picture comes up in the middle in the player's
+      // battler's sprite slot (the nickname's question; the battle's outcome is only set after it).
+      const int sxPos = (int16_t)(spr[0x20] | spr[0x21] << 8) + (int16_t)(spr[0x24] | spr[0x25] << 8);
+      if (sxPos >= 104 && sxPos <= 136)
+        continue;
       uint16_t tile = (uint16_t)((spr[4] | spr[5] << 8) & 0x3FF);
       if (tile != bsMon[b].tile || species != bsMon[b].species) {
         bsMon[b].tile = tile;
