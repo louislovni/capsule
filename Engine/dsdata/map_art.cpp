@@ -286,7 +286,12 @@ std::vector<std::string> dex_text(const Bytes& bank,bool unova,int speciesCount)
         else if(code==0x00e9)out+="é";
         else if(code==0x246d || code==0x246e)out+=code==0x246d?"♂":"♀";
       }else{
-        if(code==0x188){out+="é";continue;}
+        // The Latin letters (HeartGold's charmap: 0x15F À .. 0x19E ÿ, then Œ œ): "Salamèche", "Flammèche".
+        if(code>=0x15f && code<=0x1a0){
+          const unsigned cp=code<=0x19e?0xc0+(code-0x15f):code==0x19f?0x152:0x153;
+          out+=char(0xc0|(cp>>6));out+=char(0x80|(cp&0x3f));
+          continue;
+        }
         if(code==0x1b3){out+='\'';continue;}
         if(code==0x1b4 || code==0x1b5){out+='"';continue;}
         if(code==0x1bb || code==0x1bc){out+=code==0x1bb?"♂":"♀";continue;}

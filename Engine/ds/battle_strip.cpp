@@ -144,8 +144,9 @@ DsBattlePanel managed_panel(const uint32_t* lower){
   if(!lower)return DsBattlePanel::Native;
   auto at=[&](int x,int y){return lower[y*256+x]&0xffffff;};
   if(near(at(128,60),0xeb3838) && near(at(128,100),0x8a4141) && near(at(128,172),0x2892cb))return DsBattlePanel::Actions;
-  if(near(at(128,176),0x414141) && near(at(20,100),0xfbfbfb,12) && near(at(236,100),0xfbfbfb,12) &&
-     near(at(64,42),0xfbfbfb,12))
+  // The moves: the dark band under RETOUR, the green header, the first move's white face. Not the other slots (an
+  // empty one is grey, a type's frame comes in its colour: Pikachu's fourth, Électrik, missed the strip).
+  if(near(at(128,176),0x414141) && near(at(128,172),0x414141) && near(at(128,8),0x82db82) && near(at(64,42),0xfbfbfb,12))
     return DsBattlePanel::Moves;
   return DsBattlePanel::Native;
 }

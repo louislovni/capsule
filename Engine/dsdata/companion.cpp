@@ -18,6 +18,12 @@ bool sane(const uint8_t* p) { return p[4]>=1 && p[4]<=100 && u16(p+8)>=1 && u16(
 std::string text(const uint8_t* p, int n) {
   std::string out;
   for(int i=0;i<n;i++) { uint16_t v=u16(p+2*i);if(v==0xffff)break;
+    // The Latin letters (HeartGold's charmap: 0x15F À .. 0x19E ÿ, then Œ œ): a French nickname's "Salamèche".
+    if(v>=0x15f&&v<=0x1a0){
+      const unsigned cp=v<=0x19e?0xc0+(v-0x15f):v==0x19f?0x152:0x153;
+      out+=char(0xc0|(cp>>6));out+=char(0x80|(cp&0x3f));continue;
+    }
+    if(v==0x1bb||v==0x1bc){out+=v==0x1bb?"♂":"♀";continue;}
     for(auto c:pd_ds_data::chars)if(c.code==v){out+=c.text;break;}
   } return out;
 }

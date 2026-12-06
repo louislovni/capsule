@@ -8,6 +8,9 @@
 #include <cstdio>
 #include <cstring>
 extern "C" {
+#include "pd_tr.h"
+}
+extern "C" {
 #include "pd_canvas.h"
 #include "pd_tables.h"
 }
@@ -232,6 +235,11 @@ void press(pd_canvas& canvas,Rect r){
   }
 }
 
+// "What will X do?" in two lines where it won't fit in one: the language's own halves (pd_tr has the whole format).
+bool french(){const char* l=pd_tr_language();return l&&std::strcmp(l,"fr")==0;}
+const char* ask_head(){return french()?"Que doit faire":"What will";}
+std::string ask_tail(const std::string& nickname){return nickname+(french()?" ?":" do?");}
+
 void message(pd_canvas& canvas,Rect r,const std::string& nickname,DsBattleLook look){
   const std::string prompt="What will "+nickname+" do?";
   if(look!=DsBattleLook::Platinum){
@@ -249,13 +257,13 @@ void message(pd_canvas& canvas,Rect r,const std::string& nickname,DsBattleLook l
     if(unova(look)){
       // No frame to sit in: the two lines start higher, and the ball rows take the band's foot.
       pd_clip(&canvas,r.x,r.y,r.w,r.h);
-      caps2(canvas,r.x+16,r.y+4,"What will",ink,shadow);
-      caps2(canvas,r.x+16,r.y+32,(nickname+" do?").c_str(),ink,shadow);
+      caps2(canvas,r.x+16,r.y+4,ask_head(),ink,shadow);
+      caps2(canvas,r.x+16,r.y+32,ask_tail(nickname).c_str(),ink,shadow);
       pd_unclip(&canvas);
       return;
     }
-    text2(canvas,{r.x+16,r.y+9,r.w-30,30},"What will",ink,shadow,false);
-    text2(canvas,{r.x+16,r.y+38,r.w-30,30},(nickname+" do?").c_str(),ink,shadow,false);
+    text2(canvas,{r.x+16,r.y+9,r.w-30,30},ask_head(),ink,shadow,false);
+    text2(canvas,{r.x+16,r.y+38,r.w-30,30},ask_tail(nickname).c_str(),ink,shadow,false);
     return;
   }
   // Checkerwork and cool white center from Platinum's native battle dialogue.
@@ -271,8 +279,8 @@ void message(pd_canvas& canvas,Rect r,const std::string& nickname,DsBattleLook l
   if(pd_text_width(prompt.c_str())*2+2<=width)
     text2(canvas,{r.x+24,r.y+8,width,32},prompt.c_str(),0x38343c,0xb2aab5,false);
   else {
-    const std::string subject=nickname+" do?";
-    text2(canvas,{r.x+24,r.y+8,width,30},"What will",0x38343c,0xb2aab5,false);
+    const std::string subject=ask_tail(nickname);
+    text2(canvas,{r.x+24,r.y+8,width,30},ask_head(),0x38343c,0xb2aab5,false);
     text2(canvas,{r.x+24,r.y+36,width,30},subject.c_str(),0x38343c,0xb2aab5,false);
   }
 }
@@ -314,8 +322,8 @@ void native_message_text(pd_canvas& canvas,int top,int width,const std::string& 
   if(pd_text_width(prompt.c_str())*2+2<=room)
     text2(canvas,{x,top+8,room,32},prompt.c_str(),ink,shadow,false);
   else {
-    text2(canvas,{x,top+6,room,30},"What will",ink,shadow,false);
-    text2(canvas,{x,top+34,room,30},(nickname+" do?").c_str(),ink,shadow,false);
+    text2(canvas,{x,top+6,room,30},ask_head(),ink,shadow,false);
+    text2(canvas,{x,top+34,room,30},ask_tail(nickname).c_str(),ink,shadow,false);
   }
 }
 
