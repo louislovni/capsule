@@ -643,9 +643,9 @@ object CoopService {
     private fun sha1Bytes(hex: String): ByteArray? =
         if (hex.length != 40) null else runCatching { ByteArray(20) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() } }.getOrNull()
 
-    /** Whether [game] could be co-op's (Emerald, FireRed or LeafGreen by its fingerprint). */
+    /** Whether [game] could be co-op's (Emerald, FireRed, LeafGreen, Unbound, Origin HeartGold by its fingerprint). */
     fun isCoopGame(game: Game): Boolean =
-        game.console == "GBA" && sha1Bytes(game.sha1)?.let { CoopNative.romAccepted(it) } == true
+        (game.console == "GBA" || game.console == "NDS") && sha1Bytes(game.sha1)?.let { CoopNative.romAccepted(it) } == true
 
     /** Picks [game] for co-op (pairing or playing): its fingerprint and its save. */
     fun use(context: Context, game: Game, then: ((Boolean) -> Unit)? = null) {

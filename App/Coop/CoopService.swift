@@ -505,9 +505,10 @@ final class CoopService: ObservableObject {
         }
     }
 
-    /// Whether [game] could be co-op's (Emerald by its fingerprint), off the main thread.
+    /// Whether [game] could be co-op's (Emerald, FireRed, LeafGreen, Unbound, Origin HeartGold by its fingerprint), off
+    /// the main thread.
     static func isCoopGame(_ game: Game) async -> Bool {
-        guard game.romURL.pathExtension.lowercased() == "gba", let hex = await RomIdentity.sha1(of: game.romURL),
+        guard ["gba", "nds"].contains(game.romURL.pathExtension.lowercased()), let hex = await RomIdentity.sha1(of: game.romURL),
               let sha = bytes(hex: hex) else { return false }
         return sha.withUnsafeBufferPointer { coop_rom_accepted($0.baseAddress) }
     }

@@ -159,8 +159,8 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         Native.zoom(made, Settings(context).zoom)
         Native.setKeys(made, keys)
         applyAmbience(made)
-        // Co-op (Emerald, FireRed, LeafGreen): with a partner paired to this save, the link starts.
-        val coopReady = !game.isDS && CoopNative.coreAvailable(made)
+        // Co-op (Emerald, FireRed, LeafGreen, Unbound, Origin HeartGold): with a partner paired to this save, the link starts.
+        val coopReady = CoopNative.coreAvailable(made)
         if (coopReady) CoopService.gameStarted(context, game)
         Friends.gameStarted(context, game)
         var coopWasLinked = false

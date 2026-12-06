@@ -146,11 +146,8 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		core.destroy()
 		backupSave(sav)
 	}()
-	// JOUER ENSEMBLE (GBA games): coop_pc.c on this thread, its menu in the page's panel
-	var co coopLink
-	if !strings.EqualFold(filepath.Ext(file), ".nds") {
-		co = openCoop(dir, core, filepath.Join(dir, "roms", file), sav, p.launcherPort, p.join)
-	}
+	// JOUER ENSEMBLE (the co-op games, Origin HeartGold's DS core too): coop_pc.c on this thread, its menu in the page's panel
+	co := openCoop(dir, core, filepath.Join(dir, "roms", file), sav, p.launcherPort, p.join)
 	if co != nil {
 		defer co.end() // before the core goes (deferred calls run last first)
 	}

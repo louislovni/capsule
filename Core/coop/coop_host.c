@@ -1509,21 +1509,64 @@ bool coop_host_set_game_id(coop_host* h, const uint8_t romSha1[20], const coop_s
 	return true;
 }
 
+/* A HeartGold / SoulSilver save (512 KB: two partitions, the general block's newer copy; hg-engine's and Origin's longer): the
+ * trainer's name in the GBA's charset (what the pairing shows and tells saves apart by), the IDs and the gender. */
+static uint8_t gen4_char(unsigned c) {
+	if (c >= 0x121 && c <= 0x12A) return (uint8_t) (0xA1 + c - 0x121); /* 0-9 */
+	if (c >= 0x12B && c <= 0x144) return (uint8_t) (0xBB + c - 0x12B); /* A-Z */
+	if (c >= 0x145 && c <= 0x15E) return (uint8_t) (0xD5 + c - 0x145); /* a-z */
+	if (c == 0x1DE) return 0x00;                                       /* space */
+	return 0xAC;                                                       /* ? */
+}
+
+static bool gen4_trainer(const uint8_t* d, size_t len, uint8_t name[8], uint32_t* id, bool* female) {
+	static const uint32_t SIZES[] = {0xF628, 0xFFA0, 0xF7CC}; /* HeartGold / SoulSilver, hg-engine, Origin HeartGold */
+	const size_t part = 0x40000;
+	if (len < 2 * part) return false;
+	for (size_t i = 0; i < sizeof SIZES / sizeof SIZES[0]; i++) {
+		uint32_t size = SIZES[i];
+		size_t best = (size_t) -1;
+		uint32_t bestCount = 0;
+		for (size_t p = 0; p < 2 * part; p += part) {
+			const uint8_t* f = d + p + size - 0x10;
+			if ((uint32_t) (f[4] | f[5] << 8 | f[6] << 16 | (uint32_t) f[7] << 24) != size) continue;
+			const uint8_t* c = f - 4; /* the save counter (pk_nds.c's newest) */
+			uint32_t count = (uint32_t) (c[0] | c[1] << 8 | c[2] << 16 | (uint32_t) c[3] << 24);
+			if (count == 0xFFFFFFFFu) continue;
+			if (best == (size_t) -1 || count > bestCount) best = p, bestCount = count;
+		}
+		if (best == (size_t) -1) continue;
+		const uint8_t* t = d + best + 0x64;
+		memset(name, 0xFF, 8);
+		for (int k = 0; k < 7; k++) {
+			unsigned c = (unsigned) (t[2 * k] | t[2 * k + 1] << 8);
+			if (c == 0xFFFF) break;
+			name[k] = gen4_char(c);
+		}
+		*id = (uint32_t) (t[0x10] | t[0x11] << 8 | t[0x12] << 16 | (uint32_t) t[0x13] << 24);
+		*female = t[0x18] == 1;
+		return name[0] != 0xFF;
+	}
+	return false;
+}
+
 bool coop_host_set_game(coop_host* h, const uint8_t romSha1[20], const uint8_t* save, size_t len) {
 	h->haveGame = false;
 	if (!coop_rom_accepted(romSha1) || !save) {
 		return false;
 	}
 	int err = 0;
-	PKSave* s = pk_save_open(save, len, &err);
-	if (!s) {
-		return false;
-	}
 	uint8_t name[8];
 	bool female;
-	pk_save_trainer_raw(s, name, &female);
-	uint32_t id = pk_save_trainer_id(s);
-	pk_save_free(s);
+	uint32_t id;
+	PKSave* s = len == 0x80000 ? NULL : pk_save_open(save, len, &err);
+	if (s) {
+		pk_save_trainer_raw(s, name, &female);
+		id = pk_save_trainer_id(s);
+		pk_save_free(s);
+	} else if (!gen4_trainer(save, len, name, &id, &female)) {
+		return false;
+	}
 	if (name[0] == 0xFF || name[0] == 0) {
 		return false;
 	}

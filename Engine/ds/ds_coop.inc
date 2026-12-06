@@ -1,0 +1,295 @@
+// CO-OP PRESENCE on HeartGold / SoulSilver (Origin HeartGold too): the players see each other on the map, as the GBA
+// core's (libretro/pd_coop.inc). Included by pd_ds_libretro.cpp inside namespace pd_ds, after sky.
+//
+// The same wire as the GBA core's, so the apps carry it unchanged (Presence.kt's PresenceCodec, 20 bytes, little
+// endian): u8 version 1, u8 flags (bit 0 valid, bit 1 female), u8 map group, u8 map num, u16 fineX, u16 fineY, u8 facing
+// (1 S / 2 N / 3 W / 4 E), u8 mode, u8 step, u8 look, u32 time ms, u32 0. Here a fine unit is a world unit (16 a tile):
+// the player MapObject's fx32 x and z. The map: outdoors (the header's matrix the overworld's, one grid for every route
+// and town) group 0xFE num 0, so a partner a route away is seen across the edge; indoors the zone (group = zone >> 8, num
+// = zone & 0xFF). The partner's follower (version 2: u8 2, u8 0, u16 national | female << 12 | shiny << 13) trails them.
+// Versions 3 (looks) and 4 (status) are heard and dropped here.
+//
+// Drawn over the top screen (the stage, before the HUD): the partner's hero from this cart's own models (mmodel, the
+// classic hero and heroine), placed by the field camera's perspective (calibrated on HeartGold's overworld camera: a
+// world unit is a DS pixel across at the player's depth, nearer the camera a little more; 0.66 down).
+namespace coop {
+constexpr int SIZE=20, SLOTS=3, RING=64, OFFSETS=64, MAX_LERP=48, MAX_FINE=32767;
+constexpr uint32_t SEND_MS=100, DELAY_MS=150, STALE_MS=3000, FOLLOW_SEND_MS=3000, FOLLOW_STALE_MS=10000;
+struct Update { uint32_t t=0; bool valid=false,female=false; int group=0,num=0,fx=0,fy=0,facing=1,mode=0,step=0,look=0; };
+inline int32_t diff(uint32_t a,uint32_t b){return int32_t(a-b);}
+bool in_range(const Update& u){
+  return u.group>=0&&u.group<=255&&u.num>=0&&u.num<=255&&u.fx>=0&&u.fx<=MAX_FINE&&u.fy>=0&&u.fy<=MAX_FINE&&
+         u.facing>=1&&u.facing<=4&&u.mode>=0&&u.mode<=4&&u.step>=0&&u.step<=255&&u.look>=0&&u.look<=8;
+}
+void encode(const Update& u,uint8_t* b){
+  std::memset(b,0,SIZE);
+  b[0]=1;b[1]=uint8_t((u.valid?1:0)|(u.female?2:0));b[2]=uint8_t(u.group);b[3]=uint8_t(u.num);
+  b[4]=uint8_t(u.fx);b[5]=uint8_t(u.fx>>8);b[6]=uint8_t(u.fy);b[7]=uint8_t(u.fy>>8);
+  b[8]=uint8_t(u.facing);b[9]=uint8_t(u.mode);b[10]=uint8_t(u.step);b[11]=uint8_t(u.look);
+  b[12]=uint8_t(u.t);b[13]=uint8_t(u.t>>8);b[14]=uint8_t(u.t>>16);b[15]=uint8_t(u.t>>24);
+}
+bool decode(const uint8_t* b,size_t n,Update& u){
+  if(n!=SIZE||b[0]!=1||(b[1]&~3u)||(b[16]|b[17]|b[18]|b[19]))return false;
+  u.valid=b[1]&1;u.female=(b[1]&2)!=0;u.group=b[2];u.num=b[3];u.fx=b[4]|b[5]<<8;u.fy=b[6]|b[7]<<8;
+  u.facing=b[8];u.mode=b[9];u.step=b[10];u.look=b[11];
+  u.t=uint32_t(b[12])|uint32_t(b[13])<<8|uint32_t(b[14])<<16|uint32_t(b[15])<<24;
+  return in_range(u);
+}
+// The smoother: PresenceSmoother.kt's (and pd_coop.inc's), line for line.
+struct Entry { Update u; uint32_t arrived=0; };
+struct Place { int fx=0,fy=0,facing=1,step=0; bool moving=false,female=false; };
+struct Smoother {
+  Entry buf[RING]; int n=0;
+  int32_t offsets[OFFSETS]={}; int offCount=0,offNext=0;
+  uint32_t lastT=0,lastNow=0; bool hasLastT=false;
+  void reset(){n=0;offCount=offNext=0;hasLastT=false;}
+  void drop_front(int k){if(k<=0)return;std::memmove(buf,buf+k,sizeof(buf[0])*size_t(n-k));n-=k;}
+  void push(const Update& u,uint32_t arrived){
+    if(n&&diff(arrived,buf[n-1].arrived)>int32_t(STALE_MS))reset();
+    offsets[offNext]=diff(arrived,u.t);offNext=(offNext+1)%OFFSETS;if(offCount<OFFSETS)++offCount;
+    if(n&&diff(u.t,buf[n-1].u.t)<=0)return;
+    if(n==RING)drop_front(1);
+    buf[n].u=u;buf[n].arrived=arrived;++n;
+  }
+  bool last(uint32_t now,Update& u) const {
+    if(!n||diff(now,buf[n-1].arrived)>int32_t(STALE_MS)||!buf[n-1].u.valid)return false;
+    u=buf[n-1].u;return true;
+  }
+  bool at(uint32_t now,int group,int num,Place& out){
+    if(!n)return false;
+    const Entry& newest=buf[n-1];
+    if(diff(now,newest.arrived)>int32_t(STALE_MS))return false;
+    int32_t minOff=offsets[0];
+    for(int i=1;i<offCount;++i)minOff=std::min(minOff,offsets[i]);
+    const uint32_t target=now-uint32_t(minOff)-DELAY_MS;
+    uint32_t t=target;
+    if(hasLastT){
+      int32_t dt=std::max<int32_t>(0,diff(now,lastNow));
+      const int32_t ahead=diff(target,lastT);
+      t=ahead>0?lastT+uint32_t(2*dt<ahead?2*dt:ahead):lastT;
+    }
+    if(diff(t,newest.u.t)>0)t=newest.u.t;
+    lastT=t;lastNow=now;hasLastT=true;
+    int bi=-1;
+    for(int i=0;i<n;++i)if(diff(buf[i].u.t,t)>=0){bi=i;break;}
+    Update shown;int dx=0,dy=0;
+    if(bi<0)shown=newest.u;
+    else if(bi==0)shown=buf[0].u;
+    else{
+      const Update a=buf[bi-1].u,b=buf[bi].u;
+      const int sx=std::abs(b.fx-a.fx),sy=std::abs(b.fy-a.fy);
+      if(a.valid!=b.valid||a.group!=b.group||a.num!=b.num||std::max(sx,sy)>MAX_LERP)shown=diff(b.t,t)==0?b:a;
+      else{
+        const int64_t span=diff(b.t,a.t),into=diff(t,a.t);
+        dx=b.fx-a.fx;dy=b.fy-a.fy;shown=b;
+        shown.fx=a.fx+int(dx*into/span);shown.fy=a.fy+int(dy*into/span);
+      }
+    }
+    drop_front(bi<0?n-1:(bi-1>0?bi-1:0));
+    if(!shown.valid||shown.group!=group||shown.num!=num)return false;
+    out.fx=shown.fx;out.fy=shown.fy;out.facing=shown.facing;out.step=shown.step;out.female=shown.female;
+    // The first half of a step shows the stride (pd_coop.inc's coop_first_half).
+    const int x=shown.fx,y=shown.fy;
+    out.moving=dx>0?(x%16>=1&&x%16<=8):dx<0?x%16>=8:dy>0?(y%16>=1&&y%16<=8):dy<0?y%16>=8:false;
+    return true;
+  }
+};
+Smoother sms[SLOTS];
+struct Partner { bool shown=false; int follow=0; uint32_t followHeard=0; int tx=0,tz=0,ptx=0,ptz=0; bool trail=false; };
+Partner partners[SLOTS];
+int focus=0;
+uint32_t nowMs=0;
+// This player.
+struct Self { bool ok=false; int fx=0,fz=0,facing=1,group=0,num=0,step=0,tile=-1; bool female=false; };
+Self me;
+int zone=-1, zoneAge=0, followKey=0;
+bool lastSentOnce=false; uint32_t lastSend=0,lastFollow=0; int sentFollow=-1,sentGroup=-1,sentNum=-1;
+// The art: the hero (0) and heroine (1), 16 frames each as the cart keeps them; followers by key.
+int artState=0;   // 0 not tried, 1 built, -1 none
+uint8_t hero[2][16*512], heroPal[2][32];
+uint32_t heroRgb[2][16];
+struct FollowArt { int key=-1; bool ok=false; uint8_t frames[3072]; uint32_t rgb[16]; };
+FollowArt follows[SLOTS];
+bool drawNow=false;  // this frame's field shows partners (set after the frame runs, read when it is presented)
+
+uint32_t rgb555(uint16_t c){
+  const uint32_t r=c&31,g=(c>>5)&31,b=(c>>10)&31;
+  return (r<<3|r>>2)<<16|(g<<3|g>>2)<<8|(b<<3|b>>2);
+}
+bool johto(){return game&&companionGame==DsGame::Johto&&cart::johtoField;}
+bool build_art(){
+  if(artState)return artState>0;
+  artState=-1;
+  // The classic hero and heroine of the overworld models (HeartGold / SoulSilver: 0 and 1 in the player's table; Origin
+  // HeartGold keeps its own costumes elsewhere and these at 69 / 70).
+  static const int MODELS[2][2]={{69,70},{0,1}};
+  for(const auto& m:MODELS){
+    if(!dsw_hero(rom_path.c_str(),m[0],hero[0],heroPal[0])||!dsw_hero(rom_path.c_str(),m[1],hero[1],heroPal[1]))continue;
+    for(int g=0;g<2;++g)for(int i=0;i<16;++i)heroRgb[g][i]=rgb555(uint16_t(heroPal[g][2*i]|heroPal[g][2*i+1]<<8));
+    artState=1;break;
+  }
+  return artState>0;
+}
+bool available(){return johto()&&build_art();}
+// A hero's frame: S stand 0 / steps 9, 12; N stand 13 / steps 14, 15; W stand 4 / steps 5, 6; E stand 7 / steps 1, 3.
+int hero_frame(int facing,bool moving,int step){
+  static const int F[4][3]={{0,9,12},{13,14,15},{4,5,6},{7,1,3}};
+  const int d=std::clamp(facing,1,4)-1;
+  return moving?F[d][1+(step&1)]:F[d][0];
+}
+void reset(){
+  for(auto& s:sms)s.reset();
+  for(auto& p:partners)p=Partner{};
+  focus=0;drawNow=false;
+}
+// After each frame: where this player stands (the MapObject), the map, the follower (the party's lead, as Origin's).
+void read_self(){
+  me.ok=false;
+  if(!johto())return;
+  const int bits=pk_nds_field_state(game,read32,nullptr,0);
+  if(!(bits&PK_NDS_FIELD_SCREEN)||(bits&PK_NDS_FIELD_BATTLE))return;
+  const uint32_t f=read32(cart::johtoField),a=f?read32(f+64):0,o=a?read32(a+48):0;
+  if(!o||read32(o+8)!=0xFF)return;
+  const int32_t x=int32_t(read32(o+0x70))>>12,z=int32_t(read32(o+0x78))>>12;
+  if(x<0||z<0||x>MAX_FINE||z>MAX_FINE)return;
+  if(zone<0||++zoneAge>=15){
+    zoneAge=0;
+    const auto c=ds_read_companion(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame);
+    zone=c.valid?c.map:-1;me.female=c.playerGender==1;
+    followKey=0;
+    for(const auto& m:c.party)if(m.species>0&&!m.egg){
+      if(m.species<=493)followKey=m.species|(m.gender==2?1<<12:0)|(m.shiny?1<<13:0);
+      break;
+    }
+  }
+  if(zone<0)return;
+  if(sky::outdoors){me.group=0xFE;me.num=0;}else{me.group=(zone>>8)&0xFF;me.num=zone&0xFF;}
+  const int tile=(x>>4)|(z>>4)<<16;
+  if(me.tile>=0&&tile!=me.tile)me.step=(me.step+1)&0xFF;
+  me.tile=tile;
+  const unsigned facing=read32(o+0x28);
+  me.facing=facing==0?2:facing==1?1:facing==2?3:4;
+  me.fx=x;me.fz=z;me.ok=true;
+}
+int frame(uint32_t now,uint8_t* out){
+  if(!available())return 0;
+  nowMs=now;
+  read_self();
+  int sent=0;
+  if(out&&(!lastSentOnce||uint32_t(now-lastSend)>=SEND_MS||(me.ok&&(me.group!=sentGroup||me.num!=sentNum)))){
+    lastSentOnce=true;lastSend=now;
+    if(followKey!=sentFollow||uint32_t(now-lastFollow)>=FOLLOW_SEND_MS){
+      sentFollow=followKey;lastFollow=now;
+      std::memset(out,0,SIZE);out[0]=2;out[2]=uint8_t(followKey);out[3]=uint8_t(followKey>>8);
+      lastSend=now-SEND_MS;   // the presence goes on the next frame
+      return 1;
+    }
+    Update u;u.t=now;u.female=me.female;
+    if(me.ok){
+      u.valid=true;u.group=me.group;u.num=me.num;u.fx=me.fx;u.fy=me.fz;u.facing=me.facing;u.step=me.step;
+      sentGroup=me.group;sentNum=me.num;
+    }
+    encode(u,out);sent=1;
+  }
+  // The focus: the nearest partner heard on this map (battles and trades go with them).
+  int best=-1,bestD=1<<30;
+  for(int i=0;i<SLOTS;++i){
+    Update u;
+    if(!sms[i].last(now,u))continue;
+    if(best<0)best=i;
+    if(!me.ok||u.group!=me.group||u.num!=me.num)continue;
+    const int d=std::abs(u.fx-me.fx)+std::abs(u.fy-me.fz);
+    if(d<bestD){bestD=d;best=i;}
+  }
+  if(best>=0)focus=best;
+  drawNow=me.ok;
+  return sent;
+}
+void receive(int slot,const uint8_t* msg,size_t n,uint32_t now){
+  if(slot<0||slot>=SLOTS||!msg||n!=size_t(SIZE))return;
+  if(msg[0]==2&&msg[1]==0){partners[slot].follow=(msg[2]|msg[3]<<8)&0x3FFF;partners[slot].followHeard=now;return;}
+  Update u;
+  if(decode(msg,n,u))sms[slot].push(u,now);
+}
+// The field camera: a world offset from the player (dx across, dz down the screen) to DS pixels from the player's feet,
+// and the scale there.
+void project(float dx,float dz,float& sx,float& sy,float& s){
+  s=std::clamp(1.f+0.0025f*dz,0.5f,1.6f);
+  sx=dx*s;
+  sy=dz*0.66f*(1.f+0.00125f*dz);
+}
+// A 32 x 32 4bpp frame (DS rows when [tiled] is false; the GBA's 8 x 8 tiles when true) onto the stage, its feet at
+// (fx, fy), [k] stage pixels a texel.
+void blit(uint32_t* stage,const DsRect& r,const uint8_t* px,bool tiled,const uint32_t* rgb,float fx,float fy,float k,bool flip){
+  const float size=32*k;
+  const int x0=int(std::floor(fx-size/2)),y0=int(std::floor(fy-size+2*k)),n=int(std::ceil(size));
+  for(int y=0;y<n;++y){
+    const int Y=y0+y;
+    if(Y<r.y||Y>=r.y+r.h)continue;
+    const int ty=std::min(31,int(y/k));
+    uint32_t* row=stage+unsigned(Y)*512u;
+    for(int x=0;x<n;++x){
+      const int X=x0+x;
+      if(X<r.x||X>=r.x+r.w)continue;
+      int tx=std::min(31,int(x/k));
+      if(flip)tx=31-tx;
+      const uint8_t b=tiled?px[((ty>>3)*4+(tx>>3))*32+(ty&7)*4+((tx&7)>>1)]:px[ty*16+(tx>>1)];
+      const int v=tx&1?b>>4:b&15;
+      if(v)row[X]=rgb[v];
+    }
+  }
+}
+bool follow_art(int slot,int key){
+  FollowArt& a=follows[slot];
+  if(a.key==key)return a.ok;
+  a.key=key;a.ok=false;
+  uint8_t pal[32];
+  if(key&&dsw_follower(rom_path.c_str(),key&0xFFF,(key>>12)&1,(key>>13)&1,a.frames,pal)){
+    for(int i=0;i<16;++i)a.rgb[i]=rgb555(uint16_t(pal[2*i]|pal[2*i+1]<<8));
+    a.ok=true;
+  }
+  return a.ok;
+}
+// Over the top screen at [r] (a DS pixel r.w / 256 stage pixels): every partner on this map, nearest last.
+void draw(uint32_t* stage,const DsRect& r){
+  if(!drawNow||!me.ok||r.w<=0||artState<=0)return;
+  const float k=r.w/256.f;
+  struct Item { float z; int slot; Place p; };
+  Item items[SLOTS];int count=0;
+  for(int i=0;i<SLOTS;++i){
+    Place p;
+    if(!sms[i].at(nowMs,me.group,me.num,p)){partners[i].shown=false;partners[i].trail=false;continue;}
+    items[count++]={float(p.fy),i,p};
+  }
+  std::sort(items,items+count,[](const Item& a,const Item& b){return a.z<b.z;});
+  const float feetX=r.x+128*k,feetY=r.y+98*k;
+  for(int c=0;c<count;++c){
+    const Place& p=items[c].p;Partner& pt=partners[items[c].slot];
+    // The follower walks into the tile its trainer leaves.
+    const int tx=p.fx>>4,tz=p.fy>>4;
+    if(!pt.shown){pt.tx=pt.ptx=tx;pt.tz=pt.ptz=tz;pt.trail=false;}
+    else if(tx!=pt.tx||tz!=pt.tz){
+      if(std::abs(tx-pt.tx)+std::abs(tz-pt.tz)==1){pt.ptx=pt.tx;pt.ptz=pt.tz;pt.trail=true;}else pt.trail=false;
+      pt.tx=tx;pt.tz=tz;
+    }
+    pt.shown=true;
+    const bool follower=pt.follow&&diff(nowMs,pt.followHeard)<=int32_t(FOLLOW_STALE_MS)&&pt.trail&&follow_art(items[c].slot,pt.follow);
+    auto put_follower=[&]{
+      if(!follower)return;
+      const int dxT=pt.tx-pt.ptx,dzT=pt.tz-pt.ptz;
+      const float fx=float(pt.ptx*16+8),fz=float(pt.ptz*16+8);
+      float sx,sy,s;project(fx-me.fx,fz-me.fz,sx,sy,s);
+      // Frames: south, south step, north, north step, west, west step (east: west flipped).
+      const int dir=dzT>0?0:dzT<0?1:2;
+      const int f=dir*2+(p.moving?1:0);
+      blit(stage,r,follows[items[c].slot].frames+f*512,true,follows[items[c].slot].rgb,feetX+sx*k,feetY+sy*k,k*s,dxT>0);
+    };
+    const bool behind=pt.tz<pt.ptz;   // the follower is nearer the camera: drawn after
+    if(!behind)put_follower();
+    float sx,sy,s;project(float(p.fx-me.fx),float(p.fy-me.fz),sx,sy,s);
+    const int g=p.female?1:0;
+    blit(stage,r,hero[g]+hero_frame(p.facing,p.moving,p.step)*512,false,heroRgb[g],feetX+sx*k,feetY+sy*k,k*s,false);
+    if(behind)put_follower();
+  }
+}
+}

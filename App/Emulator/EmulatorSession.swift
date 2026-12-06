@@ -273,11 +273,9 @@ final class EmulatorSession: ObservableObject {
             lr_dynamic_weather(created, DynamicWeather.enabled)
             lr_nature(created, Nature.enabled)
         }
-        if !game.isDS {
-            coopReady = lr_coop_available(created)
-            if coopReady {
-                CoopService.shared.gameStarted(game)
-            }
+        coopReady = lr_coop_available(created)
+        if coopReady {
+            CoopService.shared.gameStarted(game)
         }
         do {
             let started = game

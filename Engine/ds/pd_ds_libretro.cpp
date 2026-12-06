@@ -915,6 +915,7 @@ size_t audio(const int16_t* data,size_t frames){
   return frames;
 }
 }
+#include "ds_coop.inc"
 // A quick-menu action's answer ("No one in your party knows Fly."), shown by the core itself for two seconds. A frontend
 // message (RETRO_ENVIRONMENT_SET_MESSAGE) is only logged by NXRedux, so a refused action looked like a dropped press.
 std::string notice;
@@ -1317,6 +1318,8 @@ void present_frame(const void* data) {
   if(perfOn)perfCompose+=perf_now()-c0;
   // BATTLE SPRITES on the top screen, wherever it is on the stage.
   if(arrangement.top.w>0)bwb::draw(stage,512,arrangement.top.x,arrangement.top.y,arrangement.top.w,arrangement.top.h);
+  // CO-OP: the partners on the field, under the weather and the HUD.
+  if(arrangement.top.w>0&&!battleActive&&!wasInBattle&&!scene.dark)coop::draw(stage,arrangement.top);
   // DYNAMIC WEATHER on the one screen's field (EXPAND draws it in emit, past the screen's edges too).
   sky::shown=game && arrangement.top.x==0 && arrangement.top.y==0 && arrangement.top.w==512 && arrangement.top.h==384 &&
     arrangement.touch.w==0 && !arrangement.floating && !arrangement.modal && !battleActive && !wasInBattle && !scene.dark;
@@ -1843,6 +1846,13 @@ RETRO_API int retro_pd_test_script(const unsigned char* bytes,unsigned n){
   return pk_nds_call_action(pd_ds::field_call_memory(),pd_ds::game,99,args);
 }
 #endif
+// CO-OP PRESENCE (ds_coop.inc): the GBA core's calls, the same wire.
+RETRO_API int retro_pd_coop_available(){return pd_ds::coop::available()?1:0;}
+RETRO_API int retro_pd_coop_frame(uint32_t now,uint8_t* out){return pd_ds::coop::frame(now,out);}
+RETRO_API void retro_pd_coop_receive_slot(int slot,const uint8_t* msg,size_t n,uint32_t now){pd_ds::coop::receive(slot,msg,n,now);}
+RETRO_API void retro_pd_coop_receive(const uint8_t* msg,size_t n,uint32_t now){pd_ds::coop::receive(0,msg,n,now);}
+RETRO_API void retro_pd_coop_stop(){pd_ds::coop::reset();}
+RETRO_API int retro_pd_coop_focus(){return pd_ds::coop::focus;}
 RETRO_API void retro_reset(){
   pd_ds::clear_battle();pd_ds::reset_skip();pd_ds::noticeFrames=0;
   ds_reset();pd_ds::clear_hud_focus();pd_ds::stageReady=false;pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::companion=pd_ds::quickOpen=false;pd_ds::shell.picker=-1;pd_ds::shell.summary=false;pd_ds::shell.details=false;pd_ds::shell.dexEntry=0;pd_ds::shell.guideLoadedPage=-1;pd_ui_guide_reset(&pd_ds::shell.frame);pd_ds::shell.placeRow=pd_ds::shell.mapAction=-1;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;
@@ -2475,7 +2485,7 @@ RETRO_API void retro_pd_ambience(int dsWeather,int){pd_ds::sky::dsWeather=dsWeat
 RETRO_API int retro_pd_ff_audio(int16_t* out,int maxFrames){
   return pd_ds::ffs::on?pd_ds::ffs::audio(out,maxFrames):0;
 }
-RETRO_API void retro_unload_game(){pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
+RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;pd_ds::coop::zone=-1;for(auto& f:pd_ds::coop::follows)f.key=-1;pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
 RETRO_API void retro_run(){
   if(!nds)return;
   input_poll_cb();

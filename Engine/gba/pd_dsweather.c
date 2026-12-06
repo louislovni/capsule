@@ -866,3 +866,46 @@ bool dsw_follower(const char *path, int national, bool female, bool shiny, uint8
   free(b);
   return ok;
 }
+
+/* A hero's overworld model (HeartGold / SoulSilver's mmodel NARC, a/0/8/1, member [model]): its first 16 textures (32 x 32,
+ * 4bpp, rows as the DS keeps them: two pixels a byte, the low nibble on the left) and its first palette. Co-op draws a
+ * partner with it. */
+bool dsw_hero(const char *path, int model, uint8_t frames[16 * 512], uint8_t pal[32]) {
+  if (!path || !*path || model < 0)
+    return false;
+  size_t n = 0;
+  uint8_t *b = cart_member(path, "a/0/8/1", (uint32_t)model, &n);
+  if (!b)
+    return false;
+  bool ok = false;
+  const uint8_t *t = block(b, n, "TEX0");
+  if (t && (size_t)(t - b) + 0x3C <= n) {
+    size_t o = (size_t)(t - b);
+    size_t texInfo = o + btx16(b, n, o + 0x0E), texData = o + rd32(t + 0x14);
+    size_t palInfo = o + rd32(t + 0x34), palData = o + rd32(t + 0x38);
+    int count = texInfo + 2 <= n ? b[texInfo + 1] : 0;
+    size_t entries = texInfo + 12 + (size_t)count * 4 + 4;
+    int palCount = palInfo + 2 <= n ? b[palInfo + 1] : 0;
+    size_t palEntries = palInfo + 12 + (size_t)palCount * 4 + 4;
+    if (count >= 16 && palCount >= 1 && entries + (size_t)count * 8 <= n && palEntries + (size_t)palCount * 4 <= n) {
+      ok = true;
+      for (int f = 0; f < 16 && ok; f++) {
+        const uint8_t *e = b + entries + (size_t)f * 8;
+        uint16_t params = rd16(e + 2);
+        size_t off = texData + ((size_t)rd16(e) << 3);
+        int w = 8 << ((params >> 4) & 7), h = 8 << ((params >> 7) & 7), fmt = (params >> 10) & 7;
+        if (w != 32 || h != 32 || fmt != 3 || off + 512 > n)
+          ok = false;
+        else
+          memcpy(frames + f * 512, b + off, 512);
+      }
+      size_t po = palData + ((size_t)rd16(b + palEntries) << 3);
+      if (ok && po + 32 <= n)
+        memcpy(pal, b + po, 32);
+      else
+        ok = false;
+    }
+  }
+  free(b);
+  return ok;
+}
