@@ -142,9 +142,91 @@ void reset(){
   for(auto& p:partners)p=Partner{};
   focus=0;drawNow=false;
 }
+// THE HERO ON SCREEN (DSperate's watch hook): the player's own billboard, the textured quad whose feet are at the
+// screen's (128, 98). Its vertex colour is the scene's light on the overworld's sprites (night, a cave's dark), put on the
+// partners too; its texture is its outline, the partners standing behind it drawn behind it.
+struct HeroQuad { bool ok=false; float sx[4],sy[4],u[4],v[4],x0,y0,x1,y1; uint32_t texparam=0,texpal=0; float tint[3]={1,1,1}; float score=1e9f; };
+HeroQuad heroBuild, heroSeen;
+float light[3]={1,1,1};
+void watch(const ds::gpu::Gpu3D&,const ds::gpu::Vertex* const* v,int n,uint32_t attr,uint32_t texparam,uint32_t texpal,void*){
+  (void)attr;
+  if(n!=4||!((texparam>>26)&7))return;
+  HeroQuad q;
+  q.x0=q.y0=1e9f;q.x1=q.y1=-1e9f;
+  float col[3]={0,0,0};
+  for(int i=0;i<4;++i){
+    const float w=float(v[i]->pos[3]);
+    if(w<=0)return;
+    q.sx[i]=(float(v[i]->pos[0])/w+1.f)*128.f;q.sy[i]=(1.f-float(v[i]->pos[1])/w)*96.f;
+    q.u[i]=v[i]->tex[0]/16.f;q.v[i]=v[i]->tex[1]/16.f;
+    q.x0=std::min(q.x0,q.sx[i]);q.x1=std::max(q.x1,q.sx[i]);q.y0=std::min(q.y0,q.sy[i]);q.y1=std::max(q.y1,q.sy[i]);
+    for(int c=0;c<3;++c)col[c]+=float(v[i]->col[c])/float(31<<12)/4.f;
+  }
+  const float w=q.x1-q.x0,h=q.y1-q.y0;
+  if(w<12||w>56||h<12||h>56)return;
+  q.score=std::fabs((q.x0+q.x1)/2-128.f)+std::fabs(q.y1-100.f);
+  if(q.score>14||q.score>=heroBuild.score)return;
+  for(int c=0;c<3;++c)q.tint[c]=std::clamp(col[c],0.f,1.f);
+  q.texparam=texparam;q.texpal=texpal;q.ok=true;
+  heroBuild=q;
+}
+// The hero's outline from its texture (VRAM as the frame left it): a bit a DS pixel over its quad's box.
+constexpr int MASK=64;
+struct HeroMask { bool ok=false; int x0=0,y0=0; uint8_t m[MASK*MASK]; } heroMask;
+void build_mask(){
+  heroMask.ok=false;
+  const HeroQuad& q=heroSeen;
+  if(!q.ok||!nds)return;
+  const unsigned fmt=(q.texparam>>26)&7,S=8u<<((q.texparam>>20)&7),T=8u<<((q.texparam>>23)&7);
+  if(fmt!=3&&fmt!=2&&fmt!=4)return;   // 16, 4 or 256 colours
+  const uint32_t base=(q.texparam&0xFFFF)<<3;
+  const auto& vm=nds->bus.vram_map();
+  // The quad as a box: u across from its left side to its right, v down from its top to its bottom.
+  float uL=0,uR=0,vT=0,vB=0;int nl=0,nr=0,nt=0,nb=0;
+  const float mx=(q.x0+q.x1)/2,my=(q.y0+q.y1)/2;
+  for(int i=0;i<4;++i){
+    if(q.sx[i]<mx){uL+=q.u[i];++nl;}else{uR+=q.u[i];++nr;}
+    if(q.sy[i]<my){vT+=q.v[i];++nt;}else{vB+=q.v[i];++nb;}
+  }
+  if(!nl||!nr||!nt||!nb)return;
+  uL/=nl;uR/=nr;vT/=nt;vB/=nb;
+  heroMask.x0=int(std::floor(q.x0));heroMask.y0=int(std::floor(q.y0));
+  const float w=q.x1-q.x0,h=q.y1-q.y0;
+  for(int y=0;y<MASK;++y)for(int x=0;x<MASK;++x){
+    const float px=heroMask.x0+x+0.5f,py=heroMask.y0+y+0.5f;
+    uint8_t on=0;
+    if(px>=q.x0&&px<q.x1&&py>=q.y0&&py<q.y1){
+      const int s=std::clamp(int(uL+(uR-uL)*(px-q.x0)/w),0,int(S)-1),t=std::clamp(int(vT+(vB-vT)*(py-q.y0)/h),0,int(T)-1);
+      const uint32_t texel=uint32_t(t)*S+uint32_t(s);
+      unsigned idx;
+      if(fmt==3){const uint8_t b=vm.read8(vm.texture,base+texel/2);idx=texel&1?b>>4:b&15;}
+      else if(fmt==2){const uint8_t b=vm.read8(vm.texture,base+texel/4);idx=(b>>(2*(texel&3)))&3;}
+      else idx=vm.read8(vm.texture,base+texel);
+      on=idx!=0;
+    }
+    heroMask.m[y*MASK+x]=on;
+  }
+  heroMask.ok=true;
+}
+bool hero_covers(int dx,int dy){   // a DS pixel of the top screen
+  const int x=dx-heroMask.x0,y=dy-heroMask.y0;
+  return heroMask.ok&&x>=0&&y>=0&&x<MASK&&y<MASK&&heroMask.m[y*MASK+x];
+}
+void watch_on(){
+  if(!nds)return;
+  auto& g=nds->gpu3d;
+  if(g.wide.watch!=watch){g.wide.watch=watch;g.wide.watch_user=nullptr;}
+}
 // After each frame: where this player stands (the MapObject), the map, the follower (the party's lead, as Origin's).
 void read_self(){
   me.ok=false;
+  watch_on();
+  // The overworld builds its 3D every other frame: a frame without a list keeps the last (a few frames at most).
+  static int heroMissing=0;
+  if(heroBuild.ok){heroSeen=heroBuild;heroMissing=0;for(int c=0;c<3;++c)light[c]+=(heroSeen.tint[c]-light[c])*0.25f;build_mask();}
+  else if(++heroMissing>4){heroSeen=HeroQuad{};heroMask.ok=false;}
+  heroBuild=HeroQuad{};
+
   if(!johto())return;
   const int bits=pk_nds_field_state(game,read32,nullptr,0);
   if(!(bits&PK_NDS_FIELD_SCREEN)||(bits&PK_NDS_FIELD_BATTLE))return;
@@ -220,7 +302,16 @@ void project(float dx,float dz,float& sx,float& sy,float& s){
 }
 // A 32 x 32 4bpp frame (DS rows when [tiled] is false; the GBA's 8 x 8 tiles when true) onto the stage, its feet at
 // (fx, fy), [k] stage pixels a texel.
-void blit(uint32_t* stage,const DsRect& r,const uint8_t* px,bool tiled,const uint32_t* rgb,float fx,float fy,float k,bool flip){
+void blit(uint32_t* stage,const DsRect& r,const uint8_t* px,bool tiled,const uint32_t* rgb0,float fx,float fy,float k,bool flip,
+          bool behindHero=false){
+  // The scene's light on the overworld's sprites (the hero's own), and the hero in front of a partner behind it.
+  uint32_t rgb[16];
+  for(int i=0;i<16;++i){
+    const uint32_t c=rgb0[i];
+    const uint32_t R=std::min(255u,uint32_t(float((c>>16)&255)*light[0]+.5f)),G=std::min(255u,uint32_t(float((c>>8)&255)*light[1]+.5f)),
+                   B=std::min(255u,uint32_t(float(c&255)*light[2]+.5f));
+    rgb[i]=R<<16|G<<8|B;
+  }
   const float size=32*k;
   const int x0=int(std::floor(fx-size/2)),y0=int(std::floor(fy-size+2*k)),n=int(std::ceil(size));
   for(int y=0;y<n;++y){
@@ -235,7 +326,7 @@ void blit(uint32_t* stage,const DsRect& r,const uint8_t* px,bool tiled,const uin
       if(flip)tx=31-tx;
       const uint8_t b=tiled?px[((ty>>3)*4+(tx>>3))*32+(ty&7)*4+((tx&7)>>1)]:px[ty*16+(tx>>1)];
       const int v=tx&1?b>>4:b&15;
-      if(v)row[X]=rgb[v];
+      if(v&&!(behindHero&&hero_covers(int((X-r.x)/k*1.f),int((Y-r.y)/k))))row[X]=rgb[v];
     }
   }
 }
@@ -282,13 +373,13 @@ void draw(uint32_t* stage,const DsRect& r){
       // Frames: south, south step, north, north step, west, west step (east: west flipped).
       const int dir=dzT>0?0:dzT<0?1:2;
       const int f=dir*2+(p.moving?1:0);
-      blit(stage,r,follows[items[c].slot].frames+f*512,true,follows[items[c].slot].rgb,feetX+sx*k,feetY+sy*k,k*s,dxT>0);
+      blit(stage,r,follows[items[c].slot].frames+f*512,true,follows[items[c].slot].rgb,feetX+sx*k,feetY+sy*k,k*s,dxT>0,fz<=float(me.fz)+8);
     };
     const bool behind=pt.tz<pt.ptz;   // the follower is nearer the camera: drawn after
     if(!behind)put_follower();
     float sx,sy,s;project(float(p.fx-me.fx),float(p.fy-me.fz),sx,sy,s);
     const int g=p.female?1:0;
-    blit(stage,r,hero[g]+hero_frame(p.facing,p.moving,p.step)*512,false,heroRgb[g],feetX+sx*k,feetY+sy*k,k*s,false);
+    blit(stage,r,hero[g]+hero_frame(p.facing,p.moving,p.step)*512,false,heroRgb[g],feetX+sx*k,feetY+sy*k,k*s,false,p.fy<=me.fz);
     if(behind)put_follower();
   }
 }
@@ -320,6 +411,12 @@ uint32_t idSeed=0x51ED270Bu;
 bool modal(){return tr.phase==T_MENU||tr.phase==T_PICK||tr.phase==T_OFFERED||tr.phase==T_CONFIRMING||tr.phase==T_SAY||
                     tr.phase==T_ASKED||tr.phase==T_REPLIED||tr.phase==T_WAIT_DONE;}
 void say(const std::string& text){tr.phase=T_SAY;tr.say=text;tr.sayFrames=150;}
+// The follower walking behind is the game's own, set when the field comes back (after a menu that fills the screen):
+// a new lead follows once the Pokédex or the bag has been opened and closed.
+void done_say(const std::string& got,bool lead){
+  say("Échange réussi : "+got+" !\n"+(lead?"Ouvre le Pokédex ou le Sac : il te suivra.\n":"")+"Pense à sauvegarder.");
+  if(lead)tr.sayFrames=270;
+}
 void send(int type,const uint8_t* body,size_t n){
   Msg m{type,{}};
   m.b.resize(4+n);
@@ -453,12 +550,12 @@ void battle_in(int type,const uint8_t* p,size_t n){
     if(!slot_holds(tr.mySlot,tr.mine)){cancel("Échange annulé.",true);return;}
     write_mon(tr.mySlot,tr.theirs);
     send(T_DONE,nullptr,0);
-    {const std::string got=tr.theirName;tr=Trade{};say("Échange réussi : "+got+" !\nPense à sauvegarder.");}
+    {const std::string got=tr.theirName;const bool lead=tr.mySlot==0;tr=Trade{};done_say(got,lead);}
     break;
   case T_DONE:
     if(id!=tr.id||tr.phase!=T_WAIT_DONE)return;
     if(slot_holds(tr.mySlot,tr.mine))write_mon(tr.mySlot,tr.theirs);
-    {const std::string got=tr.theirName;tr=Trade{};say("Échange réussi : "+got+" !\nPense à sauvegarder.");}
+    {const std::string got=tr.theirName;const bool lead=tr.mySlot==0;tr=Trade{};done_say(got,lead);}
     break;
   case T_CANCEL:
     if(id==tr.id&&tr.phase!=T_IDLE&&tr.phase!=T_SAY)cancel(tr.phase==T_ASKED?"Ton ami a refusé l'échange.":"Échange annulé.",false);

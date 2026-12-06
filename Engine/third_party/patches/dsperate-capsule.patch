@@ -1,5 +1,5 @@
 diff --git a/src/core/crypto/aes.c b/src/core/crypto/aes.c
-index 0b380eb..6d183c1 100644
+index 0b380eb9..6d183c15 100644
 --- a/src/core/crypto/aes.c
 +++ b/src/core/crypto/aes.c
 @@ -399,7 +399,7 @@ static void CipherSw(state_t* state, const uint8_t RoundKey[AES_keyExpSize])
@@ -12,7 +12,7 @@ index 0b380eb..6d183c1 100644
  #include <sys/auxv.h>
  #define HWCAP_AES_BIT (1UL << 3)
 diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
-index 0111290..7d20996 100644
+index 01112906..9401dfd9 100644
 --- a/src/core/gpu/gpu3d.cpp
 +++ b/src/core/gpu/gpu3d.cpp
 @@ -845,7 +845,7 @@ void Gpu3D::submit_polygon() {
@@ -24,17 +24,18 @@ index 0111290..7d20996 100644
  
    // Culling from the first three vertices' clip-space positions.
    const Vertex &v0 = *vptr_[0], &v1 = *vptr_[1], &v2 = *vptr_[2];
-@@ -857,6 +857,9 @@ void Gpu3D::submit_polygon() {
+@@ -857,6 +857,10 @@ void Gpu3D::submit_polygon() {
    const bool facing = dot <= 0;
    if (dot < 0) { if (!(cur_polygon_attr_ & (1 << 7))) { last_strip_poly_ = nullptr; return; } }
    else if (dot > 0) { if (!(cur_polygon_attr_ & (1 << 6))) { last_strip_poly_ = nullptr; return; } }
 +  // EXPAND: every polygon the screen would draw or reject, before it does (a full-screen viewport only).
 +  if (wide.submit && full_viewport()) wide.submit(*this, src, nverts, facing, wide.user);
++  if (wide.watch && !oc_all && full_viewport()) wide.watch(*this, src, nverts, cur_polygon_attr_, texparam_, texpal_, wide.watch_user);
 +  if (oc_all) { last_strip_poly_ = nullptr; return; }
  
    if (oc_any == 0) emit_polygon_unclipped(src, nverts, clipstart, reused_idx, facing);
    else emit_polygon_clipped(src, nverts, clipstart, reused_idx, lastpolyverts, facing);
-@@ -1064,6 +1067,20 @@ void Gpu3D::box_test(const u32* params) {
+@@ -1064,6 +1068,20 @@ void Gpu3D::box_test(const u32* params) {
      for (int i = 0; i < 4; ++i) face[i] = cube[f[i]];
      if (clip_polygon<false>(face, 4, 0, cur_polygon_attr_ & (1 << 12)) > 0) { box_result_ = 1u << 1; return; }
    }
@@ -55,7 +56,7 @@ index 0111290..7d20996 100644
  }
  
  void Gpu3D::pos_test() {
-@@ -1084,6 +1101,7 @@ void Gpu3D::vec_test(u32 param) {
+@@ -1084,6 +1102,7 @@ void Gpu3D::vec_test(u32 param) {
  // ---- frame --------------------------------------------------------------------
  
  void Gpu3D::finalise_list() {
@@ -63,7 +64,7 @@ index 0111290..7d20996 100644
      if (num_polygons_) {
        // Opaque polygons first, then translucent; each group stable-sorted by
        // sort_key unless the flush asked for manual translucent ordering.
-@@ -1186,6 +1204,7 @@ void Gpu3D::vblank() {
+@@ -1186,6 +1205,7 @@ void Gpu3D::vblank() {
      rstate_.clear_attr1 = clear_attr1_; rstate_.clear_attr2 = clear_attr2_;
    }
    swapped_ = false;
@@ -71,7 +72,7 @@ index 0111290..7d20996 100644
    if (swap_wait_) { swap_busy_until_ = nds_.sched.now() + 650; swap_wait_ = false; }
    // No lock strictly needed here, but taken anyway so every write to a bank
    // role goes through it.
-@@ -1202,6 +1221,54 @@ void Gpu3D::render_frame() {
+@@ -1202,6 +1222,54 @@ void Gpu3D::render_frame() {
    renderer_.render(*this);
  }
  
@@ -127,10 +128,10 @@ index 0111290..7d20996 100644
    if (!render_on_.load(std::memory_order_relaxed)) return;
    render_xpos_ = (render_xpos_ & ~mask) | (value & mask & 0x1FF);
 diff --git a/src/core/gpu/gpu3d.h b/src/core/gpu/gpu3d.h
-index 66a770d..9bd9d8a 100644
+index 66a770de..1798789f 100644
 --- a/src/core/gpu/gpu3d.h
 +++ b/src/core/gpu/gpu3d.h
-@@ -120,6 +120,28 @@ public:
+@@ -120,6 +120,32 @@ public:
    bool idle() const { return !geometry_on_ || flush_request_ || cmd_n_ == 0; }
    bool swap_pending() const { return flush_request_ != 0 || swap_wait_; }
  
@@ -142,6 +143,10 @@ index 66a770d..9bd9d8a 100644
 +    void (*swap)(Gpu3D& gx, void* user) = nullptr;      // SWAP_BUFFERS finalised a list
 +    void (*latched)(Gpu3D& gx, void* user) = nullptr;   // VBlank: the render registers latched for the next raster
 +    void* user = nullptr;
++    // Every polygon the screen draws (front or back as the game culls; a full-screen viewport), with its attributes,
++    // texture and palette words: a host reading the scene (Capsule's co-op: the hero's light and outline).
++    void (*watch)(const Gpu3D& gx, const Vertex* const* v, int n, u32 attr, u32 texparam, u32 texpal, void* user) = nullptr;
++    void* watch_user = nullptr;
 +    // A box test that misses the screen is tried again over the screen and this many pixels each side (left, right,
 +    // top, bottom): the game culls its models with them, and those past the screen are wanted now.
 +    s32 box[4] = {0, 0, 0, 0};
@@ -159,7 +164,7 @@ index 66a770d..9bd9d8a 100644
    void vblank();            // VCount 192: latch registers, sort, swap buffers
    void render_frame();      // VCount 215: rasterise the latched frame
    // Force next frame to rasterise even if unchanged (frameskip left the picture stale).
-@@ -437,6 +459,8 @@ private:
+@@ -437,6 +463,8 @@ private:
    void pos_test();
    void vec_test(u32 param);
    void reset_render_state();
@@ -169,7 +174,7 @@ index 66a770d..9bd9d8a 100644
  
  } // namespace ds::gpu
 diff --git a/src/core/mem/page_table.h b/src/core/mem/page_table.h
-index 80f978f..4c628fc 100644
+index 80f978fb..4c628fcf 100644
 --- a/src/core/mem/page_table.h
 +++ b/src/core/mem/page_table.h
 @@ -47,11 +47,20 @@ constexpr u32 PAGE_COUNT = 1u << (32 - PAGE_SHIFT); // 2 Mi entries = 16 MiB of

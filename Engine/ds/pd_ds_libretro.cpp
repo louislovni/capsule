@@ -270,7 +270,7 @@ void swap(ds::gpu::Gpu3D& g,void*){for(auto& s:slices)if(s)s->wide_swap(g);}
 void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(auto& s:slices)if(s)s->wide_render(g);}
 
 void stop(){
-  if(nds){auto& g=nds->gpu3d;g.wide=ds::gpu::Gpu3D::WideHooks{};}
+  if(nds){auto& g=nds->gpu3d;const auto w=g.wide.watch;void* wu=g.wide.watch_user;g.wide=ds::gpu::Gpu3D::WideHooks{};g.wide.watch=w;g.wide.watch_user=wu;}
   for(auto& s:slices)s.reset();
 }
 void start(){
