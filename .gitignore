@@ -19,3 +19,4 @@ android/capsule-android.p12
 *.p12
 *.jks
 *.keystore
+windows/launcher/launcher

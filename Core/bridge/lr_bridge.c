@@ -993,7 +993,10 @@ void lr_follower(LRCore* core, const char* ndsPath) {
 }
 
 bool lr_ff_sound(LRCore* core, bool on) {
-	return core && api.pd_ff_sound && api.pd_ff_sound(on);
+	/* The core says whether the game can (on or not); the frontends take the answer as "FF sound runs now": off, the
+	 * frames ran without their sound and nothing came in its place, so 1x ran silent and as fast as the machine. */
+	bool can = core && api.pd_ff_sound && api.pd_ff_sound(on);
+	return on && can;
 }
 
 void lr_ff_audio(LRCore* core) {
