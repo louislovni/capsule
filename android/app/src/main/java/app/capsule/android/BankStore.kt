@@ -83,6 +83,14 @@ class BankStore private constructor(context: Context) {
         load()
     }
 
+    /** The bank's files again: another account's came in (Cloud.useAccountFolders). */
+    @Synchronized fun reload() {
+        entries = emptyList()
+        removed = emptySet()
+        load()
+        version.intValue++
+    }
+
     @Synchronized private fun load() {
         removed = runCatching { JSONArray(removedFile.readText()).let { a -> (0 until a.length()).map { a.getString(it).uppercase() }.toSet() } }
             .getOrDefault(emptySet())

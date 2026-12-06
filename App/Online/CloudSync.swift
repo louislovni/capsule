@@ -109,9 +109,54 @@ final class CloudSync: ObservableObject {
         await sync(pushing: file)
     }
 
+    // MARK: - One account's files at a time
+
+    /// Each account keeps its own saves, save states and bank on this iPhone, as on the PC and Android: the folders of
+    /// the account signed in before are put away (Application Support/Comptes/UID) and [uid]'s come back, or empty
+    /// ones the sync then fills from its cloud. Otherwise the first account's saves went up into the second's cloud.
+    /// The account the folders belong to is remembered (compte-actif.txt), set by the first sync after this version.
+    /// nil: a folder couldn't move (nothing is synced then); true: another account's were put away.
+    static func useAccountFolders(uid: String) -> Bool? {
+        let fm = FileManager.default
+        guard let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        let ownerURL = support.appendingPathComponent("compte-actif.txt")
+        let owner = ((try? String(contentsOf: ownerURL, encoding: .utf8)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        try? fm.createDirectory(at: support, withIntermediateDirectories: true)
+        if owner.isEmpty || owner == uid {
+            if owner.isEmpty { try? uid.write(to: ownerURL, atomically: true, encoding: .utf8) }
+            return false
+        }
+        let accounts = support.appendingPathComponent("Comptes", isDirectory: true)
+        for live in [Storage.saves, Storage.states, Storage.bank] {
+            let name = live.lastPathComponent
+            let away = accounts.appendingPathComponent(owner, isDirectory: true).appendingPathComponent(name, isDirectory: true)
+            try? fm.createDirectory(at: away.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if fm.fileExists(atPath: away.path) { // left over: kept beside
+                try? fm.moveItem(at: away, to: away.deletingLastPathComponent()
+                    .appendingPathComponent(name + "-" + String(Int(Date().timeIntervalSince1970)), isDirectory: true))
+            }
+            if fm.fileExists(atPath: live.path) {
+                do { try fm.moveItem(at: live, to: away) } catch { return nil }
+            }
+            let back = accounts.appendingPathComponent(uid, isDirectory: true).appendingPathComponent(name, isDirectory: true)
+            if fm.fileExists(atPath: back.path) {
+                do { try fm.moveItem(at: back, to: live) } catch { return nil }
+            } else {
+                try? fm.createDirectory(at: live, withIntermediateDirectories: true)
+            }
+        }
+        try? uid.write(to: ownerURL, atomically: true, encoding: .utf8)
+        return true
+    }
+
     func sync(skipping playing: String? = nil, pushing pushOnly: String? = nil) async {
         guard enabled, !syncing, let account = account, let bank = bank,
               let db = account.database, let uid = account.user?.uid else { return }
+        guard let switched = Self.useAccountFolders(uid: uid) else {
+            lastFailed = true
+            return
+        }
+        if switched { bank.load() } // this account's bank (another's was put away)
         syncing = true
         pushing = pushOnly != nil
         let task = UIApplication.shared.beginBackgroundTask(withName: "cloud-sync")

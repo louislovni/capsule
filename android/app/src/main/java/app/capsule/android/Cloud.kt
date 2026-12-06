@@ -49,8 +49,38 @@ object Cloud {
     fun lastSync(context: Context): Long = store(context).getLong("lastSync", 0L)
 
     fun signOut(context: Context) {
+        // The saves stay this account's (compte-actif.txt): the next account to sign in puts them away first.
         store(context).edit().clear().apply()
-        File(context.filesDir, "cloud.json").delete()
+    }
+
+    /**
+     * Each account keeps its own saves, save states, bank and sync record on this phone, as on the PC: the folders of
+     * the account signed in before are put away in comptes/UID/ and [uid]'s come back (or empty ones, which the sync
+     * fills from its cloud). Otherwise the first account's saves went up into the second account's cloud. The account
+     * the folders belong to: compte-actif.txt (set by the first sync after this version, the account signed in then).
+     * Under the sync's lock, so never in the middle of a sync. False: a folder couldn't move (nothing synced then).
+     */
+    fun useAccountFolders(context: Context, uid: String): Boolean = synchronized(lock) {
+        val base = context.filesDir
+        val ownerFile = File(base, "compte-actif.txt")
+        val owner = runCatching { ownerFile.readText().trim() }.getOrDefault("")
+        if (owner.isEmpty() || owner == uid) {
+            if (owner.isEmpty()) ownerFile.writeText(uid)
+            return@synchronized true
+        }
+        for (sub in listOf("saves", "states", "Bank", "cloud.json")) {
+            val live = File(base, sub)
+            val away = File(base, "comptes/$owner/$sub")
+            away.parentFile?.mkdirs()
+            if (away.exists()) away.renameTo(File(away.path + "-" + System.currentTimeMillis())) // left over: kept beside
+            if (live.exists() && !live.renameTo(away)) return@synchronized false
+            val back = File(base, "comptes/$uid/$sub")
+            if (back.exists()) { if (!back.renameTo(live)) return@synchronized false }
+            else if (sub != "cloud.json") live.mkdirs()
+        }
+        ownerFile.writeText(uid)
+        BankStore.get(context).reload()
+        true
     }
 
     // ---- Sign-in: Google's flow for installed apps (the browser, a one-time local address, PKCE)
@@ -108,6 +138,7 @@ object Cloud {
                     .apply()
                 idToken = user.getString("idToken")
                 idTokenUntil = System.currentTimeMillis() + 50 * 60_000
+                useAccountFolders(app, user.getString("localId")) // another account's saves put away at once
                 done(user.optString("email"), null)
             } catch (e: Exception) {
                 runCatching { server.close() }
@@ -453,6 +484,8 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
             busy = true
             status.value = status.value.copy(syncing = true)
             try {
+                if (!useAccountFolders(context, uid))
+                    throw IllegalStateException("Les sauvegardes de l'autre compte n'ont pas pu être mises de côté : rien n'est synchronisé.")
                 val message = syncLocked(context, uid)
                 store(context).edit().putLong("lastSync", System.currentTimeMillis()).apply()
                 status.value = Status(last = System.currentTimeMillis(), message = message)
