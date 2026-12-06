@@ -156,6 +156,19 @@ function drawHero() {
   if (!state.playing) p.append(el("span", "key", "Entrée"));
   p.onclick = () => play(g.file);
   actions.append(p);
+  if (g.saved && !playing) { // Supprimer la sauvegarde, as on the phones: a new game from the start
+    const d = el("button", "erase tap", "Supprimer la sauvegarde");
+    d.type = "button";
+    d.onclick = async () => {
+      if (!confirm("Supprimer la sauvegarde de « " + g.title + " » ?\n\nLa partie repart de zéro, ici et sur ton compte (tes autres appareils aussi). " +
+        "Une copie reste dans saves/pokedaisy-backups.")) return;
+      const r = await api("/api/deletesave", { file: g.file });
+      if (r.error) toast(r.error);
+      else toast("Sauvegarde supprimée : lance le jeu pour une nouvelle partie.");
+      refresh();
+    };
+    actions.append(d);
+  }
   info.append(actions);
   hero.append(info);
 

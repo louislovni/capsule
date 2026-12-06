@@ -443,6 +443,56 @@ func backup(dir, name, tag string, data []byte) error {
 	return os.WriteFile(filepath.Join(folder, fmt.Sprintf("%s-%s-%s%s", base, tag, time.Now().Format("2006-01-02-150405"), ext)), data, 0o644)
 }
 
+// The saves deleted here on purpose (Supprimer la sauvegarde, as the phones'): saves/.supprimees.json, their file
+// names until the next sync sends each up as an empty file (the other devices delete theirs then, and the cloud doesn't
+// bring it back). A save written again since (a new game) leaves the list.
+func deletedPath(dir string) string { return filepath.Join(dir, "saves", ".supprimees.json") }
+
+func loadDeleted(dir string) []string {
+	var names []string
+	if data, err := os.ReadFile(deletedPath(dir)); err == nil {
+		json.Unmarshal(data, &names)
+	}
+	return names
+}
+
+func storeDeleted(dir string, names []string) {
+	if len(names) == 0 {
+		os.Remove(deletedPath(dir))
+		return
+	}
+	data, _ := json.Marshal(names)
+	os.WriteFile(deletedPath(dir), data, 0o644)
+}
+
+// deleteSave: [rom]'s save (saves/<its name>.sav) moved to saves/pokedaisy-backups, and gone from the account at the next
+// sync. Under the sync's lock: not while one runs.
+func deleteSave(dir, rom string) error {
+	saveSync.Lock()
+	defer saveSync.Unlock()
+	name := strings.TrimSuffix(rom, filepath.Ext(rom)) + ".sav"
+	from := filepath.Join(dir, "saves", name)
+	if _, err := os.Stat(from); err != nil {
+		return fmt.Errorf("pas de sauvegarde pour ce jeu")
+	}
+	folder := filepath.Join(dir, "saves", "pokedaisy-backups")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return err
+	}
+	to := filepath.Join(folder, strings.TrimSuffix(name, ".sav")+".supprimee-"+time.Now().Format("20060102-150405")+".sav")
+	if err := os.Rename(from, to); err != nil {
+		return err
+	}
+	names := loadDeleted(dir)
+	for _, n := range names {
+		if n == name {
+			return nil
+		}
+	}
+	storeDeleted(dir, append(names, name))
+	return nil
+}
+
 // emptyHash: a save deleted on purpose (iPhone / Android's SUPPRIMER LA SAUVEGARDE) is an empty cloud file.
 var emptyHash = hashOf(nil)
 
@@ -600,6 +650,34 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 		}
 		local[key], fileOf[key] = data, file
 	}
+	// The saves deleted here: an empty save, to go up as one (a new save written since: off the list).
+	deleted := loadDeleted(dir)
+	deletedKey := map[string]string{}
+	{
+		have := localSaves(dir)
+		var keep []string
+		for _, file := range deleted {
+			if _, ok := have[file]; ok {
+				continue
+			}
+			keep = append(keep, file)
+			key := byFile[file]
+			if key == "" {
+				key = gameOfFile[file]
+			}
+			if key == "" {
+				key = file
+			}
+			if _, ok := local[key]; !ok {
+				local[key], fileOf[key] = []byte{}, file
+				deletedKey[key] = file
+			}
+		}
+		if len(keep) != len(deleted) {
+			storeDeleted(dir, keep)
+		}
+		deleted = keep
+	}
 	// A save uploaded by its file name (before game keys, or from a device without the game): its game's file
 	// when it's a local game's save (the newer of the two if both exist; the old one goes once synced).
 	moved := map[string]doc{}
@@ -739,6 +817,17 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 		if err != nil && firstErr == nil {
 			firstErr = fmt.Errorf("%s : %w", file, err)
 		}
+		// A deletion sent (or the cloud's newer save taken instead): off the list.
+		if f, ok := deletedKey[name]; ok && err == nil && (manifest[name] == emptyHash || fileExists(filepath.Join(dir, "saves", f))) {
+			var keep []string
+			for _, n := range deleted {
+				if n != f {
+					keep = append(keep, n)
+				}
+			}
+			deleted = keep
+			storeDeleted(dir, deleted)
+		}
 		// The old name-keyed copy, now under its game's key: the save as it stands goes up under the key (when
 		// the old copy was the cloud's only one), then the old copy goes.
 		if old, ok := moved[name]; ok && err == nil && !pushOnly {
@@ -783,3 +872,5 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 	}
 	return "Sauvegardes : " + strings.Join(parts, ", ") + ".", nil
 }
+
+func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }

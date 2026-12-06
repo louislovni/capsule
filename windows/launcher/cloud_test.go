@@ -407,3 +407,46 @@ func TestSaveFollowsRenamedROM(t *testing.T) {
 		t.Fatalf("iphone after pc progress: %s", r)
 	}
 }
+
+// Supprimer la sauvegarde: the save goes from this device and the account, the other device deletes its own, and the
+// next game saved here goes up again.
+func TestDeleteSave(t *testing.T) {
+	fake := &fakeFirestore{docs: map[string]map[string]any{}}
+	server := httptest.NewServer(fake)
+	defer server.Close()
+	firestoreHost = server.URL
+	rom := bytes.Repeat([]byte("HGSS...."), 4096)
+	a, b := newDevice(t), newDevice(t)
+	a.rom("HG.nds", rom)
+	b.rom("HG.nds", rom)
+	a.write("HG.sav", save(1), time.Now().Add(-time.Hour))
+	a.sync()
+	b.sync()
+	if !bytes.Equal(b.read("HG.sav"), save(1)) {
+		t.Fatal("b didn't get the save")
+	}
+	if err := deleteSave(a.dir, "HG.nds"); err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(filepath.Join(a.dir, "saves", "HG.sav")) {
+		t.Fatal("the save stayed")
+	}
+	a.sync()
+	if len(loadDeleted(a.dir)) != 0 || fileExists(filepath.Join(a.dir, "saves", "HG.sav")) {
+		t.Fatalf("a after sync: %v", loadDeleted(a.dir))
+	}
+	b.sync()
+	if fileExists(filepath.Join(b.dir, "saves", "HG.sav")) {
+		t.Fatal("b kept the deleted save")
+	}
+	if r := a.sync(); r != "Tout est déjà à jour." {
+		t.Fatalf("a again: %s", r)
+	}
+	// A new game saved here: up again, and down on b.
+	a.write("HG.sav", save(3), time.Now())
+	a.sync()
+	b.sync()
+	if !bytes.Equal(b.read("HG.sav"), save(3)) {
+		t.Fatal("b didn't get the new game")
+	}
+}

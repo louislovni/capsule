@@ -738,6 +738,26 @@ func (a *App) handler() http.Handler {
 		}
 		return map[string]bool{"ok": true}, nil
 	}))
+	// Supprimer la sauvegarde (the hero's button): not the game being played; then a sync takes it off the account.
+	mux.HandleFunc("/api/deletesave", post(func(r *http.Request) (any, error) {
+		file := body(r)["file"]
+		a.mu.Lock()
+		playing, signedIn := a.playing, a.account != nil
+		a.mu.Unlock()
+		if file == "" || filepath.Base(file) != file {
+			return nil, fmt.Errorf("jeu inconnu")
+		}
+		if playing == file {
+			return nil, fmt.Errorf("ferme d'abord le jeu")
+		}
+		if err := deleteSave(a.dir, file); err != nil {
+			return nil, err
+		}
+		if signedIn {
+			go a.sync("Synchronisation…")
+		}
+		return map[string]bool{"ok": true}, nil
+	}))
 	mux.HandleFunc("/api/sync", post(func(r *http.Request) (any, error) {
 		go a.sync("Synchronisation…")
 		return map[string]bool{"ok": true}, nil
