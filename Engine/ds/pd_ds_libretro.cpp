@@ -1311,13 +1311,30 @@ void present_frame(const void* data) {
   hudHits.n=0;
   const unsigned w=512,h=384;
   const bool showStrip=holdStrip>0 && !scene.dark && arrangement.top.w==512 && wants_strip();
+  // Over the battle sprites (bwb) where nothing else is drawn after it: the strip waits for them.
+  const bool stripLast=showStrip && !arrangement.floating && arrangement.touch.w<=0;
   const double c0=perfOn?perf_now():0;
   ds_compose(stage,arrangement,nds->gpu.framebuffer(0),nds->gpu.framebuffer(1),
-             fieldValid?fieldFrame:nullptr,showStrip?draw_strip:noticeFrames?keep_composing:nullptr,&backdrop,fieldRevision);
+             fieldValid?fieldFrame:nullptr,stripLast?keep_composing:showStrip?draw_strip:noticeFrames?keep_composing:nullptr,&backdrop,fieldRevision);
   stageReady=true;stageMarked=false;
   if(perfOn)perfCompose+=perf_now()-c0;
   // BATTLE SPRITES on the top screen, wherever it is on the stage.
-  if(arrangement.top.w>0)bwb::draw(stage,512,arrangement.top.x,arrangement.top.y,arrangement.top.w,arrangement.top.h);
+  if(arrangement.top.w>0){
+    // Under the touch screen where it's shown over the top one (a popup: the move menu, the bag), never over it: its
+    // rect and frame kept as composed.
+    static std::vector<uint32_t> keep;
+    const DsRect t=arrangement.touch;
+    const int kx=std::max(0,t.x-6),ky=std::max(0,t.y-6),kr=std::min(512,t.x+t.w+6),kb=std::min(384,t.y+t.h+6);
+    const bool over=t.w>0&&kr>kx&&kb>ky;
+    if(over){
+      keep.resize(size_t(kr-kx)*size_t(kb-ky));
+      for(int y=ky;y<kb;++y)std::copy_n(stage+y*512+kx,kr-kx,keep.data()+size_t(y-ky)*(kr-kx));
+    }
+    bwb::draw(stage,512,arrangement.top.x,arrangement.top.y,arrangement.top.w,arrangement.top.h);
+    if(over)for(int y=ky;y<kb;++y)std::copy_n(keep.data()+size_t(y-ky)*(kr-kx),kr-kx,stage+y*512+kx);
+  }
+  // The strip (the command and move panels) over the battle sprites, never under them.
+  if(stripLast)draw_strip(stage);
   // CO-OP: the partners on the field, under the weather and the HUD.
   if(arrangement.top.w>0&&!battleActive&&!wasInBattle&&!scene.dark){coop::draw(stage,arrangement.top);coop::draw_ui(stage,arrangement.top);}
   // DYNAMIC WEATHER on the one screen's field (EXPAND draws it in emit, past the screen's edges too).
@@ -2091,7 +2108,7 @@ namespace pd_ds::bwb {
 uint32_t manager=0;            // 0 none found
 unsigned lastScan=0;
 std::string cart;
-struct Mon{bool on=false,back=false,shiny=false;int national=0,t=0,gap=-1,top=0;uint32_t chr=0;float x=0,y=0;bool hid=false;} mons[4];
+struct Mon{bool on=false,back=false,shiny=false;int national=0,t=0,gap=-1,top=0;uint32_t chr=0;float x=0,y=0;bool hid=false,drawn=false;} mons[4];
 bool plausible(uint32_t m){
   if(m<0x02000000||m+0x338>0x02400000)return false;
   int active=0;
@@ -2134,31 +2151,58 @@ int gap_of(int k,bool over=false){
   return 80;
 }
 bool wanted(){return bws_ready()&&game&&companionGame!=DsGame::Unsupported&&game->gen!=5;}
-// Before the game's frame: the pictures drawn here aren't the game's to draw. Moved far off the screen for that frame
-// (their x + 2048), not dontDraw: a picture not drawn doesn't step its animation either (pokeheartgold's
-// PokepicManager_DrawAll), and a battle waiting for a send-out's animation to end waited for good (Origin HeartGold FR's
-// rival battle stuck on « Blue envoie Carapuce ! »).
-constexpr int AWAY=2048;
-void before_run(){
-  for(auto& m:mons)m.hid=false;
-  if(!manager||!wanted())return;
-  for(int k=0;k<4;++k){
-    if(!mons[k].on)continue;
-    const uint32_t a=manager+k*0xAC+0x24;
-    const uint32_t v=read32(a);
-    if(read32(manager+k*0xAC+0x54)&0x800)continue;   // the game's own dontDraw: it isn't shown at all
-    const int16_t x=int16_t(v&0xFFFF);
-    if(x>=AWAY/2)continue;
-    nds->bus.dma_write16(ds::Cpu::ARM9,a,uint16_t(x+AWAY));
-    mons[k].hid=true;
+// Before the game's frame: the pictures drawn here aren't the game's to draw: dontDraw (+0x54 bit 11) for that frame.
+// A picture not drawn doesn't step its animation either (pokeheartgold's PokepicManager_DrawAll runs Pokepic_RunAnim
+// only for the ones it draws), and a battle waiting for a send-out's animation to end waited for good (Origin
+// HeartGold FR's rival battle, « Blue envoie Carapuce ! »): its step is run here instead, as Pokepic_RunAnimInternal
+// does. A picture with a callback (run by the drawing too) is left to the game. Moving it off the screen or making it
+// see-through instead broke the intro's slides (x is read) and didn't hide it (no blending in battle).
+uint8_t rd8(uint32_t a){return uint8_t(read32(a&~3u)>>(8*(a&3)));}
+void wr8(uint32_t a,uint8_t v){nds->bus.dma_write8(ds::Cpu::ARM9,a,v);}
+void run_anim(uint32_t p){
+  // Pokepic: animActive +0x58, whichAnim +0x59, animStepDelay +0x5A, whichAnimStep +0x5B, animLoopTimers +0x5C (10),
+  // animScript +0x84 (10 x {s8 next, u8 duration, s8 xOffset, s8}), drawParam.xOffset +0x2C (s16).
+  if(!rd8(p+0x58))return;
+  const uint8_t delay=rd8(p+0x5A);
+  if(delay){wr8(p+0x5A,uint8_t(delay-1));return;}
+  auto next=[&](int i){return int8_t(rd8(p+0x84+4*i));};
+  auto dur=[&](int i){return rd8(p+0x84+4*i+1);};
+  int w=rd8(p+0x59)+1;
+  for(int guard=0;w<10&&next(w)< -1&&guard<64;++guard){
+    const uint8_t t=uint8_t(rd8(p+0x5C+w)+1);
+    wr8(p+0x5C+w,t);
+    if(dur(w)==t||dur(w)==0){wr8(p+0x5C+w,0);++w;}
+    else w=-2-next(w);
+  }
+  wr8(p+0x59,uint8_t(w));
+  if(w>=10||next(w)==-1){
+    wr8(p+0x5B,0);wr8(p+0x58,0);
+    nds->bus.dma_write16(ds::Cpu::ARM9,p+0x2C,0);
+  }else{
+    wr8(p+0x5B,uint8_t(next(w)));wr8(p+0x5A,dur(w));
+    nds->bus.dma_write16(ds::Cpu::ARM9,p+0x2C,uint16_t(int16_t(int8_t(rd8(p+0x84+4*w+2)))));
   }
 }
-// After it: the picture back where the game has it (unless the game placed it anew meanwhile), and what's on screen now.
+void before_run(){
+  for(auto& m:mons)m.hid=m.drawn=false;
+  if(!manager||!wanted())return;
+  for(int k=0;k<4;++k){
+    Mon& m=mons[k];
+    if(!m.on)continue;
+    const uint32_t p=manager+k*0xAC,a=p+0x54;
+    const uint32_t v=read32(a);
+    if(v&0x801)continue;            // the game's own dontDraw, or vanished: it isn't drawn anyway
+    if(read32(p+0x68))continue;     // a callback: the game's to draw
+    run_anim(p);
+    nds->bus.dma_write32(ds::Cpu::ARM9,a,v|0x800);
+    m.hid=m.drawn=true;
+  }
+}
+// After it: dontDraw as the game had it, and what's on screen now.
 void after_run(){
   for(int k=0;k<4;++k)if(mons[k].hid&&manager){
-    const uint32_t a=manager+k*0xAC+0x24;
-    const int16_t x=int16_t(read32(a)&0xFFFF);
-    if(x>=AWAY/2)nds->bus.dma_write16(ds::Cpu::ARM9,a,uint16_t(x-AWAY));
+    const uint32_t a=manager+k*0xAC+0x54;
+    nds->bus.dma_write32(ds::Cpu::ARM9,a,read32(a)&~0x800u);
     mons[k].hid=false;
   }
   const int bits=wanted()?pk_nds_field_state(game,read32,nullptr,0):0;
@@ -2199,7 +2243,7 @@ void draw(uint32_t* buf,unsigned stride,int x,int y,int w,int h){
   if(!manager||!wanted())return;
   const float scale=w/256.f;
   for(const auto& m:mons){
-    if(!m.on)continue;
+    if(!m.on||!m.drawn)continue;   // the game's own picture shows (see before_run)
     // Where the game's picture stood: its lowest row (80 x 80 about its centre).
     const float ground=m.y-40+80-float(std::max(0,m.gap));
     // The player's own from behind: the text box (from row 144) covers its lower part, as the game's own.
