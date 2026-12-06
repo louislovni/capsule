@@ -292,4 +292,233 @@ void draw(uint32_t* stage,const DsRect& r){
     if(behind)put_follower();
   }
 }
+
+// ---- TRADES: A in front of a partner on the free field opens a box (ÉCHANGER / ANNULER); each player gives one party
+// monster for one of the other's. The records go whole (the 236 bytes as the game keeps them, still encrypted: their
+// checksum and personality travel with them) over the link's battle channel, 0x0260-0x0264:
+//   initiator                          partner
+//   PICK  --- ASK (its monster) --->   OFFERED (picks one of its own, or says no)
+//   CONFIRM <--- REPLY (its monster)   REPLIED
+//   WAIT_DONE --- CONFIRM --->         writes the monster in: DONE
+//   writes the monster in
+// Each side checks its own slot still holds what it offered. The game is held (no keys) while the box is up. Written in
+// the party in memory: the player's next save keeps it, as the assistant's gifts. GPL-3.0, see ../NOTICE.
+constexpr int MON=236;
+enum { T_ASK=0x0260,T_REPLY,T_CONFIRM,T_DONE,T_CANCEL };
+enum Phase { T_IDLE, T_MENU, T_PICK, T_ASKED, T_OFFERED, T_REPLIED, T_CONFIRMING, T_WAIT_DONE, T_SAY };
+constexpr uint32_t ANSWER_MS=60000;
+struct Trade {
+  Phase phase=T_IDLE; uint32_t id=0,at=0; int sel=0; bool host=false;
+  int mySlot=-1; uint8_t mine[MON]={}; int theirSlot=-1; uint8_t theirs[MON]={};
+  std::string theirName,say; int sayFrames=0;
+} tr;
+struct Msg { int type; std::vector<uint8_t> b; };
+std::vector<Msg> outbox;
+bool linked=false;
+uint32_t idSeed=0x51ED270Bu;
+
+bool modal(){return tr.phase==T_MENU||tr.phase==T_PICK||tr.phase==T_OFFERED||tr.phase==T_CONFIRMING||tr.phase==T_SAY||
+                    tr.phase==T_ASKED||tr.phase==T_REPLIED||tr.phase==T_WAIT_DONE;}
+void say(const std::string& text){tr.phase=T_SAY;tr.say=text;tr.sayFrames=150;}
+void send(int type,const uint8_t* body,size_t n){
+  Msg m{type,{}};
+  m.b.resize(4+n);
+  for(int i=0;i<4;++i)m.b[i]=uint8_t(tr.id>>(8*i));
+  if(n)std::memcpy(m.b.data()+4,body,n);
+  if(outbox.size()<16)outbox.push_back(std::move(m));
+}
+// The party in memory: its address, count, a record.
+uint32_t party_addr(){return johto()?ds_johto_party(nds->bus.main_ram.get(),nds->bus.main_ram_size()):0;}
+int party_count(){const uint32_t a=party_addr();return a?int(std::min<uint32_t>(read32(a+4),6)):0;}   // a, +4: word-aligned
+bool party_mon(int slot,uint8_t out[MON]){
+  const uint32_t a=party_addr();
+  if(!a||slot<0||slot>=party_count())return false;
+  const uint32_t at=a+8+uint32_t(slot)*MON-0x02000000u;
+  if(at+MON>nds->bus.main_ram_size())return false;
+  std::memcpy(out,nds->bus.main_ram.get()+at,MON);
+  return true;
+}
+bool slot_holds(int slot,const uint8_t* mon){uint8_t m[MON];return party_mon(slot,m)&&!std::memcmp(m,mon,8);}
+void write_mon(int slot,const uint8_t* mon){
+  const uint32_t a=party_addr()+8+uint32_t(slot)*MON;
+  for(int i=0;i<MON;++i)nds->bus.dma_write8(ds::Cpu::ARM9,a+uint32_t(i),mon[i]);
+}
+std::string mon_name(const uint8_t* raw){
+  DsMon m;
+  if(!ds_decode_mon(raw,MON,m,DsGame::Johto)||m.species<=0)return "?";
+  if(m.egg)return "Œuf";
+  const std::string n=m.nickname.empty()?(ds_species(m.species,DsGame::Johto)?ds_species(m.species,DsGame::Johto):"?"):m.nickname;
+  return n+" N."+std::to_string(m.level);
+}
+bool mon_ok(const uint8_t* raw){DsMon m;return ds_decode_mon(raw,MON,m,DsGame::Johto)&&m.species>0;}
+void cancel(const char* why,bool tell){
+  if(tell&&tr.phase!=T_IDLE){uint8_t r=0;send(T_CANCEL,&r,1);}
+  tr=Trade{};
+  if(why)say(why);
+}
+// The partner standing on the tile this player faces.
+int partner_in_front(){
+  if(!me.ok||!linked)return -1;
+  int tx=me.fx>>4,tz=me.fz>>4;
+  if(me.facing==1)++tz;else if(me.facing==2)--tz;else if(me.facing==3)--tx;else ++tx;
+  for(int i=0;i<SLOTS;++i){
+    Update u;
+    if(sms[i].last(nowMs,u)&&u.group==me.group&&u.num==me.num&&(u.fx>>4)==tx&&(u.fy>>4)==tz)return i;
+  }
+  return -1;
+}
+// A key pressed (its edge) while the field is free: true = co-op took it (the game gets no keys while a box is up).
+bool keys(unsigned edge,bool fieldFree){
+  constexpr unsigned A=1u<<RETRO_DEVICE_ID_JOYPAD_A,B=1u<<RETRO_DEVICE_ID_JOYPAD_B,
+    U=1u<<RETRO_DEVICE_ID_JOYPAD_UP,D=1u<<RETRO_DEVICE_ID_JOYPAD_DOWN;
+  if(!available())return false;
+  if(tr.phase==T_IDLE){
+    if((edge&A)&&fieldFree&&tr.phase==T_IDLE){
+      const int p=partner_in_front();
+      if(p>=0){focus=p;tr.phase=T_MENU;tr.sel=0;return true;}
+    }
+    return false;
+  }
+  const int n=party_count();
+  switch(tr.phase){
+  case T_MENU:
+    if(edge&(U|D))tr.sel^=1;
+    if(edge&B||((edge&A)&&tr.sel==1))tr=Trade{};
+    else if(edge&A){
+      if(n<1)say("Ton équipe est vide.");
+      else{tr.phase=T_PICK;tr.sel=0;tr.host=true;}
+    }
+    break;
+  case T_PICK:
+    if(edge&U)tr.sel=(tr.sel+n)%(n+1);
+    if(edge&D)tr.sel=(tr.sel+1)%(n+1);
+    if((edge&B)||((edge&A)&&tr.sel==n)){
+      if(tr.host)tr=Trade{};else cancel(nullptr,true);
+    }else if((edge&A)&&party_mon(tr.sel,tr.mine)){
+      tr.mySlot=tr.sel;
+      uint8_t body[1+MON];body[0]=uint8_t(tr.mySlot);std::memcpy(body+1,tr.mine,MON);
+      if(tr.host){
+        idSeed=idSeed*1664525u+1013904223u+nowMs;tr.id=idSeed|1;
+        send(T_ASK,body,sizeof body);tr.phase=T_ASKED;
+      }else{send(T_REPLY,body,sizeof body);tr.phase=T_REPLIED;}
+      tr.at=nowMs;
+    }
+    break;
+  case T_OFFERED:   // the partner's offer: A to choose one of ours, B to say no
+    if(edge&A){tr.phase=T_PICK;tr.sel=0;}
+    else if(edge&B)cancel(nullptr,true);
+    break;
+  case T_CONFIRMING:
+    if(edge&(U|D))tr.sel^=1;
+    if((edge&B)||((edge&A)&&tr.sel==1))cancel("Échange annulé.",true);
+    else if(edge&A){
+      if(!slot_holds(tr.mySlot,tr.mine)){cancel("Échange annulé.",true);break;}
+      send(T_CONFIRM,nullptr,0);tr.phase=T_WAIT_DONE;tr.at=nowMs;
+    }
+    break;
+  case T_SAY:
+    if(edge&(A|B))tr=Trade{};
+    break;
+  case T_ASKED: case T_REPLIED: case T_WAIT_DONE:
+    if((edge&B)&&tr.phase!=T_WAIT_DONE)cancel("Échange annulé.",true);
+    break;
+  default:break;
+  }
+  return true;
+}
+// Once a frame: the timeouts, the message box's time.
+void trade_tick(){
+  if(tr.phase==T_SAY&&--tr.sayFrames<=0)tr=Trade{};
+  if((tr.phase==T_ASKED||tr.phase==T_REPLIED||tr.phase==T_WAIT_DONE)&&diff(nowMs,tr.at)>int32_t(ANSWER_MS))
+    cancel("Pas de réponse :\néchange annulé.",tr.phase!=T_WAIT_DONE);
+}
+void battle_in(int type,const uint8_t* p,size_t n){
+  if(n<4||!available())return;
+  const uint32_t id=uint32_t(p[0])|uint32_t(p[1])<<8|uint32_t(p[2])<<16|uint32_t(p[3])<<24;
+  p+=4;n-=4;
+  switch(type){
+  case T_ASK:
+    if(n!=1+MON||!mon_ok(p+1))return;
+    if(tr.phase!=T_IDLE&&tr.phase!=T_SAY){const uint32_t keep=tr.id;tr.id=id;uint8_t r=1;send(T_CANCEL,&r,1);tr.id=keep;return;}
+    tr=Trade{};tr.id=id;tr.host=false;tr.theirSlot=p[0];std::memcpy(tr.theirs,p+1,MON);
+    tr.theirName=mon_name(tr.theirs);tr.phase=T_OFFERED;tr.at=nowMs;
+    break;
+  case T_REPLY:
+    if(id!=tr.id||tr.phase!=T_ASKED||n!=1+MON||!mon_ok(p+1))return;
+    tr.theirSlot=p[0];std::memcpy(tr.theirs,p+1,MON);tr.theirName=mon_name(tr.theirs);
+    tr.phase=T_CONFIRMING;tr.sel=0;
+    break;
+  case T_CONFIRM:   // the partner said yes: ours goes, theirs comes
+    if(id!=tr.id||tr.phase!=T_REPLIED)return;
+    if(!slot_holds(tr.mySlot,tr.mine)){cancel("Échange annulé.",true);return;}
+    write_mon(tr.mySlot,tr.theirs);
+    send(T_DONE,nullptr,0);
+    {const std::string got=tr.theirName;tr=Trade{};say("Échange réussi : "+got+" !\nPense à sauvegarder.");}
+    break;
+  case T_DONE:
+    if(id!=tr.id||tr.phase!=T_WAIT_DONE)return;
+    if(slot_holds(tr.mySlot,tr.mine))write_mon(tr.mySlot,tr.theirs);
+    {const std::string got=tr.theirName;tr=Trade{};say("Échange réussi : "+got+" !\nPense à sauvegarder.");}
+    break;
+  case T_CANCEL:
+    if(id==tr.id&&tr.phase!=T_IDLE&&tr.phase!=T_SAY)cancel(tr.phase==T_ASKED?"Ton ami a refusé l'échange.":"Échange annulé.",false);
+    break;
+  }
+}
+int battle_out(int* type,uint8_t* out,int cap){
+  if(outbox.empty())return 0;
+  Msg& m=outbox.front();
+  if(int(m.b.size())>cap)return -1;
+  *type=m.type;std::memcpy(out,m.b.data(),m.b.size());
+  const int n=int(m.b.size());
+  outbox.erase(outbox.begin());
+  return n;
+}
+void battle_link(bool on){
+  if(linked&&!on&&tr.phase!=T_IDLE&&tr.phase!=T_SAY)cancel("Connexion perdue :\néchange annulé.",false);
+  linked=on;
+}
+// The box over the bottom of the top screen.
+void draw_ui(uint32_t* stage,const DsRect& r){
+  if(tr.phase==T_IDLE||r.w<=0)return;
+  pd_canvas c;pd_canvas_init(&c,512,384,stage);
+  const int k=r.w>=512?2:1;
+  std::vector<std::string> lines;
+  switch(tr.phase){
+  case T_MENU:lines={"Ton ami est là !",std::string(tr.sel==0?"> ":"  ")+"ÉCHANGER",std::string(tr.sel==1?"> ":"  ")+"ANNULER"};break;
+  case T_PICK:{
+    lines.push_back(tr.host?"Quel Pokémon donner ?":"Contre "+tr.theirName+" :");
+    const int n=party_count();
+    for(int i=0;i<=n;++i){
+      uint8_t m[MON];
+      const std::string name=i==n?"ANNULER":party_mon(i,m)?mon_name(m):"?";
+      lines.push_back(std::string(tr.sel==i?"> ":"  ")+name);
+    }
+    break;}
+  case T_ASKED:lines={"En attente de ton ami...","(B : annuler)"};break;
+  case T_OFFERED:lines={"Ton ami propose un échange :",tr.theirName,"A : choisir le tien","B : refuser"};break;
+  case T_REPLIED:case T_WAIT_DONE:lines={"En attente de ton ami..."};break;
+  case T_CONFIRMING:{
+    uint8_t m[MON];
+    lines={"Échanger "+(party_mon(tr.mySlot,m)?mon_name(m):std::string("?")),"contre "+tr.theirName+" ?",
+           std::string(tr.sel==0?"> ":"  ")+"OUI",std::string(tr.sel==1?"> ":"  ")+"NON"};
+    break;}
+  case T_SAY:{
+    size_t a=0;
+    for(size_t b;(b=tr.say.find('\n',a))!=std::string::npos;a=b+1)lines.push_back(tr.say.substr(a,b-a));
+    lines.push_back(tr.say.substr(a));
+    break;}
+  default:return;
+  }
+  const int lh=16*k,pad=6*k;
+  int w=0;for(const auto& l:lines)w=std::max(w,pd_text_width_scaled(l.c_str(),k));
+  w=std::min(r.w-8*k,w+2*pad+8*k);
+  const int h=int(lines.size())*lh+2*pad,x=r.x+(r.w-w)/2,y=r.y+r.h-h-6*k;
+  pd_round_rect(&c,x,y,w,h,4,0x182028);
+  pd_round_rect(&c,x+2,y+2,w-4,h-4,3,0xf8f8f8);
+  pd_round_rect(&c,x+4,y+4,w-8,h-8,2,0x283848);
+  pd_clip(&c,x+6,y+4,w-12,h-8);
+  for(size_t i=0;i<lines.size();++i)pd_text_scaled(&c,x+pad+4*k,y+pad+int(i)*lh-k,lines[i].c_str(),0xf8f8f8,0x101820,k);
+  pd_unclip(&c);
+}
 }

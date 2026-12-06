@@ -567,3 +567,12 @@ int ds_event_give(const uint8_t* bytes,size_t size,DsGame game,int id,void (*wri
   if(!magic){write8(var,e->magic&255);write8(var+1,e->magic>>8);}
   return 0;
 }
+
+// CO-OP TRADES (ds_coop.inc): where HeartGold / SoulSilver's party is (its count at +4, the 236-byte records from +8), 0
+// when the save isn't loaded.
+uint32_t ds_johto_party(const uint8_t* bytes,size_t size){
+  const Ram ram{bytes,size};
+  const uint32_t save=ram.word(cart::johtoSave);
+  if(!ram.at(save,pd_ds_data::johto_bodyOff+pd_ds_data::johto_partyOff+8+6*pd_ds_data::monSize))return 0;
+  return save+pd_ds_data::johto_bodyOff+pd_ds_data::johto_partyOff;
+}

@@ -1319,7 +1319,7 @@ void present_frame(const void* data) {
   // BATTLE SPRITES on the top screen, wherever it is on the stage.
   if(arrangement.top.w>0)bwb::draw(stage,512,arrangement.top.x,arrangement.top.y,arrangement.top.w,arrangement.top.h);
   // CO-OP: the partners on the field, under the weather and the HUD.
-  if(arrangement.top.w>0&&!battleActive&&!wasInBattle&&!scene.dark)coop::draw(stage,arrangement.top);
+  if(arrangement.top.w>0&&!battleActive&&!wasInBattle&&!scene.dark){coop::draw(stage,arrangement.top);coop::draw_ui(stage,arrangement.top);}
   // DYNAMIC WEATHER on the one screen's field (EXPAND draws it in emit, past the screen's edges too).
   sky::shown=game && arrangement.top.x==0 && arrangement.top.y==0 && arrangement.top.w==512 && arrangement.top.h==384 &&
     arrangement.touch.w==0 && !arrangement.floating && !arrangement.modal && !battleActive && !wasInBattle && !scene.dark;
@@ -1487,6 +1487,7 @@ int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
     return 0;
   }
   if(swallowMenuInput)return 0;
+  if(d==RETRO_DEVICE_JOYPAD && coop::modal())return 0;
   if(d==RETRO_DEVICE_JOYPAD) {
     if(id<16 && (hudConsumed&(1u<<id)))return 0;
     if(id==RETRO_DEVICE_ID_JOYPAD_A&&heldQuickConfirm)return 0;
@@ -1575,6 +1576,8 @@ void controls() {
     if(hit(RETRO_DEVICE_ID_JOYPAD_B))flyJob={};
     return;
   }
+  // CO-OP: A in front of a partner, a trade's box (ds_coop.inc); the game gets none of those keys.
+  if(!companion&&!quickOpen&&hudCursor<0&&coop::keys(edge,field_free())){hudConsumed|=buttons;return;}
   // A tap on the HUD (its party, minimap, bag, PC, WILD, the companion's arrow) opens that part, as on a GBA game.
   {
     const bool down=input(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED)!=0;
@@ -1848,10 +1851,13 @@ RETRO_API int retro_pd_test_script(const unsigned char* bytes,unsigned n){
 #endif
 // CO-OP PRESENCE (ds_coop.inc): the GBA core's calls, the same wire.
 RETRO_API int retro_pd_coop_available(){return pd_ds::coop::available()?1:0;}
-RETRO_API int retro_pd_coop_frame(uint32_t now,uint8_t* out){return pd_ds::coop::frame(now,out);}
+RETRO_API int retro_pd_coop_frame(uint32_t now,uint8_t* out){const int r=pd_ds::coop::frame(now,out);pd_ds::coop::trade_tick();return r;}
 RETRO_API void retro_pd_coop_receive_slot(int slot,const uint8_t* msg,size_t n,uint32_t now){pd_ds::coop::receive(slot,msg,n,now);}
 RETRO_API void retro_pd_coop_receive(const uint8_t* msg,size_t n,uint32_t now){pd_ds::coop::receive(0,msg,n,now);}
-RETRO_API void retro_pd_coop_stop(){pd_ds::coop::reset();}
+RETRO_API void retro_pd_coop_stop(){pd_ds::coop::reset();if(pd_ds::coop::tr.phase!=pd_ds::coop::T_SAY)pd_ds::coop::tr={};pd_ds::coop::outbox.clear();}
+RETRO_API void retro_pd_coop_battle_in(int type,const uint8_t* p,size_t n){pd_ds::coop::battle_in(type,p,n);}
+RETRO_API int retro_pd_coop_battle_out(int* type,uint8_t* out,int cap){return pd_ds::coop::battle_out(type,out,cap);}
+RETRO_API void retro_pd_coop_battle_link(int connected){pd_ds::coop::battle_link(connected!=0);}
 RETRO_API int retro_pd_coop_focus(){return pd_ds::coop::focus;}
 RETRO_API void retro_reset(){
   pd_ds::clear_battle();pd_ds::reset_skip();pd_ds::noticeFrames=0;
