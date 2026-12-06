@@ -5574,8 +5574,11 @@ static bool glassOf(const struct Snap* s, int mx, int my, int mid, int box[4]) {
             }
         }
     // A pane, not a wall: a column or a roof's blue runs the metatile's whole height or width (a hack's gym, Unbound's).
+    // Nor a roof's corner: blue in a corner of the metatile, reaching two edges that meet there (FireRed / LeafGreen's
+    // Pokémon Centre and Mart roofs lit up in squares at night). A pane split over metatiles reaches one side only.
+    const bool corner = (x0 == 0 || x1 == 15) && (y0 == 0 || y1 == 15);
     bool glass = count >= 8 && count <= 200 && x1 - x0 >= 5 && !(y0 == 0 && y1 == 15) && !(x0 == 0 && x1 == 15) &&
-                 count * 10 >= (x1 - x0 + 1) * (y1 - y0 + 1) * 5;
+                 !corner && count * 10 >= (x1 - x0 + 1) * (y1 - y0 + 1) * 5;
     unsigned i = h;
     for (unsigned k = 0; k < 4; k++) {
         unsigned j = (h + k) & 127;
