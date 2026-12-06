@@ -42,10 +42,20 @@ struct AssistData: Decodable, Equatable {
         /// What comes next: the moves at the levels ahead, and its evolutions.
         let nextMoves: [NextMove]?
         let evolutions: [Evolution]?
+        /// A foe's types and what hits it how (x: percent of a normal hit: 400, 200, 50, 25, 0).
+        let types: [String]?
+        let weak: [Matchup]?
+        let resist: [Matchup]?
+        let immune: [Matchup]?
 
         var title: String { egg ? "Œuf" : (nickname.isEmpty ? name : nickname) }
         /// The IVs added up, out of 186 (6 x 31).
         var ivTotal: Int? { ivs.map { $0.reduce(0, +) } }
+    }
+
+    struct Matchup: Decodable, Equatable, Hashable {
+        let type: String
+        let x: Int
     }
 
     struct Item: Decodable, Equatable {
@@ -447,6 +457,9 @@ private struct MonCard: View {
                         Text("Objet : \(item)").font(.footnote).foregroundStyle(Color.capsuleCream.opacity(0.75))
                     }
                 }
+            }
+            if let types = mon.types, !types.isEmpty {
+                MatchupsView(mon: mon)
             }
             if mon.ivs != nil || mon.evs != nil || mon.stats != nil {
                 HStack {
@@ -852,6 +865,53 @@ struct HudSettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+            }
+        }
+    }
+}
+
+
+/// A foe's types and what hits it how: coloured chips, a row each (Type, Faible à, Résiste à, Immunisé).
+private struct MatchupsView: View {
+    let mon: AssistData.Mon
+
+    static let colours: [String: Color] = {
+        let hex: [String: UInt32] = [
+            "Normal": 0x9A9A7A, "Combat": 0xB8392F, "Fighting": 0xB8392F, "Vol": 0x8F7FE0, "Flying": 0x8F7FE0,
+            "Poison": 0x9545A0, "Sol": 0xC9A24E, "Ground": 0xC9A24E, "Roche": 0xA8923A, "Rock": 0xA8923A,
+            "Insecte": 0x93A51F, "Bug": 0x93A51F, "Spectre": 0x6A5594, "Ghost": 0x6A5594, "Acier": 0x9A9AB8,
+            "Steel": 0x9A9AB8, "Feu": 0xE8732A, "Fire": 0xE8732A, "Eau": 0x5B84E6, "Water": 0x5B84E6, "Plante": 0x62B24A,
+            "Grass": 0x62B24A, "Électrik": 0xE3B81C, "Electric": 0xE3B81C, "Psy": 0xE8507A, "Psychic": 0xE8507A,
+            "Glace": 0x7FC9C9, "Ice": 0x7FC9C9, "Dragon": 0x6A3EE8, "Ténèbres": 0x6A5446, "Dark": 0x6A5446,
+            "Fée": 0xE08FB0, "Fairy": 0xE08FB0,
+        ]
+        return hex.mapValues { Color(red: Double($0 >> 16 & 255) / 255, green: Double($0 >> 8 & 255) / 255, blue: Double($0 & 255) / 255) }
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            row("Type", (mon.types ?? []).map { ($0, nil) })
+            row("Faible à", (mon.weak ?? []).map { ($0.type, $0.x) })
+            row("Résiste à", (mon.resist ?? []).map { ($0.type, $0.x) })
+            row("Immunisé", (mon.immune ?? []).map { ($0.type, nil) })
+        }
+    }
+
+    @ViewBuilder
+    private func row(_ label: String, _ chips: [(String, Int?)]) -> some View {
+        if !chips.isEmpty {
+            HStack(alignment: .top, spacing: 8) {
+                Text(label).font(.caption).foregroundStyle(Color.capsuleCream.opacity(0.55)).frame(width: 66, alignment: .leading)
+                    .padding(.top, 3)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 74), spacing: 4)], alignment: .leading, spacing: 4) {
+                    ForEach(Array(chips.enumerated()), id: \.offset) { _, chip in
+                        Text(chip.0 + (chip.1.map { " ×" + ($0 == 25 ? "¼" : $0 == 50 ? "½" : "\($0 / 100)") } ?? ""))
+                            .font(.system(size: 11.5, weight: .bold)).foregroundStyle(.white)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(Self.colours[chip.0] ?? .gray, in: Capsule())
+                    }
+                }
             }
         }
     }

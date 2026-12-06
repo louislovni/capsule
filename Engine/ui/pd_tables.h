@@ -99,5 +99,8 @@ int pd_type_multiplier_pct(const struct pd_game* g, int atk, int def1, int def2)
 // A species' types (the app's speciesTypeData; the same type twice for one),
 // PD_TYPE_NONE both when unknown.
 void pd_species_type_pair(const struct pd_game* g, int species, int* t1, int* t2);
+// The foe card's matchups (pd_matchups.c): ",\"types\":[..],\"weak\":[..],\"resist\":[..],\"immune\":[..]" into out
+// (French names when [french]); its length, 0 when the types aren't known.
+int pd_matchups_json(const struct pd_game* g, int t1, int t2, int french, char* out, int cap);
 
 #endif

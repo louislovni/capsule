@@ -406,6 +406,18 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
   if (snap.inBattle && snap.foeActive >= 0 && snap.foeActive < snap.foeCount) {
     ab_fmt(&b, ",\"wildBattle\":%s,\"foe\":", snap.isTrainer ? "false" : "true");
     assist_mon(&b, &snap.foes[snap.foeActive]);
+    // Its types and what hits it how (the foe card's matchups): inside its object.
+    const struct pd_mon *f = &snap.foes[snap.foeActive];
+    int t1, t2;
+    pd_species_type_pair(&game, f->species, &t1, &t2);
+    char mu[1600];
+    const bool fr = pd_tr_language() && !strcmp(pd_tr_language(), "fr");
+    if (!f->egg && pd_matchups_json(&game, t1, t2, fr, mu, sizeof mu) > 0 && b.len > 0 && b.len <= b.cap &&
+        b.p[b.len - 1] == '}') {
+      b.len--;
+      ab_raw(&b, mu);
+      ab_raw(&b, "}");
+    }
   }
   // The bag, pocket by pocket (the game's own item names).
   ab_raw(&b, ",\"bag\":[");

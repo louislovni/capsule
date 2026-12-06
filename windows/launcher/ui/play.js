@@ -152,6 +152,38 @@ function drawPlay() {
   [paneMon, paneZone, paneItems, paneBag, paneMap][live.tab](pane, d);
 }
 
+// A foe's types and what hits it how (the core's "types", "weak", "resist", "immune"), as coloured chips.
+const TYPE_COLOURS = {
+  Normal: "#9a9a7a", Combat: "#b8392f", Fighting: "#b8392f", Vol: "#8f7fe0", Flying: "#8f7fe0", Poison: "#9545a0",
+  Sol: "#c9a24e", Ground: "#c9a24e", Roche: "#a8923a", Rock: "#a8923a", Insecte: "#93a51f", Bug: "#93a51f",
+  Spectre: "#6a5594", Ghost: "#6a5594", Acier: "#9a9ab8", Steel: "#9a9ab8", Feu: "#e8732a", Fire: "#e8732a",
+  Eau: "#5b84e6", Water: "#5b84e6", Plante: "#62b24a", Grass: "#62b24a", "Électrik": "#e3b81c", Electric: "#e3b81c",
+  Psy: "#e8507a", Psychic: "#e8507a", Glace: "#7fc9c9", Ice: "#7fc9c9", Dragon: "#6a3ee8", "Ténèbres": "#6a5446",
+  Dark: "#6a5446", "Fée": "#e08fb0", Fairy: "#e08fb0",
+};
+function typeChip(name, x) {
+  const c = el("span", "tchip", x === undefined ? name : name + " ×" + (x === 25 ? "¼" : x === 50 ? "½" : x / 100));
+  c.style.background = TYPE_COLOURS[name] || "#777";
+  return c;
+}
+function matchups(m) {
+  const box = el("div", "matchups");
+  const row = (label, list, withX) => {
+    if (!list || !list.length) return;
+    const r = el("div", "mrow");
+    r.append(el("span", "mlabel", label));
+    const chips = el("div", "mchips");
+    for (const t of list) chips.append(typeof t === "string" ? typeChip(t) : typeChip(t.type, withX ? t.x : undefined));
+    r.append(chips);
+    box.append(r);
+  };
+  row("Type", m.types, false);
+  row("Faible à", m.weak, true);
+  row("Résiste à", m.resist, true);
+  row("Immunisé", m.immune, false);
+  return box;
+}
+
 function paneMon(pane, d) {
   const m = shownMon(d);
   if (!m) { pane.append(el("div", "muted", "Pas de monstre.")); return; }
@@ -169,6 +201,7 @@ function paneMon(pane, d) {
   t.append(el("div", "muted", sub.join(" · ")));
   who.append(t);
   pane.append(who);
+  if (m.types && m.types.length) pane.append(matchups(m));
   if (m.ivs) {
     const g = el("div", "ivgrid");
     for (const h of ["", "STAT", "IV", "", "EV"]) g.append(el("span", "h", h));

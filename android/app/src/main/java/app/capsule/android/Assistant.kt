@@ -62,11 +62,15 @@ object Assist {
         val natureDown: Int, val hiddenPower: String?,
         /** What comes next: the moves at the levels ahead, and its evolutions. */
         val nextMoves: List<NextMove> = emptyList(), val evolutions: List<Evolution> = emptyList(),
+        /** A foe's types and what hits it how (x: percent of a normal hit: 400, 200, 50, 25, 0). */
+        val types: List<String> = emptyList(), val weak: List<Matchup> = emptyList(),
+        val resist: List<Matchup> = emptyList(), val immune: List<Matchup> = emptyList(),
     ) {
         val title get() = if (egg) "Œuf" else nickname.ifBlank { name }
         /** The IVs added up, out of 186 (6 x 31). */
         val ivTotal get() = ivs?.sum()
     }
+    class Matchup(val type: String, val x: Int)
     class Item(val name: String, val count: Int)
     class Pocket(val name: String, val items: List<Item>)
     class Wild(val national: Int, val name: String, val minLevel: Int, val maxLevel: Int, val percent: Int, val caught: Boolean)
@@ -101,7 +105,13 @@ object Assist {
         o.optJSONArray("nextMoves")?.let { a -> (0 until a.length()).map { NextMove(a.getJSONObject(it).optString("name"), a.getJSONObject(it).optInt("level")) } } ?: emptyList(),
         o.optJSONArray("evolutions")?.let { a -> (0 until a.length()).map { i -> a.getJSONObject(i).let { e ->
             Evolution(e.optString("name"), e.optInt("national"), e.optString("how"), e.optInt("level")) } } } ?: emptyList(),
+        o.optJSONArray("types")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+        matchups(o.optJSONArray("weak")), matchups(o.optJSONArray("resist")), matchups(o.optJSONArray("immune")),
     )
+
+    private fun matchups(a: JSONArray?) =
+        a?.let { arr -> (0 until arr.length()).map { Matchup(arr.getJSONObject(it).optString("type"), arr.getJSONObject(it).optInt("x")) } }
+            ?: emptyList()
 
     fun parse(json: String): Data? = runCatching {
         val o = JSONObject(json)
@@ -381,6 +391,7 @@ private fun MonCard(m: Assist.Mon) {
                 m.item?.let { Text("Objet : $it", color = Capsule.cream.copy(alpha = 0.75f), fontSize = 13.sp) }
             }
         }
+        if (m.types.isNotEmpty()) Matchups(m)
         if (m.ivs != null || m.evs != null || m.stats != null) {
             Row { Spacer(Modifier.width(78.dp)); Head("Stat", 46); Head("IV", 0, Modifier.weight(1f)); Head("EV", 0, Modifier.weight(1f)) }
             Assist.ORDER.forEachIndexed { row, s ->
@@ -618,5 +629,47 @@ private fun HudButton(icon: List<String>, badge: String?, k: Float, done: Boolea
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         else if (done) Box(Modifier.align(Alignment.TopEnd).offset(x = p * 2, y = -p * 2).size(p * 6)
             .pixelFrame(p, rim = null, fill = Pixel.PALETTE.getValue('g')))
+    }
+}
+
+
+/** A foe's types and what hits it how: coloured chips, a row each (Type, Faible à, Résiste à, Immunisé). */
+private val TYPE_COLOURS = mapOf(
+    "Normal" to 0xFF9A9A7A, "Combat" to 0xFFB8392F, "Fighting" to 0xFFB8392F, "Vol" to 0xFF8F7FE0, "Flying" to 0xFF8F7FE0,
+    "Poison" to 0xFF9545A0, "Sol" to 0xFFC9A24E, "Ground" to 0xFFC9A24E, "Roche" to 0xFFA8923A, "Rock" to 0xFFA8923A,
+    "Insecte" to 0xFF93A51F, "Bug" to 0xFF93A51F, "Spectre" to 0xFF6A5594, "Ghost" to 0xFF6A5594, "Acier" to 0xFF9A9AB8,
+    "Steel" to 0xFF9A9AB8, "Feu" to 0xFFE8732A, "Fire" to 0xFFE8732A, "Eau" to 0xFF5B84E6, "Water" to 0xFF5B84E6,
+    "Plante" to 0xFF62B24A, "Grass" to 0xFF62B24A, "Électrik" to 0xFFE3B81C, "Electric" to 0xFFE3B81C, "Psy" to 0xFFE8507A,
+    "Psychic" to 0xFFE8507A, "Glace" to 0xFF7FC9C9, "Ice" to 0xFF7FC9C9, "Dragon" to 0xFF6A3EE8, "Ténèbres" to 0xFF6A5446,
+    "Dark" to 0xFF6A5446, "Fée" to 0xFFE08FB0, "Fairy" to 0xFFE08FB0,
+)
+
+@Composable
+private fun Matchups(m: Assist.Mon) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MatchupRow("Type", m.types.map { it to null })
+        MatchupRow("Faible à", m.weak.map { it.type to it.x })
+        MatchupRow("Résiste à", m.resist.map { it.type to it.x })
+        MatchupRow("Immunisé", m.immune.map { it.type to null })
+    }
+}
+
+@Composable
+private fun MatchupRow(label: String, chips: List<Pair<String, Int?>>) {
+    if (chips.isEmpty()) return
+    Row {
+        Text(label, Modifier.width(72.dp).padding(top = 3.dp), color = Capsule.cream.copy(alpha = 0.55f), fontSize = 12.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            chips.chunked(3).forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    line.forEach { (name, x) ->
+                        val times = x?.let { " ×" + when (it) { 25 -> "¼"; 50 -> "½"; else -> "${it / 100}" } } ?: ""
+                        Text(name + times, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1,
+                            modifier = Modifier.background(Color(TYPE_COLOURS[name] ?: 0xFF777777), RoundedCornerShape(50))
+                                .padding(horizontal = 8.dp, vertical = 3.dp))
+                    }
+                }
+            }
+        }
     }
 }

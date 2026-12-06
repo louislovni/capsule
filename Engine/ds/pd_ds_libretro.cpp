@@ -2496,7 +2496,16 @@ RETRO_API int retro_pd_assist(char* out,int cap){
     mon_json(b,s.party[i]);
   }
   b.raw("]");
-  if(battle){b.fmt(",\"wildBattle\":%s,\"foe\":",trainer?"false":"true");mon_json(b,foe);}
+  if(battle){
+    b.fmt(",\"wildBattle\":%s,\"foe\":",trainer?"false":"true");mon_json(b,foe);
+    // Its types and what hits it how (the foe card's matchups), inside its object.
+    const DsGame names=ds_origin()?DsGame::Johto:companionGame;
+    const int t1=ds_species_type(foe.species,0,names),t2=ds_species_type(foe.species,1,names);
+    char mu[1600];
+    if(!foe.egg&&t1>=0&&t1<18&&pd_matchups_json(nullptr,t1,t2>=0&&t2<18?t2:t1,french,mu,sizeof mu)>0&&b.n>0&&b.n<b.cap&&b.p[b.n-1]=='}'){
+      --b.n;b.raw(mu);b.raw("}");
+    }
+  }
   b.raw(",\"bag\":[");
   {
     int open=-1;
