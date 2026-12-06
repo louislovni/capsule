@@ -8,6 +8,8 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"image"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -52,6 +54,10 @@ type player struct {
 	join         string
 	coopCmds     chan string
 	optCmds      chan string // the Options panel: "<key> <value>" (options.go)
+	// the assistant's map: its picture (a PNG) to the page's server now and then (onMap, set before run), and the
+	// places the page asks about ("z <x> <y>", its pixels): their wild monster and items back as "z <json>"
+	onMap    func(png []byte)
+	zoneCmds chan [2]int
 
 	// what the game says to the page between its pictures (pagews.go): "r <tab> <slot>" (the assistant asked for),
 	// "n <text>" (a notice), "c <json>" (the co-op panel: coopView), "o <json>" (the options: gameOptions)
@@ -62,7 +68,7 @@ type player struct {
 }
 
 func newPlayer() *player {
-	p := &player{done: make(chan struct{}), coopCmds: make(chan string, 16), optCmds: make(chan string, 16)}
+	p := &player{done: make(chan struct{}), coopCmds: make(chan string, 16), optCmds: make(chan string, 16), zoneCmds: make(chan [2]int, 4)}
 	p.cond = sync.NewCond(&p.mu)
 	return p
 }
@@ -175,6 +181,9 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	var scene [10]int32
 	var lights [32 * 5]float32
 	assist := make([]byte, 256<<10)
+	zone := make([]byte, 64<<10)
+	var mapBuf []uint32
+	var mapSum uint64
 	period := time.Duration(float64(time.Second) / fps)
 	due := time.Now()
 	for n := 0; !p.stopped.Load(); n++ {
@@ -342,6 +351,16 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 				setAssist(assist[:k])
 			}
 		}
+		if n%60 == 15 && p.onMap != nil { // the map: again when it changed (the player moved on it)
+			mapBuf, mapSum = sendMap(core, mapBuf, mapSum, p.onMap)
+		}
+		select {
+		case z := <-p.zoneCmds:
+			if k := core.assistZone(z[0], z[1], zone); k >= 0 && k < len(zone) {
+				p.note("z " + string(zone[:k]))
+			}
+		default:
+		}
 		if n%120 == 0 {
 			core.flushSave()
 		}
@@ -463,6 +482,11 @@ func (p *player) input(msg string) {
 			v = 4
 		}
 		p.speed.Store(int32(v))
+	case "z": // the assistant's map, a place on it: "z <x> <y>" in its picture's pixels
+		select {
+		case p.zoneCmds <- [2]int{n(1), n(2)}:
+		default:
+		}
 	case "s": // F2: save state
 		p.state.Store(1)
 	case "l": // F4: load state
@@ -533,4 +557,34 @@ func (p *player) stickyNotes() []string {
 		}
 	}
 	return out
+}
+
+// sendMap: the assistant's map as a PNG to [to] when it changed since [sum] (its pixels' FNV-1a); the buffer and sum
+// kept for the next time.
+func sendMap(core gameCore, buf []uint32, sum uint64, to func([]byte)) ([]uint32, uint64) {
+	w, h, drawn := core.assistMap(buf)
+	if !drawn && w > 0 && h > 0 && w*h <= 1<<22 {
+		buf = make([]uint32, w*h)
+		w, h, drawn = core.assistMap(buf)
+	}
+	if !drawn || w <= 0 || h <= 0 {
+		return buf, sum
+	}
+	px := buf[:w*h]
+	s := uint64(14695981039346656037)
+	for _, v := range px {
+		s = (s ^ uint64(v)) * 1099511628211
+	}
+	if s == sum {
+		return buf, sum
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i, v := range px {
+		img.Pix[4*i], img.Pix[4*i+1], img.Pix[4*i+2], img.Pix[4*i+3] = byte(v>>16), byte(v>>8), byte(v), 255
+	}
+	var out bytes.Buffer
+	if png.Encode(&out, img) == nil {
+		to(out.Bytes())
+	}
+	return buf, s
 }

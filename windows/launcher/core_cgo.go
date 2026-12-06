@@ -72,6 +72,26 @@ func (k *cgoCore) setLanguage(code string) {
 
 func (k *cgoCore) flushSave() bool { return bool(C.lr_flush_save(k.c)) }
 
+func (k *cgoCore) assistMap(out []uint32) (int, int, bool) {
+	var w, h C.int
+	var p *C.uint32_t
+	if len(out) > 0 {
+		p = (*C.uint32_t)(unsafe.Pointer(&out[0]))
+	}
+	r := C.lr_assist_map(k.c, p, C.int(len(out)), &w, &h)
+	if r == 0 {
+		return 0, 0, false
+	}
+	return int(w), int(h), r == 1
+}
+
+func (k *cgoCore) assistZone(x, y int, buf []byte) int {
+	if len(buf) == 0 {
+		return -1
+	}
+	return int(C.lr_assist_zone(k.c, C.int(x), C.int(y), (*C.char)(unsafe.Pointer(&buf[0])), C.int(len(buf))))
+}
+
 func (k *cgoCore) assist(buf []byte) int {
 	if len(buf) == 0 {
 		return -1

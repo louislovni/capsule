@@ -76,7 +76,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
 		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
 		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights", "lr_events", "lr_event_give", "lr_hud_hidden", "lr_zoom", "lr_difficulty",
-		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio"} {
+		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio", "lr_assist_map", "lr_assist_zone"} {
 		p, err := bridgeDLL.FindProc(name)
 		if err != nil {
 			return nil, err
@@ -170,6 +170,29 @@ func (k *dllCore) assist(buf []byte) int {
 		return -1
 	}
 	n := int(int32(k.call("lr_assist", uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))))
+	runtime.KeepAlive(buf)
+	return n
+}
+
+func (k *dllCore) assistMap(out []uint32) (int, int, bool) {
+	var w, h int32
+	var p uintptr
+	if len(out) > 0 {
+		p = uintptr(unsafe.Pointer(&out[0]))
+	}
+	r := int32(k.call("lr_assist_map", p, uintptr(len(out)), uintptr(unsafe.Pointer(&w)), uintptr(unsafe.Pointer(&h))))
+	runtime.KeepAlive(out)
+	if r == 0 {
+		return 0, 0, false
+	}
+	return int(w), int(h), r == 1
+}
+
+func (k *dllCore) assistZone(x, y int, buf []byte) int {
+	if len(buf) == 0 {
+		return -1
+	}
+	n := int(int32(k.call("lr_assist_zone", uintptr(x), uintptr(y), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))))
 	runtime.KeepAlive(buf)
 	return n
 }

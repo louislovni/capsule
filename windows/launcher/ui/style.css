@@ -346,6 +346,8 @@ button.nav:hover:not(.on) { background: rgba(var(--glass),0.25); }
 .tag2.todo { background: rgba(232,87,28,0.14); color: #a83d0f; }
 .tag2.done { background: rgba(47,143,91,0.14); color: #1f6b42; }
 .lead { font-size: 14px; font-weight: 700; }
+.assistmap { display: block; width: 100%; height: auto; border-radius: 14px; image-rendering: pixelated; cursor: crosshair; background: rgba(0,0,0,0.2); }
+.zonehead { font-size: 16px; font-weight: 800; margin-top: 4px; }
 .lead.todo { color: #a83d0f; }
 .lead.done { color: #1f6b42; }
 .step { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 14px; background: rgba(var(--glass),0.45); font-size: 13px; }

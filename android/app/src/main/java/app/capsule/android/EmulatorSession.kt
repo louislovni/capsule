@@ -60,6 +60,13 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     }
 
     /** Runs [body] on the emulation thread between two frames. */
+    /** A place on the assistant's map, at its picture's pixel (x, y): its wild monster and items, on the main thread. */
+    fun assistZone(x: Int, y: Int, done: (Assist.Zone?) -> Unit) = perform { core ->
+        val json = Native.assistZone(core, x, y)
+        val zone = json?.let { Assist.parseZone(it) }
+        android.os.Handler(android.os.Looper.getMainLooper()).post { done(zone) }
+    }
+
     fun perform(body: (Long) -> Unit) {
         synchronized(pending) { pending.add(body) }
     }

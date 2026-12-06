@@ -288,6 +288,8 @@ int pk_wide_lights(int x0, int y0, int x1, int y1, int* out, int max);
 /** A map's header (ROM) by its group and number, from the game's gMapGroups (0: not known). */
 uint32_t pk_wide_map_header(struct mCore* core, int group, int num);
 int pk_wide_items(struct mCore* core, int* out, int max);
+/* The same for any map, its header at [hdr] (pk_wide_map_header): from its events in the ROM, each flag in the save. */
+int pk_wide_items_at(struct mCore* core, uint32_t hdr, int* out, int max);
 
 /** BATTLE SPRITES: the OAM entries drawing these tile numbers (a battle's monster) are left out of the frames from the
  * next on (n = 0: none); pk_wide_battle_seen gives where each was in the last frame: tile, centre x, y (GBA screen

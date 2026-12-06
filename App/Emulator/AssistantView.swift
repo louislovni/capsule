@@ -98,6 +98,16 @@ struct AssistData: Decodable, Equatable {
         let got: Bool
     }
 
+    /// A place picked on the map (lr_assist_zone): its wild monster and items.
+    struct Zone: Decodable, Equatable {
+        let place: String
+        let here: Bool
+        let wild: [Method]
+        let items: [ZoneItem]
+        let itemsLeft: Int
+        let missing: Int
+    }
+
     static let teamStripKey = "assistTeamStrip"
     /// Capsule's own HUD (the map and the buttons; the core's HUD hidden).
     static let hudKey = "capsuleHud"
@@ -208,6 +218,10 @@ struct PixelHPBar: View {
 struct AssistantView: View {
     let data: AssistData?
     let map: CGImage?
+    /// A tap on the map: what's at that pixel of it (its wild monster and items), nil = nothing there.
+    var zoneAt: ((Int, Int, @escaping (AssistData.Zone?) -> Void) -> Void)? = nil
+    @State var zonePicked: AssistData.Zone? = nil
+    @State var zoneEmpty = false
     @State var picked: Int
     @State var tab = 0
 
@@ -274,8 +288,18 @@ struct AssistantView: View {
 
     @ViewBuilder private func bag(_ data: AssistData) -> some View {
         if let items = data.items, !items.isEmpty {
-            let left = data.itemsLeft ?? 0
-            Text(left == 0 ? "Tous les objets d'ici sont pris !" : left == 1 ? "1 objet à récupérer ici" : "\(left) objets à récupérer ici")
+            itemList(items, left: data.itemsLeft ?? 0, here: true)
+            Text("Sac").smallCaps(.capsuleCream).padding(.top, 10)
+        }
+        bagPockets(data)
+    }
+
+    /// A place's items, those still to take first ([here]: the player's place, said so).
+    @ViewBuilder private func itemList(_ items: [AssistData.ZoneItem], left: Int, here: Bool) -> some View {
+        if items.isEmpty {
+            Text(here ? "Pas d'objet repéré ici." : "Pas d'objet repéré.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+        } else {
+            Text(left == 0 ? "Tous les objets" + (here ? " d'ici" : "") + " sont pris !" : (left == 1 ? "1 objet à récupérer" : "\(left) objets à récupérer") + (here ? " ici" : ""))
                 .font(.system(size: 15, weight: .heavy))
                 .foregroundStyle(left == 0 ? Color(red: 0.5, green: 0.85, blue: 0.5) : Color.capsuleAccent)
             VStack(spacing: 0) {
@@ -295,8 +319,10 @@ struct AssistantView: View {
                 }
             }
             .background(Color.capsulePanel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            Text("Sac").smallCaps(.capsuleCream).padding(.top, 10)
         }
+    }
+
+    @ViewBuilder private func bagPockets(_ data: AssistData) -> some View {
         let pockets = (data.bag ?? []).filter { !$0.items.isEmpty }
         if pockets.isEmpty {
             Text("Le sac est vide.").foregroundStyle(Color.capsuleCream.opacity(0.6))
@@ -324,27 +350,53 @@ struct AssistantView: View {
 
     @ViewBuilder private func mapPage() -> some View {
         if let map = map {
-            Image(decorative: map, scale: 1)
-                .interpolation(.none)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            Text("Ta tête marque où tu es.").smallCaps(.capsuleCream, opacity: 0.4)
+            GeometryReader { geo in
+                Image(decorative: map, scale: 1)
+                    .interpolation(.none)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: geo.size.width, height: geo.size.width * CGFloat(map.height) / CGFloat(max(map.width, 1)))
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .contentShape(Rectangle())
+                    .onTapGesture(coordinateSpace: .local) { point in
+                        let scale = CGFloat(map.width) / max(geo.size.width, 1)
+                        zoneAt?(Int(point.x * scale), Int(point.y * scale)) { zone in
+                            zonePicked = zone
+                            zoneEmpty = zone == nil
+                        }
+                    }
+            }
+            .aspectRatio(CGFloat(map.width) / CGFloat(max(map.height, 1)), contentMode: .fit)
+            Text(zoneAt == nil ? "Ta tête marque où tu es." : "Ta tête marque où tu es. Touche un endroit : ses Pokémon et ses objets.")
+                .smallCaps(.capsuleCream, opacity: 0.4)
+            if let zone = zonePicked {
+                Text(zone.place + (zone.here ? " · tu es ici" : ""))
+                    .font(.system(size: 18, weight: .heavy)).foregroundStyle(Color.capsuleCream).padding(.top, 4)
+                wildList(zone.wild, missing: zone.missing, here: false)
+                itemList(zone.items, left: zone.itemsLeft, here: false)
+            } else if zoneEmpty {
+                Text("Rien de connu à cet endroit.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+            }
         } else {
             Text("Pas de carte pour ce jeu.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         }
     }
 
     @ViewBuilder private func zone(_ data: AssistData) -> some View {
-        if let missing = data.missing, !data.wild.isEmpty {
-            Text(missing == 0 ? "Tout est attrapé ici !" : missing == 1 ? "1 monstre pas encore attrapé ici" : "\(missing) monstres pas encore attrapés ici")
+        wildList(data.wild, missing: data.missing, here: true)
+    }
+
+    /// The wild monster of a place, by way of meeting them ([here]: the player's place, said so).
+    @ViewBuilder private func wildList(_ wild: [AssistData.Method], missing: Int?, here: Bool) -> some View {
+        if let missing = missing, !wild.isEmpty {
+            Text(missing == 0 ? "Tout est attrapé" + (here ? " ici !" : " !") : (missing == 1 ? "1 monstre pas encore attrapé" : "\(missing) monstres pas encore attrapés") + (here ? " ici" : ""))
                 .font(.system(size: 16, weight: .heavy))
                 .foregroundStyle(missing == 0 ? Color(red: 0.5, green: 0.85, blue: 0.5) : Color.capsuleAccent)
         }
-        if data.wild.isEmpty {
-            Text("Pas de monstres sauvages ici.").foregroundStyle(Color.capsuleCream.opacity(0.6))
+        if wild.isEmpty {
+            Text(here ? "Pas de monstres sauvages ici." : "Pas de monstres sauvages.").foregroundStyle(Color.capsuleCream.opacity(0.6))
         } else {
-            ForEach(data.wild, id: \.methodId) { method in
+            ForEach(wild, id: \.methodId) { method in
                 Text(AssistData.methodName(method)).smallCaps(.capsuleCream).padding(.top, 6)
                 ForEach(Array(method.mons.enumerated()), id: \.offset) { _, wild in
                     HStack(spacing: 10) {

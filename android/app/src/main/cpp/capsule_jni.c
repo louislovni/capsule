@@ -215,6 +215,16 @@ JNIEXPORT jstring JNICALL FN(assist)(JNIEnv* env, jclass cls, jlong h) {
 	return (*env)->NewStringUTF(env, buffer);
 }
 
+/* The assistant's map, a place on it (lr_assist_zone): JSON, or null (nothing there). Emulation thread. */
+JNIEXPORT jstring JNICALL FN(assistZone)(JNIEnv* env, jclass cls, jlong h, jint x, jint y) {
+	(void)cls;
+	static char buffer[64 * 1024];
+	int n = lr_assist_zone(CORE(h), x, y, buffer, (int)sizeof buffer);
+	if (n <= 0 || n >= (int)sizeof buffer)
+		return NULL;
+	return (*env)->NewStringUTF(env, buffer);
+}
+
 /* ÉVÉNEMENTS (lr_events): the game's old distribution events as JSON, or null; one given (lr_event_give's code).
  * Emulation thread. */
 JNIEXPORT jstring JNICALL FN(events)(JNIEnv* env, jclass cls, jlong h) {

@@ -3,8 +3,8 @@
 // twice a second (app.go's /api/assist). The PC mockup's layout; names from the game only ever go in as text.
 "use strict";
 
-const live = { data: null, tab: 0, mon: 0, last: "", was: false };
-const PLAY_TABS = ["Équipe", "Zone", "Objets", "Sac"];
+const live = { data: null, tab: 0, mon: 0, last: "", was: false, zone: null, mapUrl: "", mapAt: 0 };
+const PLAY_TABS = ["Équipe", "Zone", "Objets", "Sac", "Carte"];
 const ORDER6 = [0, 1, 2, 4, 5, 3]; // the JSON's HP, Atk, Def, Spe, SpA, SpD shown as the summary has them
 const LABELS6 = ["PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé."];
 const METHODS = { 0: "Herbes / grotte", 1: "Surf", 2: "Éclate-Roc", 3: "Canne", 4: "Super Canne", 5: "Méga Canne", 6: "Coup d'Boule", 7: "Arbres rares" };
@@ -149,7 +149,7 @@ function drawPlay() {
     pane.append(el("div", "muted", "Les données arrivent dès que le jeu a démarré."));
     return;
   }
-  [paneMon, paneZone, paneItems, paneBag][live.tab](pane, d);
+  [paneMon, paneZone, paneItems, paneBag, paneMap][live.tab](pane, d);
 }
 
 function paneMon(pane, d) {
@@ -256,6 +256,50 @@ function paneItems(pane, d) {
   pane.append(list);
 }
 
+// CARTE: the region map with the player (the core's, refreshed every few seconds); a click on a place asks the game
+// for its wild monster and items ("z x y" in the picture's pixels), shown under it.
+function refreshMap() {
+  if (Date.now() - live.mapAt < 3000 && live.mapUrl) return;
+  live.mapAt = Date.now();
+  fetch("/api/assistmap").then((r) => (r.ok ? r.blob() : null)).then((b) => {
+    if (!b) return;
+    if (live.mapUrl) URL.revokeObjectURL(live.mapUrl);
+    live.mapUrl = URL.createObjectURL(b);
+    const img = document.getElementById("assistMapImg");
+    if (img) img.src = live.mapUrl;
+  }).catch(() => {});
+}
+function paneMap(pane) {
+  refreshMap();
+  const img = el("img", "assistmap");
+  img.id = "assistMapImg";
+  img.alt = "Carte";
+  if (live.mapUrl) img.src = live.mapUrl;
+  img.title = "Clique sur un endroit : ses Pokémon et ses objets";
+  img.onclick = (e) => {
+    if (!img.naturalWidth) return;
+    const r = img.getBoundingClientRect();
+    const x = Math.floor((e.clientX - r.left) * img.naturalWidth / r.width);
+    const y = Math.floor((e.clientY - r.top) * img.naturalHeight / r.height);
+    live.zoneAsked = Date.now();
+    if (window.capsuleSend) window.capsuleSend("z " + x + " " + y);
+  };
+  pane.append(img);
+  const z = live.zone;
+  if (!z) { pane.append(el("div", "muted", "Ta tête montre où tu es. Clique sur un endroit pour voir ses Pokémon et ses objets.")); return; }
+  if (!z.place) { pane.append(el("div", "muted", "Rien de connu à cet endroit.")); return; }
+  pane.append(el("div", "zonehead", z.place + (z.here ? " · tu es ici" : "")));
+  const wild = el("div");
+  if (z.wild && z.wild.length) paneZone(wild, z);
+  else wild.append(el("div", "muted", "Pas de Pokémon sauvage."));
+  pane.append(wild);
+  const items = el("div");
+  if (z.items && z.items.length) paneItems(items, z);
+  else items.append(el("div", "muted", "Pas d'objet repéré."));
+  pane.append(items);
+}
+window.capsuleZone = (z) => { live.zone = z; if (live.tab === 4 && window.capsuleView === "play") drawPlay(); };
+
 function paneBag(pane, d) {
   const pockets = (d.bag || []).filter((p) => p.items && p.items.length);
   if (!pockets.length) { pane.append(el("div", "muted", "Le sac est vide.")); return; }
@@ -279,10 +323,11 @@ async function playTick() {
   const playing = !!(state && state.playing);
   if (playing !== live.was) {
     live.was = playing;
-    if (playing) { live.mon = 0; live.tab = 0; live.data = null; live.last = ""; }
+    if (playing) { live.mon = 0; live.tab = 0; live.data = null; live.last = ""; live.zone = null; live.mapUrl = ""; live.mapAt = 0; }
     if (typeof show === "function") show(playing ? "play" : window.capsuleView === "play" ? "games" : window.capsuleView);
   }
   if (!playing) return;
+  if (live.tab === 4 && window.capsuleView === "play") refreshMap();
   try {
     const text = await (await fetch("/api/assist")).text();
     if (text === live.last) return;
@@ -496,6 +541,7 @@ const game = (() => {
 
   function playing() { return window.capsuleView === "play" && state && state.inPage; }
   function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
+  window.capsuleSend = send;
   function sendKeys() {
     const k = (held | padHeld) & 0xFFFF;
     if (k !== sent) { sent = k; send("k " + k); }
@@ -572,6 +618,7 @@ const game = (() => {
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    if (m.startsWith("z ")) { try { window.capsuleZone(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("c ")) { try { showCoop(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("e ")) {
       try { evts = JSON.parse(m.slice(2)); } catch (e) { return; }
@@ -595,7 +642,7 @@ const game = (() => {
     const f = m.split(" ");
     if (f[0] !== "r") return;
     const tab = +f[1], slot = +f[2];
-    live.tab = [0, 1, 3, 1][tab] ?? 0;
+    live.tab = [0, 1, 3, 4][tab] ?? 0;
     if (tab === 0 && slot >= 0) live.mon = slot;
     drawPlay();
     const panel = document.querySelector(".playassist");

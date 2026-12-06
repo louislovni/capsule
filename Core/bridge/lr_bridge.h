@@ -150,6 +150,11 @@ int lr_assist(LRCore* core, char* out, int cap);
 /* The assistant's map: the region map with the player's head, 0xAARRGGBB pixels into out (cap of them), *w x *h.
  * 1 = drawn, -1 = out too small (*w, *h: the size needed), 0 = none. Emulation thread, between two frames. */
 int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h);
+/* A place on that map: what's at pixel (x, y) of lr_assist_map's picture - its name, whether the player is there, its
+ * wild monster (as lr_assist's "wild") and its items with each one taken or not, as JSON ({place, here, wild, items,
+ * itemsLeft, missing}). Its length (more than cap - 1: the size needed); 0 = no place there; -1 = none (no map, a core
+ * or a game without it). Emulation thread, between two frames. */
+int lr_assist_zone(LRCore* core, int x, int y, char* out, int cap);
 /* PokeDaisy's own companion off: X, the HUD's parts and the quick menu's row ask for the app's assistant instead. */
 void lr_companion_off(LRCore* core, bool off);
 /* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild creature, 2 the bag,

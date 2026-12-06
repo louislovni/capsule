@@ -43,6 +43,9 @@ type App struct {
 	// the game's companion data (pokedaisy.exe, twice a second while it runs) and when it came
 	assist   []byte
 	assistAt time.Time
+	// the assistant's map (setAssistMap): a PNG and how many have come (the page asks for a new one when it grew)
+	assistMap   []byte
+	assistMapNo int
 
 	// a newer Capsule: "" none, "telechargement", "pret" (installed: a restart takes it), "erreur"
 	update, updateVersion string
@@ -70,6 +73,14 @@ type gameEmbed struct {
 	started func(pid int)
 	place   func(x, y, w, h, scale int) // scale: the page's devicePixelRatio, in thousandths
 	free    func(float bool)
+}
+
+// setAssistMap: the running game's assistant map (a PNG), for the page's Carte tab.
+func (a *App) setAssistMap(b []byte) {
+	a.mu.Lock()
+	a.assistMap = append([]byte(nil), b...)
+	a.assistMapNo++
+	a.mu.Unlock()
 }
 
 // setAssist: the running game's assistant data (its JSON), from pokedaisy.exe or the player here.
@@ -395,6 +406,10 @@ func startGame(a *App, file, join string) error {
 func (a *App) startPlayer(file, join string) error {
 	p := newPlayer()
 	p.launcherPort, p.join = a.bridge, join
+	p.onMap = a.setAssistMap
+	a.mu.Lock()
+	a.assistMap = nil // the last game's map isn't this one's
+	a.mu.Unlock()
 	opened := make(chan error, 1)
 	go func() {
 		err := p.run(a.dir, file, a.setAssist, func(err error) { opened <- err })
@@ -642,6 +657,20 @@ func (a *App) handler() http.Handler {
 		w.Write(a.collectionJSON(r.URL.Query().Get("fresh") != ""))
 	})
 	// The game's companion data: its JSON (retro_pd_assist's), or null when no game sent any lately.
+	mux.HandleFunc("/api/assistmap", func(w http.ResponseWriter, r *http.Request) {
+		a.mu.Lock()
+		b, no := a.assistMap, a.assistMapNo
+		live := a.playing != ""
+		a.mu.Unlock()
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Map-No", strconv.Itoa(no))
+		if !live || b == nil {
+			http.Error(w, "", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(b)
+	})
 	mux.HandleFunc("/api/assist", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

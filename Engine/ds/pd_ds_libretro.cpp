@@ -2538,6 +2538,93 @@ RETRO_API int retro_pd_assist(char* out,int cap){
   if(b.n<cap)out[b.n]=0;else out[cap-1]=0;
   return b.n;
 }
+// The assistant's map, a place on it: what's at pixel (x, y) of retro_pd_assist_map's picture (the whole map) - its place,
+// and for every map header of that name its wild monster (the guide's, this hour / season; one species a method, the
+// best odds) and its items (items_gen.h), each with its flag in the save ({place, here, wild, items, itemsLeft, missing}).
+// Its length; 0 = no place there; -1 = no map. Between two frames. Not a hack's own maps (Origin HeartGold).
+RETRO_API int retro_pd_assist_zone(int x,int y,char* out,int cap){
+  using namespace pd_ds;
+  using namespace pd_ds::assist;
+  if(!out||cap<=0||!nds||companionGame==DsGame::Unsupported)return -1;
+  DsCompanion fresh=ds_read_companion(nds->bus.main_ram.get(),nds->bus.main_ram_size(),companionGame);
+  const auto& s=fresh.valid?fresh:snapshot;
+  if(!s.valid||ds_origin())return -1;
+  const std::string name=ds_map_place_at(s,x,y);
+  if(name.empty())return 0;
+  auto same=[](const char* a,const std::string& b){
+    if(!a)return false;
+    size_t i=0;
+    for(;a[i]&&i<b.size();++i)if(std::tolower(uint8_t(a[i]))!=std::tolower(uint8_t(b[i])))return false;
+    return !a[i]&&i==b.size();
+  };
+  std::vector<int> maps;
+  for(int id=0;id<1000;++id)if(same(ds_place(id,companionGame),name))maps.push_back(id);
+  Out b{out,cap};
+  b.raw("{\"place\":");b.str(maps.empty()?name.c_str():place(maps[0]));   // in the player's language, as the assistant's
+  b.fmt(",\"here\":%s",std::find(maps.begin(),maps.end(),s.map)!=maps.end()?"true":"false");
+  // Wild: every header's list merged, a species kept once a method.
+  struct W{int method,species,low,high,chance;};
+  std::vector<W> wild;
+  const auto now=std::time(nullptr);std::tm local{};
+#ifdef _WIN32
+  localtime_s(&local,&now);
+#else
+  localtime_r(&now,&local);
+#endif
+  for(int id:maps){
+    const auto here=ds_guide_here(companionGame,id,local.tm_hour,local.tm_mon+1,soulSilver);
+    for(int i=0;i<here.count;++i){
+      const auto& e=here.entries[i];
+      auto it=std::find_if(wild.begin(),wild.end(),[&](const W& w){return w.method==e.method&&w.species==e.species;});
+      if(it==wild.end())wild.push_back({e.method,e.species,e.low,e.high,e.chance});
+      else{it->low=std::min(it->low,int(e.low));it->high=std::max(it->high,int(e.high));it->chance=std::max(it->chance,int(e.chance));}
+    }
+  }
+  std::stable_sort(wild.begin(),wild.end(),[](const W& a,const W& b){return a.method<b.method||(a.method==b.method&&a.chance>b.chance);});
+  b.raw(",\"wild\":[");
+  int open=-1;
+  std::vector<int> missing;
+  for(const auto& e:wild){
+    if(e.method!=open){
+      if(open>=0)b.raw("]},");
+      b.fmt("{\"methodId\":%d,\"method\":",100+e.method);b.str(method(e.method));b.raw(",\"mons\":[");
+      open=e.method;
+    }else b.raw(",");
+    const bool caught=size_t(e.species)<s.dexCaught.size()&&s.dexCaught[e.species];
+    if(!caught&&std::find(missing.begin(),missing.end(),e.species)==missing.end())missing.push_back(e.species);
+    b.fmt("{\"species\":%d,\"national\":%d,\"name\":",e.species,e.species);b.str(species(e.species));
+    b.fmt(",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}",e.low,e.high,e.chance,caught?"true":"false");
+  }
+  if(open>=0)b.raw("]}");
+  b.raw("],\"items\":[");
+  int itemsLeft=0;
+  {
+    using namespace ds_items_data;
+    const Item* list=nullptr;const Range* ranges=nullptr;size_t nmaps=0;
+    if(companionGame==DsGame::Platinum){list=ptItems;ranges=ptMaps;nmaps=std::size(ptMaps);}
+    else if(companionGame==DsGame::Johto){list=johtoItems;ranges=johtoMaps;nmaps=std::size(johtoMaps);}
+    else if(companionGame==DsGame::Black||companionGame==DsGame::White){list=bwItems;ranges=bwMaps;nmaps=std::size(bwMaps);}
+    else if(ds_unova_sequel(companionGame)){list=b2Items;ranges=b2Maps;nmaps=std::size(b2Maps);}
+    int k=0;
+    for(int pass=0;pass<2&&list;++pass)
+      for(int id:maps){
+        if(size_t(id)>=nmaps)continue;
+        const Range r=ranges[id];
+        for(int i=r.start;i<r.start+r.count;++i){
+          const bool got=list[i].flag?ds_event_flag(s,list[i].flag)
+            :std::any_of(s.bag.begin(),s.bag.end(),[&](const auto& it){return it.id==list[i].item&&it.count>0;});
+          if(got!=(pass==1))continue;
+          b.raw(k++?",{\"name\":":"{\"name\":");b.str(item(list[i].item));
+          b.raw(",\"kind\":");b.str(list[i].kind==2?"Donné":list[i].kind?"Caché":"Au sol");
+          b.fmt(",\"got\":%s}",got?"true":"false");
+          if(!got)++itemsLeft;
+        }
+      }
+  }
+  b.fmt("],\"itemsLeft\":%d,\"missing\":%d}",itemsLeft,int(missing.size()));
+  if(b.n<cap)out[b.n]=0;else out[cap-1]=0;
+  return b.n<cap?b.n:b.n+1;
+}
 RETRO_API void retro_pd_ambience(int dsWeather,int){pd_ds::sky::dsWeather=dsWeather!=0;}
 RETRO_API int retro_pd_ff_audio(int16_t* out,int maxFrames){
   return pd_ds::ffs::on?pd_ds::ffs::audio(out,maxFrames):0;

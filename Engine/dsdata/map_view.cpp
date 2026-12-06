@@ -133,3 +133,18 @@ void ds_draw_minimap(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int x
   map_head(c,s,art,x+player.x-left,y+player.y-top);
   pd_unclip(c);
 }
+
+std::string ds_map_place_at(const DsCompanion& s,int px,int py){
+  using namespace pd_ds_data;
+  const auto bounds=ds_map_cursor_max(s.game);
+  int best=1<<30;std::string name;
+  for(int y=0;y<=bounds.y;++y)for(int x=0;x<=bounds.x;++x){
+    const std::string_view label=map_label(s,x,y);
+    if(label.empty())continue;
+    int cx=x*8+4,cy=y*8+4;
+    if(s.game==DsGame::Platinum){cx=int(mapOriginX)+x*int(mapTile)+3;cy=int(mapOriginY)+y*int(mapTile)+3;}
+    const int d=(cx-px)*(cx-px)+(cy-py)*(cy-py);
+    if(d<best){best=d;name=std::string(label);}
+  }
+  return best<=12*12?name:std::string();
+}

@@ -300,6 +300,86 @@ static const char *assist_pocket(int pocket) {
   return lang && !strcmp(lang, "fr") ? FR[pocket] : EN[pocket];
 }
 
+/* The wild monster of a set, by way of meeting them ({methodId, method, mons}), as the assistant lists them: a monster's
+ * forms as one, highest odds first; the national numbers not caught yet added to missing (64 at most). */
+static void assist_wild(struct assist_buf *bp, struct pd_wild_set *wp, int *missing, int *missingCount) {
+#define b (*bp)
+#define w (*wp)
+  {
+    int methods = 0;
+    char name[64];
+    for (int m = 0; m < PD_WILD_METHODS; m++) {
+      if (w.count[m] <= 0)
+        continue;
+      ab_fmt(&b, "%s{\"methodId\":%d,\"method\":", methods++ ? "," : "", m);
+      ab_str(&b, pd_tr(pd_wild_method_name(m)));
+      ab_raw(&b, ",\"mons\":[");
+      int n = 0;
+      for (int i = 0; i < w.count[m]; i++) {
+        struct pd_wild x = w.mons[m][i];
+        int nat = pd_dex_national(&game, x.species), j = 0;
+        while (j < n && (nat <= 0 || pd_dex_national(&game, w.mons[m][j].species) != nat))
+          j++;
+        if (j < n) {
+          struct pd_wild *y = &w.mons[m][j];
+          y->pct += x.pct;
+          if (x.minLv < y->minLv)
+            y->minLv = x.minLv;
+          if (x.maxLv > y->maxLv)
+            y->maxLv = x.maxLv;
+        } else {
+          w.mons[m][n++] = x;
+        }
+      }
+      w.count[m] = n;
+      for (int i = 1; i < n; i++) {
+        struct pd_wild x = w.mons[m][i];
+        int j = i;
+        for (; j > 0 && w.mons[m][j - 1].pct < x.pct; j--)
+          w.mons[m][j] = w.mons[m][j - 1];
+        w.mons[m][j] = x;
+      }
+      for (int i = 0; i < w.count[m]; i++) {
+        const struct pd_wild *x = &w.mons[m][i];
+        int national = pd_dex_national(&game, x->species);
+        ab_fmt(&b, "%s{\"species\":%d,\"national\":%d,\"name\":", i ? "," : "", x->species, national);
+        ab_str(&b, assist_species(x->species, national, name, sizeof name));
+        bool caught = pd_dex_caught(&snap, national);
+        ab_fmt(&b, ",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}", x->minLv, x->maxLv, x->pct,
+               caught ? "true" : "false");
+        bool seen = false;
+        for (int k = 0; k < *missingCount; k++)
+          seen |= missing[k] == national;
+        if (!caught && !seen && *missingCount < 64)
+          missing[(*missingCount)++] = national;
+      }
+      ab_raw(&b, "]}");
+    }
+  }
+#undef b
+#undef w
+}
+
+/* Items ({name, kind, got}), those still to take first: [ni] of pk_wide_items' triples in it; [k0] already written. */
+static int assist_items(struct assist_buf *b, const int *it, int ni, int *itemsLeft, int k0) {
+  static const char *const KIND[3] = {"Au sol", "Caché", "Donné"};
+  int k = k0;
+  for (int pass = 0; pass < 2; pass++)
+    for (int i = 0; i < ni; i++) {
+      if (it[3 * i + 2] != pass)
+        continue;
+      const char *name = assist_fr_items(pd_item_name(&game, it[3 * i]));
+      ab_raw(b, k++ ? ",{\"name\":" : "{\"name\":");
+      ab_str(b, name && *name ? name : "?");
+      ab_raw(b, ",\"kind\":");
+      ab_str(b, KIND[it[3 * i + 1] % 3]);
+      ab_fmt(b, ",\"got\":%s}", pass ? "true" : "false");
+      if (!pass)
+        (*itemsLeft)++;
+    }
+  return k;
+}
+
 /* The assistant's JSON into out (cap bytes, terminated): its length, or the size it needs when cap is too small, or
  * -1 when no game is read (a Game Boy game's party isn't, yet). Stats in the order HP, Attack, Defense, Speed,
  * Sp. Atk, Sp. Def. Call it between two frames (it reads the game's memory). */
@@ -355,78 +435,14 @@ RETRO_API int retro_pd_assist(char *out, int cap) {
   struct pd_wild_set w;
   int missing[64], missingCount = 0;
   ab_raw(&b, ",\"wild\":[");
-  if ((game.cfg->gb || game.cfg->wildHeaders) && pd_wild_here(&game, &snap, &w)) {
-    int methods = 0;
-    char name[64];
-    for (int m = 0; m < PD_WILD_METHODS; m++) {
-      if (w.count[m] <= 0)
-        continue;
-      ab_fmt(&b, "%s{\"methodId\":%d,\"method\":", methods++ ? "," : "", m);
-      ab_str(&b, pd_tr(pd_wild_method_name(m)));
-      ab_raw(&b, ",\"mons\":[");
-      // A monster's forms as one (Unbound's four Pumpkaboo, its Flabébé): their odds added up, under the first form.
-      int n = 0;
-      for (int i = 0; i < w.count[m]; i++) {
-        struct pd_wild x = w.mons[m][i];
-        int nat = pd_dex_national(&game, x.species), j = 0;
-        while (j < n && (nat <= 0 || pd_dex_national(&game, w.mons[m][j].species) != nat))
-          j++;
-        if (j < n) {
-          struct pd_wild *y = &w.mons[m][j];
-          y->pct += x.pct;
-          if (x.minLv < y->minLv)
-            y->minLv = x.minLv;
-          if (x.maxLv > y->maxLv)
-            y->maxLv = x.maxLv;
-        } else {
-          w.mons[m][n++] = x;
-        }
-      }
-      w.count[m] = n;
-      for (int i = 1; i < n; i++) { // highest odds first again (stable)
-        struct pd_wild x = w.mons[m][i];
-        int j = i;
-        for (; j > 0 && w.mons[m][j - 1].pct < x.pct; j--)
-          w.mons[m][j] = w.mons[m][j - 1];
-        w.mons[m][j] = x;
-      }
-      for (int i = 0; i < w.count[m]; i++) {
-        const struct pd_wild *x = &w.mons[m][i];
-        int national = pd_dex_national(&game, x->species);
-        ab_fmt(&b, "%s{\"species\":%d,\"national\":%d,\"name\":", i ? "," : "", x->species, national);
-        ab_str(&b, assist_species(x->species, national, name, sizeof name));
-        bool caught = pd_dex_caught(&snap, national);
-        ab_fmt(&b, ",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}", x->minLv, x->maxLv, x->pct,
-               caught ? "true" : "false");
-        bool seen = false;
-        for (int k = 0; k < missingCount; k++)
-          seen |= missing[k] == national;
-        if (!caught && !seen && missingCount < 64)
-          missing[missingCount++] = national;
-      }
-      ab_raw(&b, "]}");
-    }
-  }
+  if ((game.cfg->gb || game.cfg->wildHeaders) && pd_wild_here(&game, &snap, &w))
+    assist_wild(&b, &w, missing, &missingCount);
   // The map's items still to take (pk_wide_items): its balls, hidden ones and people's gifts, the taken ones after.
   ab_raw(&b, "],\"items\":[");
   int itemsLeft = 0;
   if (PD_BE_IS_GBA() && wideSupported) {
     int it[3 * 64];
-    int ni = pk_wide_items(core, it, 64), k = 0;
-    static const char *const KIND[3] = {"Au sol", "Caché", "Donné"};
-    for (int pass = 0; pass < 2; pass++)
-      for (int i = 0; i < ni; i++) {
-        if (it[3 * i + 2] != pass)
-          continue;
-        const char *name = assist_fr_items(pd_item_name(&game, it[3 * i]));
-        ab_raw(&b, k++ ? ",{\"name\":" : "{\"name\":");
-        ab_str(&b, name && *name ? name : "?");
-        ab_raw(&b, ",\"kind\":");
-        ab_str(&b, KIND[it[3 * i + 1] % 3]);
-        ab_fmt(&b, ",\"got\":%s}", pass ? "true" : "false");
-        if (!pass)
-          itemsLeft++;
-      }
+    assist_items(&b, it, pk_wide_items(core, it, 64), &itemsLeft, 0);
   }
   // What the app's own HUD shows besides: the PC button (the game's PC can be opened), the REPEL's steps, the balls.
   int balls = 0;
@@ -551,4 +567,120 @@ RETRO_API int retro_pd_assist_map(uint32_t *out, int cap, int *w, int *h) {
       }
   }
   return 1;
+}
+
+/* The assistant's map, a place on it: what's at pixel (x, y) of the picture retro_pd_assist_map gives (its page and crop)
+ * - the section there (a dungeon's too), and for all its maps (gMapGroups' headers naming it) their wild monster, merged
+ * by species as the assistant lists them, and their items with each one's flag ({place, here, wild, items, itemsLeft,
+ * missing}). Its length (as retro_pd_assist), 0 = nothing there, -1 = no map. Between two frames. */
+#define PD_ZONE_MAPS 48
+RETRO_API int retro_pd_assist_zone(int x, int y, char *out, int cap) {
+  if (!core || !game.cfg || !out || cap <= 0)
+    return -1;
+  snapshot();
+  if (!snap.valid)
+    return -1;
+  const struct pd_map_art *art = pd_map_art(&game);
+  if (!art || !art->ok || art->pages <= 0)
+    return -1;
+  int page = 0, tx = -1, ty = -1;
+  pd_map_player_tile(&game, &snap, &page, &tx, &ty);
+  if (page < 0 || page >= art->pages)
+    page = 0;
+  int l = art->crop[page][0], t = art->crop[page][1], r = art->crop[page][2], bt = art->crop[page][3];
+  if (r <= l || bt <= t)
+    l = t = 0;
+  int sec = -1, dungeon = -1;
+  pd_map_pick(&game, page, (x + l) / 8, (y + t) / 8, &sec, &dungeon);
+  const int secs[2] = {sec, dungeon != sec ? dungeon : -1};
+  if (secs[0] < 0 && secs[1] < 0)
+    return 0;
+  // The maps of those sections (ROM headers, group by group: a group ends at its first header that isn't one).
+  uint32_t hdrs[PD_ZONE_MAPS];
+  int groups[PD_ZONE_MAPS], nums[PD_ZONE_MAPS], nm = 0;
+  if (PD_BE_IS_GBA())
+    for (int g = 0; g < 64 && nm < PD_ZONE_MAPS; g++) {
+      int found = 0;
+      for (int n = 0; n < 256 && nm < PD_ZONE_MAPS; n++) {
+        uint32_t at = pk_wide_map_header(core, g, n);
+        uint8_t hdr[0x1C];
+        if ((at >> 24) != 8 || !pd_lr_read_memory(core, at, hdr, sizeof hdr) || hdr[3] != 8 || hdr[7] != 8)
+          break;
+        found++;
+        if (hdr[0x14] == secs[0] || (secs[1] >= 0 && hdr[0x14] == secs[1])) {
+          hdrs[nm] = at, groups[nm] = g, nums[nm] = n;
+          nm++;
+        }
+      }
+      if (!found)
+        break;
+    }
+  struct assist_buf b = {out, cap, 0};
+  ab_raw(&b, "{\"place\":");
+  const char *name = secs[0] >= 0 ? pd_mapsec_name(&game, secs[0]) : NULL;
+  const char *dname = secs[1] >= 0 ? pd_mapsec_name(&game, secs[1]) : NULL;
+  char both[96];
+  if (name && *name && dname && *dname && strcmp(name, dname)) {
+    snprintf(both, sizeof both, "%s · %s", name, dname);
+    name = both;
+  } else if (!name || !*name)
+    name = dname;
+  ab_str(&b, name ? name : "");
+  ab_fmt(&b, ",\"here\":%s", snap.mapsec >= 0 && (snap.mapsec == secs[0] || snap.mapsec == secs[1]) ? "true" : "false");
+  // Wild: every map's sets merged (a cave's floors), a species' slots kept by the highest odds.
+  struct pd_wild_set all;
+  memset(&all, 0, sizeof all);
+  for (int i = 0; i < nm; i++) {
+    struct pd_snapshot at = snap;
+    at.mapGroup = groups[i], at.mapNum = nums[i], at.posOk = true;
+    struct pd_wild_set w;
+    if (!(game.cfg->gb || game.cfg->wildHeaders) || !pd_wild_here(&game, &at, &w))
+      continue;
+    for (int m = 0; m < PD_WILD_METHODS; m++)
+      for (int k = 0; k < w.count[m]; k++) {
+        int j = 0;
+        while (j < all.count[m] && all.mons[m][j].species != w.mons[m][k].species)
+          j++;
+        if (j < all.count[m]) {
+          struct pd_wild *y = &all.mons[m][j];
+          if (w.mons[m][k].pct > y->pct)
+            y->pct = w.mons[m][k].pct;
+          if (w.mons[m][k].minLv < y->minLv)
+            y->minLv = w.mons[m][k].minLv;
+          if (w.mons[m][k].maxLv > y->maxLv)
+            y->maxLv = w.mons[m][k].maxLv;
+        } else if (all.count[m] < PD_WILD_MAX)
+          all.mons[m][all.count[m]++] = w.mons[m][k];
+      }
+  }
+  int missing[64], missingCount = 0;
+  ab_raw(&b, ",\"wild\":[");
+  assist_wild(&b, &all, missing, &missingCount);
+  ab_raw(&b, "],\"items\":[");
+  int itemsLeft = 0;
+  {
+    // Every map's items together; a gift (one person's script) found in several of its maps listed once.
+    static int all3[3 * 192];
+    int na = 0;
+    for (int i = 0; i < nm && PD_BE_IS_GBA() && wideSupported; i++) {
+      int it[3 * 64];
+      int ni = pk_wide_items_at(core, hdrs[i], it, 64);
+      for (int j = 0; j < ni && na < 192; j++) {
+        bool dup = false;
+        for (int q = 0; q < na && it[3 * j + 1] == 2; q++)
+          dup |= all3[3 * q] == it[3 * j] && all3[3 * q + 1] == 2;
+        if (dup)
+          continue;
+        all3[3 * na] = it[3 * j], all3[3 * na + 1] = it[3 * j + 1], all3[3 * na + 2] = it[3 * j + 2];
+        na++;
+      }
+    }
+    assist_items(&b, all3, na, &itemsLeft, 0);
+  }
+  ab_fmt(&b, "],\"itemsLeft\":%d,\"missing\":%d}", itemsLeft, missingCount);
+  if (b.len < cap)
+    out[b.len] = 0;
+  else
+    out[cap - 1] = 0;
+  return b.len < cap ? b.len : b.len + 1;
 }

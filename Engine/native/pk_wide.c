@@ -5713,6 +5713,56 @@ uint32_t pk_wide_map_header(struct mCore* core, int group, int num) {
     return hdr;
 }
 
+// The items of any map (its header at [hdr], from gMapGroups): the same three kinds, read from the map's own events in
+// the ROM (the templates the save copies when the map loads), each with its flag in the save now.
+int pk_wide_items_at(struct mCore* core, uint32_t hdr, int* out, int max) {
+    if (!core || !hdr || max <= 0) return 0;
+    struct GBA* const keepG = G;
+    const bool keepBad = badRead;
+    G = (struct GBA*) core->board;
+    uint32_t sb1 = C[PK_WIDE_SAVE_STATIC] ? (uint32_t) C[PK_WIDE_SAVE_BLOCK1_PTR] : r32((uint32_t) C[PK_WIDE_SAVE_BLOCK1_PTR]);
+    uint32_t events = r32(hdr + 4);
+    if (!sb1 || !mem(events, 0x14)) { G = keepG; badRead = keepBad; return 0; }
+    const bool fireRed = C[PK_WIDE_PRIMARY_METATILES] == 640;
+    int n = 0;
+    int objects = (int) r8(events);
+    uint32_t templates = r32(events + 4);
+    if (objects > 64) objects = 64;
+    for (int k = 0; k < objects && n < max && mem(templates, 0x18); k++) {
+        uint32_t t = templates + 0x18 * (uint32_t) k;
+        uint32_t script = r32(t + 0x10);
+        int flag = (int) r16(t + 0x14);
+        const uint8_t* p = mem(script, 12);
+        if (!p) continue;
+        int item = itemCall(p, 1), giftFlag = 0;
+        if (item && flag) {
+            out[3 * n] = item; out[3 * n + 1] = 0; out[3 * n + 2] = flagSet(sb1, flag);
+            n++;
+        } else if (!item && giftOf(script, &item, &giftFlag)) {
+            bool dup = false;
+            for (int i = 0; i < n; i++) dup |= out[3 * i] == item && out[3 * i + 1] == 2;
+            if (dup) continue;
+            out[3 * n] = item; out[3 * n + 1] = 2; out[3 * n + 2] = flagSet(sb1, giftFlag);
+            n++;
+        }
+    }
+    int bgs = (int) r8(events + 3);
+    uint32_t bg = r32(events + 0x10);
+    for (int k = 0; k < bgs && k < 128 && n < max; k++) {
+        uint32_t e = bg + 12 * (uint32_t) k;
+        if (r8(e + 5) != 7) continue;
+        uint32_t v = r32(e + 8);
+        int item = (int) (v & 0xFFFF);
+        int flag = fireRed ? 0x3E8 + (int) ((v >> 16) & 0xFF) : 0x1F4 + (int) (v >> 16);
+        if (item <= 0 || item >= 0x400) continue;
+        out[3 * n] = item; out[3 * n + 1] = 1; out[3 * n + 2] = flagSet(sb1, flag);
+        n++;
+    }
+    G = keepG;
+    badRead = keepBad;
+    return n;
+}
+
 int pk_wide_items(struct mCore* core, int* out, int max) {
     if (!core || !lightCam.ok || max <= 0) return 0;
     struct GBA* const keepG = G;

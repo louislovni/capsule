@@ -107,7 +107,8 @@ struct GameView: View {
         }
         .onChange(of: capsuleHud) { session.setCapsuleHud($0) }
         .sheet(isPresented: Binding(get: { assistMon != nil }, set: { if !$0 { assistMon = nil } })) {
-            AssistantView(data: session.assist, map: session.assistMap, picked: assistMon ?? 0, tab: assistTab)
+            AssistantView(data: session.assist, map: session.assistMap, zoneAt: { x, y, done in session.assistZone(x: x, y: y, done: done) },
+                          picked: assistMon ?? 0, tab: assistTab)
         }
         .onReceive(session.$assistRequest.compactMap { $0 }) { request in
             // X, a HUD part or the quick menu: the assistant on what was touched.

@@ -102,6 +102,7 @@ typedef struct {
 	void (*pd_battle_sprites)(const char*); /* BATTLE SPRITES' DS cart, NULL elsewhere */
 	int (*pd_assist)(char*, int);            /* Capsule's companion: the game's data as JSON (GBA and DS cores) */
 	int (*pd_assist_map)(uint32_t*, int, int*, int*); /* its map: the region map with the player, as pixels */
+	int (*pd_assist_zone)(int, int, char*, int); /* a place on that map: its wild monster and items */
 	void (*pd_companion_off)(int);           /* PokeDaisy's companion off: the app's assistant asked for instead */
 	int (*pd_assist_request)(int*, int*);
 	void (*pd_hud_hidden)(int);              /* the core's HUD off: the app draws its own */
@@ -271,6 +272,7 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_battle_sprites = dlsym(h, "retro_pd_battle_sprites");
 	*(void**) &loaded.pd_assist = dlsym(h, "retro_pd_assist");
 	*(void**) &loaded.pd_assist_map = dlsym(h, "retro_pd_assist_map");
+	*(void**) &loaded.pd_assist_zone = dlsym(h, "retro_pd_assist_zone");
 	*(void**) &loaded.pd_companion_off = dlsym(h, "retro_pd_companion_off");
 	*(void**) &loaded.pd_assist_request = dlsym(h, "retro_pd_assist_request");
 	*(void**) &loaded.pd_hud_hidden = dlsym(h, "retro_pd_hud_hidden");
@@ -1018,6 +1020,12 @@ int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h) {
 	if (!core || !api.pd_assist_map)
 		return 0;
 	return api.pd_assist_map(out, cap, w, h);
+}
+
+int lr_assist_zone(LRCore* core, int x, int y, char* out, int cap) {
+	if (!core || !api.pd_assist_zone || !out || cap <= 0)
+		return -1;
+	return api.pd_assist_zone(x, y, out, cap);
 }
 
 void lr_battle_sprites(LRCore* core, const char* ndsPath) {

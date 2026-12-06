@@ -58,6 +58,8 @@ object Native {
     @JvmStatic external fun assistRequest(core: Long): Int
     /** The assistant's map: [width, height, ARGB pixels...], or null. Emulation thread. */
     @JvmStatic external fun assistMap(core: Long): IntArray?
+    /** A place on the assistant's map, at its picture's pixel (x, y): its wild monster and items as JSON, or null. */
+    @JvmStatic external fun assistZone(core: Long, x: Int, y: Int): String?
     @JvmStatic external fun weatherCart(core: Long, ndsPath: String?)
     @JvmStatic external fun follower(core: Long, ndsPath: String?)
     @JvmStatic external fun ambience(core: Long, dsWeather: Boolean, seasons: Int)

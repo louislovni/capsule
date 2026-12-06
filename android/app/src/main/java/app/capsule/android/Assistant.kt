@@ -1,5 +1,9 @@
 package app.capsule.android
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,6 +80,13 @@ object Assist {
         val items: List<ZoneItem> = emptyList(), val itemsLeft: Int? = null,
     )
     class ZoneItem(val name: String, val kind: String, val got: Boolean)
+    /** A place picked on the map (lr_assist_zone): its wild monster and items. */
+    class Zone(val place: String, val here: Boolean, val data: Data)
+
+    fun parseZone(json: String): Zone? = runCatching {
+        val o = JSONObject(json)
+        parse(json)?.let { Zone(o.optString("place"), o.optBoolean("here"), it) }
+    }.getOrNull()
 
     private fun ints(a: JSONArray?) = a?.let { arr -> (0 until arr.length()).map { arr.getInt(it) } }
 
@@ -187,7 +198,8 @@ fun PixelHPBar(f: Float, p: androidx.compose.ui.unit.Dp) {
 /** The assistant: ÉQUIPE (every member's IVs, EVs, nature, stats, moves) and ZONE (the place's wild creature, with their odds). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: Int, firstTab: Int = 0, close: () -> Unit) {
+fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: Int, firstTab: Int = 0,
+                   zoneAt: ((Int, Int, (Assist.Zone?) -> Unit) -> Unit)? = null, close: () -> Unit) {
     var tab by remember { mutableIntStateOf(firstTab.coerceIn(0, 3)) }
     var picked by remember { mutableIntStateOf(firstMon) }
     ModalBottomSheet(onDismissRequest = close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -212,7 +224,7 @@ fun AssistantSheet(data: Assist.Data?, map: android.graphics.Bitmap?, firstMon: 
                 0 -> TeamPage(data, picked) { picked = it }
                 1 -> ZonePage(data)
                 2 -> BagPage(data)
-                else -> MapPage(map)
+                else -> MapPage(map, zoneAt)
             }
             Spacer(Modifier.height(20.dp))
         }
@@ -288,15 +300,70 @@ private fun BagPage(data: Assist.Data) {
 }
 
 @Composable
-private fun MapPage(map: android.graphics.Bitmap?) {
+private fun MapPage(map: android.graphics.Bitmap?, zoneAt: ((Int, Int, (Assist.Zone?) -> Unit) -> Unit)?) {
     if (map == null) {
         Text("Pas de carte pour ce jeu.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 12.dp))
         return
     }
-    androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.fillMaxWidth().aspectRatio(map.width.toFloat() / map.height)
-        .clip(RoundedCornerShape(16.dp)), filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
-        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
-    SmallCaps("Ta tête marque où tu es.", Modifier.padding(top = 8.dp), alpha = 0.4f)
+    var zone by remember { mutableStateOf<Assist.Zone?>(null) }
+    var empty by remember { mutableStateOf(false) }
+    var width by remember { mutableIntStateOf(1) }
+    Column(Modifier.fillMaxWidth().height(560.dp).verticalScroll(rememberScrollState())) {
+        androidx.compose.foundation.Image(map.asImageBitmap(), "Carte", Modifier.fillMaxWidth().aspectRatio(map.width.toFloat() / map.height)
+            .clip(RoundedCornerShape(16.dp))
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .pointerInput(map, zoneAt) {
+                detectTapGestures { p ->
+                    val scale = map.width.toFloat() / width
+                    zoneAt?.invoke((p.x * scale).toInt(), (p.y * scale).toInt()) { z -> zone = z; empty = z == null }
+                }
+            }, filterQuality = androidx.compose.ui.graphics.FilterQuality.None,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+        SmallCaps(if (zoneAt == null) "Ta tête marque où tu es." else "Ta tête marque où tu es. Touche un endroit : ses Pokémon et ses objets.",
+            Modifier.padding(top = 8.dp), alpha = 0.4f)
+        zone?.let { z ->
+            Text(z.place + if (z.here) " · tu es ici" else "", color = Capsule.cream, fontWeight = FontWeight.Black, fontSize = 18.sp,
+                modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+            val d = z.data
+            if (d.wild.isEmpty()) Text("Pas de monstres sauvages.", color = Capsule.cream.copy(alpha = 0.6f))
+            else {
+                d.missing?.let { n ->
+                    Text(when (n) { 0 -> "Tout est attrapé !"; 1 -> "1 monstre pas encore attrapé"; else -> "$n monstres pas encore attrapés" },
+                        color = if (n == 0) Color(0xFF81D981) else Capsule.accent, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                }
+                d.wild.forEach { method ->
+                    SmallCaps(Assist.methodName(method), Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    method.wild.forEach { w ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).panel(18).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { if (w.national > 0) MonSprite(w.national, Modifier.size(40.dp)) }
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(w.name + if (w.caught) "  ●" else "", color = Capsule.cream, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                SmallCaps(if (w.minLevel == w.maxLevel) "N. ${w.minLevel}" else "N. ${w.minLevel}–${w.maxLevel}", alpha = 0.5f)
+                            }
+                            Text("${w.percent} %", color = Capsule.cream, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (d.items.isEmpty()) Text("Pas d'objet repéré.", color = Capsule.cream.copy(alpha = 0.6f))
+            else {
+                val left = d.itemsLeft ?: 0
+                Text(when (left) { 0 -> "Tous les objets sont pris !"; 1 -> "1 objet à récupérer"; else -> "$left objets à récupérer" },
+                    color = if (left == 0) Color(0xFF81D981) else Capsule.accent, fontWeight = FontWeight.Black, fontSize = 15.sp,
+                    modifier = Modifier.padding(bottom = 4.dp))
+                d.items.forEach {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp).panel(14).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(it.name, Modifier.weight(1f), color = Capsule.cream.copy(alpha = if (it.got) 0.4f else 1f), fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp, textDecoration = if (it.got) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
+                        SmallCaps(if (it.got) "pris" else it.kind, alpha = if (it.got) 0.35f else 0.6f)
+                    }
+                }
+            }
+        }
+        if (empty) Text("Rien de connu à cet endroit.", color = Capsule.cream.copy(alpha = 0.6f), modifier = Modifier.padding(top = 8.dp))
+    }
 }
 
 @Composable

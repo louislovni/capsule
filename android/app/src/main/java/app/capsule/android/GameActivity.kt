@@ -271,7 +271,7 @@ class GameActivity : ComponentActivity() {
         session.paused = editing || paused || assistOpen
         if (assistOpen) {
             LaunchedEffect(Unit) { session.refreshAssist() } // the latest read and the map, with the game waiting
-            AssistantSheet(assist, assistMap, assistMon, assistTab) { assistOpen = false; assistTab = 0 }
+            AssistantSheet(assist, assistMap, assistMon, assistTab, zoneAt = { x, y, done -> session.assistZone(x, y, done) }) { assistOpen = false; assistTab = 0 }
         }
         if (menu) GameMenu(game, speed, { speed = it }, skin, { skin = it; settings.padSkin = it }, { menu = false; editing = true }) { menu = false }
     }

@@ -752,6 +752,20 @@ final class EmulatorSession: ObservableObject {
         }
     }
 
+    /// The assistant's map, a place on it: what's at pixel (x, y) of its picture, on the main queue (nil: nothing there).
+    func assistZone(x: Int, y: Int, done: @escaping (AssistData.Zone?) -> Void) {
+        perform { core in
+            var buffer = [CChar](repeating: 0, count: 64 * 1024)
+            let n = buffer.withUnsafeMutableBufferPointer { lr_assist_zone(core, Int32(x), Int32(y), $0.baseAddress, Int32($0.count)) }
+            var zone: AssistData.Zone?
+            if n > 0, Int(n) < buffer.count {
+                let data = buffer.withUnsafeBufferPointer { Data(bytes: $0.baseAddress!, count: Int(n)) }
+                zone = try? JSONDecoder().decode(AssistData.Zone.self, from: data)
+            }
+            DispatchQueue.main.async { done(zone) }
+        }
+    }
+
     private func readAssist(_ core: OpaquePointer) {
         let n = assistBuffer.withUnsafeMutableBufferPointer { lr_assist(core, $0.baseAddress, Int32($0.count)) }
         guard n > 0, Int(n) < assistBuffer.count else { return }
