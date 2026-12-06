@@ -266,8 +266,10 @@ struct GameView: View {
                 .frame(height: pictureArea.height)
                 .overlay(alignment: .trailing) {
                     // The tools' wheel on the edge, solid black, half way down the picture: clear
-                    // of PokeDaisy's minimap (top right) and its buttons (bottom right).
-                    if !session.loadFailed {
+                    // of PokeDaisy's minimap (top right) and its buttons (bottom right). Not on a DS
+                    // game: its top screen fills the picture's width there, and the wheel hid its right
+                    // edge (a battle's HP box, the dex's types); its tools are in the toolbar and ⋯.
+                    if !session.loadFailed && !session.game.isDS {
                         CapsuleWheel(tint: session.pictureTint, tools: wheelTools)
                             .offset(y: 20)
                             .touchShield("wheel-upright")
@@ -490,6 +492,17 @@ struct GameView: View {
                     .labelStyle(.iconOnly)
             }
 
+            if compact && session.game.isDS {
+                // Upright on a DS game the wheel is off the picture: the assistant here.
+                Button {
+                    assistTab = 0
+                    assistMon = 0
+                } label: {
+                    Label("Assistant", systemImage: "sparkles")
+                        .labelStyle(.iconOnly)
+                }
+            }
+
             Button {
                 session.cycleSpeed()
             } label: {
@@ -531,6 +544,23 @@ struct GameView: View {
                     assistMon = 0
                 } label: {
                     Label("Assistant", systemImage: "list.bullet.rectangle.portrait")
+                }
+                if session.game.isDS {
+                    Button {
+                        session.pulse(PadKey.select | PadKey.l2)
+                    } label: {
+                        Label("Menu rapide", systemImage: "square.grid.2x2")
+                    }
+                    Button {
+                        session.pulse(PadKey.r2)
+                    } label: {
+                        Label("Disposition des écrans", systemImage: "rectangle.split.1x2")
+                    }
+                    Button {
+                        session.pulse(PadKey.select | PadKey.r2)
+                    } label: {
+                        Label("Écran tactile", systemImage: "hand.point.up.left")
+                    }
                 }
                 Toggle(isOn: $teamStrip) {
                     Label("Équipe en petit à l'écran", systemImage: "person.3")

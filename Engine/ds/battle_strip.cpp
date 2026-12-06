@@ -301,6 +301,28 @@ void ds_read_battle_companion(const PkNdsFieldGame* game,uint32_t (*read32)(uint
 
 bool ds_read_battle_foe(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),const uint8_t* ram,size_t ramSize,
                         DsGame cart,DsMon& foe,bool* trainer) {
+  // Origin HeartGold's own battle engine (battleManagerPtr): its battlers' objects at the manager's +0x60, the player's
+  // side in slots 0 - 5 and the foe's in 6 - 11; each one's +0x10 the party record it fights with (236 bytes, the
+  // game's format). The foe shown: the first of its side still standing.
+  if(game && ram && game->battleManagerPtr && ds_origin()){
+    const auto mgr=read32(game->battleManagerPtr);
+    if(!in_ram(mgr,0xA0) || pk_nds_battle_command(game,read32)<0)return false;
+    const auto setup=read32(mgr+0x10);
+    if(trainer)*trainer=in_ram(setup) && (read32(setup)&1);
+    bool any=false;DsMon first;
+    for(int i=6;i<12;++i){
+      const auto o=read32(mgr+0x60+i*4);
+      if(!in_ram(o,0x2a0))continue;
+      const auto rec=read32(o+0x10);
+      if(!in_ram(rec,monSize) || rec-0x02000000+monSize>ramSize)continue;
+      DsMon m;
+      if(!ds_decode_mon(ram+(rec-0x02000000),monSize,m,cart) || m.species<=0)continue;
+      if(m.hp>0){foe=std::move(m);return true;}
+      if(!any){first=std::move(m);any=true;}
+    }
+    if(any){foe=std::move(first);return true;}
+    return false;
+  }
   if(!game || !ram || game->battleManagerPtr)return false;
   auto at=[&](uint32_t addr,size_t count)->const uint8_t* {
     if(addr<0x02000000)return nullptr;
