@@ -2134,24 +2134,31 @@ int gap_of(int k,bool over=false){
   return 80;
 }
 bool wanted(){return bws_ready()&&game&&companionGame!=DsGame::Unsupported&&game->gen!=5;}
-// Before the game's frame: the pictures drawn here aren't the game's to draw.
+// Before the game's frame: the pictures drawn here aren't the game's to draw. Moved far off the screen for that frame
+// (their x + 2048), not dontDraw: a picture not drawn doesn't step its animation either (pokeheartgold's
+// PokepicManager_DrawAll), and a battle waiting for a send-out's animation to end waited for good (Origin HeartGold FR's
+// rival battle stuck on « Blue envoie Carapuce ! »).
+constexpr int AWAY=2048;
 void before_run(){
   for(auto& m:mons)m.hid=false;
   if(!manager||!wanted())return;
   for(int k=0;k<4;++k){
     if(!mons[k].on)continue;
-    const uint32_t a=manager+k*0xAC+0x54;
+    const uint32_t a=manager+k*0xAC+0x24;
     const uint32_t v=read32(a);
-    if(v&0x800)continue;   // the game's own dontDraw: it isn't shown at all
-    nds->bus.dma_write32(ds::Cpu::ARM9,a,v|0x800);
+    if(read32(manager+k*0xAC+0x54)&0x800)continue;   // the game's own dontDraw: it isn't shown at all
+    const int16_t x=int16_t(v&0xFFFF);
+    if(x>=AWAY/2)continue;
+    nds->bus.dma_write16(ds::Cpu::ARM9,a,uint16_t(x+AWAY));
     mons[k].hid=true;
   }
 }
-// After it: dontDraw as the game had it, and what's on screen now.
+// After it: the picture back where the game has it (unless the game placed it anew meanwhile), and what's on screen now.
 void after_run(){
   for(int k=0;k<4;++k)if(mons[k].hid&&manager){
-    const uint32_t a=manager+k*0xAC+0x54;
-    nds->bus.dma_write32(ds::Cpu::ARM9,a,read32(a)&~0x800u);
+    const uint32_t a=manager+k*0xAC+0x24;
+    const int16_t x=int16_t(read32(a)&0xFFFF);
+    if(x>=AWAY/2)nds->bus.dma_write16(ds::Cpu::ARM9,a,uint16_t(x-AWAY));
     mons[k].hid=false;
   }
   const int bits=wanted()?pk_nds_field_state(game,read32,nullptr,0):0;
