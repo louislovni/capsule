@@ -1530,7 +1530,7 @@ static bool gen4_trainer(const uint8_t* d, size_t len, uint8_t name[8], uint32_t
 		for (size_t p = 0; p < 2 * part; p += part) {
 			const uint8_t* f = d + p + size - 0x10;
 			if ((uint32_t) (f[4] | f[5] << 8 | f[6] << 16 | (uint32_t) f[7] << 24) != size) continue;
-			const uint8_t* c = f - 4; /* the save counter (pk_nds.c's newest) */
+			const uint8_t* c = f; /* the save counter (the footer: counter, size, magic, crc) */
 			uint32_t count = (uint32_t) (c[0] | c[1] << 8 | c[2] << 16 | (uint32_t) c[3] << 24);
 			if (count == 0xFFFFFFFFu) continue;
 			if (best == (size_t) -1 || count > bestCount) best = p, bestCount = count;
