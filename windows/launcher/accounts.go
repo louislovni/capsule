@@ -48,7 +48,12 @@ func signOut(dir string) {
 // useAccountFolders: [uid] signed in. Another account's folders are put away and [uid]'s own come back (or empty
 // ones, which the sync then fills from its cloud).
 func useAccountFolders(dir, uid string) error {
+	saveSync.Lock() // a sync of the previous account ends first, and none starts mid-switch
+	defer saveSync.Unlock()
 	cur := activeAccount(dir)
+	if owner, err := os.ReadFile(ownerPath(dir)); err == nil && strings.TrimSpace(string(owner)) != "" {
+		cur = strings.TrimSpace(string(owner)) // the folder's own mark says whose it is
+	}
 	if cur == "" || cur == uid {
 		return setActiveAccount(dir, uid)
 	}

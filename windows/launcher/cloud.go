@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -523,7 +524,36 @@ func watchSaves(dir string, account *Account, every, settle time.Duration, done 
 	}
 }
 
+// saveSync: one sync at a time, and never across an account switch (useAccountFolders takes it too): a sync of the
+// account signed out of, still under way, wrote its cloud's saves into the next account's folder, which that
+// account's sync then sent up to its own cloud.
+var saveSync sync.Mutex
+
+// ownerPath: the account a saves folder belongs to (saves/.compte, its UID), written by the first sync.
+func ownerPath(dir string) string { return filepath.Join(dir, "saves", ".compte") }
+
+// ownSaves: the saves folder is [uid]'s (its mark, else the PC's active account), so syncing it with [uid]'s cloud
+// is right; marked for next time. Another account's: nothing is touched.
+func ownSaves(dir, uid string) error {
+	if data, err := os.ReadFile(ownerPath(dir)); err == nil {
+		if owner := strings.TrimSpace(string(data)); owner != "" && owner != uid {
+			return errors.New("ces sauvegardes sont celles d'un autre compte : rien n'est synchronisé (change de compte, ou relance Capsule)")
+		}
+		return nil
+	}
+	if active := activeAccount(dir); active != "" && active != uid {
+		return errors.New("le dossier des sauvegardes est celui d'un autre compte : rien n'est synchronisé")
+	}
+	os.MkdirAll(filepath.Join(dir, "saves"), 0o755)
+	return os.WriteFile(ownerPath(dir), []byte(uid+"\n"), 0o600)
+}
+
 func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) {
+	saveSync.Lock()
+	defer saveSync.Unlock()
+	if err := ownSaves(dir, account.UID); err != nil {
+		return "", err
+	}
 	s := store{account: account, root: "users/" + account.UID}
 	docs, err := s.list("files")
 	if err != nil {

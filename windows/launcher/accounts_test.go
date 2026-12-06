@@ -44,3 +44,33 @@ func TestSwitchingAccountsKeepsEachOnesSaves(t *testing.T) {
 		t.Fatal("the same account again changes nothing")
 	}
 }
+
+// A saves folder marked for one account is never synced with another's cloud, and a switch puts it away by its mark.
+func TestOwnSavesRefusesAnotherAccount(t *testing.T) {
+	dir := t.TempDir()
+	if err := useAccountFolders(dir, "A"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ownSaves(dir, "A"); err != nil {
+		t.Fatalf("A's own folder: %v", err)
+	}
+	if err := ownSaves(dir, "B"); err == nil {
+		t.Fatal("B synced A's saves")
+	}
+	os.WriteFile(filepath.Join(dir, "saves", "Game.sav"), []byte("A's save"), 0o644)
+	if err := useAccountFolders(dir, "B"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "saves", "Game.sav")); err == nil {
+		t.Fatal("A's save is still in B's folder")
+	}
+	if err := ownSaves(dir, "B"); err != nil {
+		t.Fatalf("B's new folder: %v", err)
+	}
+	if err := useAccountFolders(dir, "A"); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "saves", "Game.sav")); string(data) != "A's save" {
+		t.Fatal("A's save didn't come back")
+	}
+}
