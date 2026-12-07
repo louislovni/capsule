@@ -478,7 +478,17 @@ static bool environment(unsigned cmd, void* data) {
 			bridge_log("no GPU context");
 			return false;
 		}
-		bridge_log("GPU context made");
+		lr_gl_make_current();
+		const int have = lr_gl_version(), want = (int) hw->version_major * 10 + (int) hw->version_minor;
+		lr_gl_release();
+		bridge_log("GPU context made: version %d.%d (the core wants %d.%d)", have / 10, have % 10, want / 10, want % 10);
+		if (have < want) {
+			/* Its renderer would call what this GPU (or its driver) lacks: refused, the game doesn't start - no crash. */
+			bridge_log("this GPU's OpenGL is too old for this core");
+			set_error("Ta carte graphique (ou son pilote) est trop ancienne pour ce jeu : il faut OpenGL %d.%d. Mets à jour le pilote graphique.", want / 10, want % 10);
+			lr_gl_destroy();
+			return false;
+		}
 		core->hw = true;
 		hw->get_current_framebuffer = hw_framebuffer;
 		hw->get_proc_address = hw_proc;
@@ -769,7 +779,7 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	const bool loaded = api.load_game(&info);
 	bridge_log("load_game: %s", loaded ? "yes" : "no");
 	if (!loaded) {
-		set_error("the core refused the ROM (%zu bytes)", core->romSize);
+		if (!sError[0]) set_error("the core refused the ROM (%zu bytes)", core->romSize);
 		api.deinit();
 		sCore = NULL;
 		free_core(core);

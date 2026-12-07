@@ -112,6 +112,16 @@ static void drop_fbo(void) {
 	rowBuf = NULL;
 }
 
+/* The context's OpenGL (ES) version, as major * 10 + minor (0: none current). */
+int lr_gl_version(void) {
+	void (*get)(unsigned, int*) = (void (*)(unsigned, int*)) lr_gl_proc("glGetIntegerv");
+	if (!get) return 0;
+	int major = 0, minor = 0;
+	get(0x821B /* GL_MAJOR_VERSION */, &major);
+	get(0x821C /* GL_MINOR_VERSION */, &minor);
+	return major * 10 + minor;
+}
+
 #if defined(_WIN32)
 /* ---- WGL: an OpenGL 3.3 core context on a hidden window ---- */
 #include <windows.h>
@@ -161,8 +171,10 @@ bool lr_gl_create(int width, int height) {
 	HGLRC legacy = wglCreateContext(dc);
 	if (!legacy || !wglMakeCurrent(dc, legacy)) return false;
 	HGLRC(WINAPI * create)(HDC, HGLRC, const int*) = (HGLRC(WINAPI*)(HDC, HGLRC, const int*)) wglGetProcAddress("wglCreateContextAttribsARB");
-	if (create) {
-		const int attrs[] = {WGL_CONTEXT_MAJOR_VERSION_ARB, 3, WGL_CONTEXT_MINOR_VERSION_ARB, 3,
+	/* The newest core profile the driver gives (a 3DS core wants 4.3), down to 3.3. */
+	static const int versions[][2] = {{4, 6}, {4, 5}, {4, 4}, {4, 3}, {4, 2}, {4, 1}, {4, 0}, {3, 3}};
+	for (size_t i = 0; create && !rc && i < sizeof versions / sizeof versions[0]; i++) {
+		const int attrs[] = {WGL_CONTEXT_MAJOR_VERSION_ARB, versions[i][0], WGL_CONTEXT_MINOR_VERSION_ARB, versions[i][1],
 		                     WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB, 0};
 		rc = create(dc, NULL, attrs);
 	}
