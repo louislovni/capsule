@@ -53,6 +53,12 @@ jobs:
           gh release view windows >/dev/null 2>&1 || \
             gh release create windows --title "Capsule pour Windows" --latest=false \
               --notes "Télécharge Capsule-Windows.zip, décompresse-le et lance Capsule.exe (voir LISEZMOI.txt)."
+          # An older run finishing late never replaces a newer build (the PCs would get the older code, no update).
+          LIVE=$(curl -sfL "https://github.com/${{ github.repository }}/releases/download/windows/version.txt" | sed 's/.*\.//' || true)
+          if [ -n "$LIVE" ] && [ "$LIVE" -ge "$RUN" ] 2>/dev/null; then
+            echo "0.1.$LIVE is already published: this run (0.1.$RUN) is not newer."
+            exit 0
+          fi
           gh release edit windows --title "Capsule 0.1.$RUN pour Windows"
           gh release upload windows build/Capsule-Windows.zip --clobber
           # Read by Capsule.exe at each start (windows/launcher/update.go): uploaded last, once the zip is there.
