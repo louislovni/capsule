@@ -40,6 +40,9 @@ targets:
           - $(SRCROOT)/build/core-ios
         OTHER_LDFLAGS:
           - -lcapsulecore
+          # the 3DS core's GPU (Core/bridge/lr_gl_apple.m: an OpenGL ES 3 context, off screen)
+          - -framework
+          - OpenGLES
         ENABLE_BITCODE: NO
         ARCHS: arm64
 schemes:

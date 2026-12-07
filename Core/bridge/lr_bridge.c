@@ -1,5 +1,6 @@
 /* lr_bridge: host for the PokeDaisy libretro core. See lr_bridge.h. GPL v3. */
 #include "lr_bridge.h"
+#include "lr_gl.h"
 
 #include "libretro.h"
 
@@ -49,6 +50,10 @@ struct LRCore {
 	atomic_size_t ringWrite;
 	atomic_size_t ringRead;
 	atomic_bool ringFlush;
+
+	/* A core drawing with the GPU (the 3DS's): lr_gl's context, its callbacks, and whether a frame is to read back. */
+	bool hw;
+	struct retro_hw_render_callback hwRender;
 };
 
 /* The core's entry points, looked up by name: each core is its own dynamic
@@ -341,6 +346,20 @@ static void core_log(enum retro_log_level level, const char* fmt, ...) {
 	va_end(args);
 }
 
+static uintptr_t hw_framebuffer(void) { return lr_gl_framebuffer(); }
+static retro_proc_address_t hw_proc(const char* name) { return (retro_proc_address_t) lr_gl_proc(name); }
+
+/* The 3DS core's options (Azahar's "citra_" keys) Capsule sets: no JIT where the system forbids it (iOS). */
+static const char* core_option(const char* key) {
+#if defined(__APPLE__)
+	if (!strcmp(key, "citra_use_cpu_jit")) return "disabled";
+	if (!strcmp(key, "citra_use_fastinterp")) return "enabled";
+	if (!strcmp(key, "citra_use_shader_jit")) return "disabled";
+#endif
+	(void) key;
+	return NULL;
+}
+
 static bool environment(unsigned cmd, void* data) {
 	LRCore* core = sCore;
 	switch (cmd) {
@@ -376,8 +395,8 @@ static bool environment(unsigned cmd, void* data) {
 			variable->value = core->panel;
 			return true;
 		}
-		variable->value = NULL;
-		return false;
+		variable->value = variable->key ? core_option(variable->key) : NULL;
+		return variable->value != NULL;
 	}
 	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
 		*(bool*) data = core && core->variablesChanged;
@@ -385,6 +404,26 @@ static bool environment(unsigned cmd, void* data) {
 			core->variablesChanged = false;
 		}
 		return true;
+	case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+		*(unsigned*) data = (unsigned) lr_gl_context_type();
+		return true;
+	case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+		/* The GPU the core asks for: this platform's (GLES 3 or GL 3.3 core), drawn off screen and read back. */
+		struct retro_hw_render_callback* hw = data;
+		const bool same = (int) hw->context_type == lr_gl_context_type() ||
+		                  (hw->context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION && lr_gl_context_type() == RETRO_HW_CONTEXT_OPENGLES3);
+		if (!core || !same) {
+			return false;
+		}
+		if (!core->hw && !lr_gl_create(MAX_WIDTH, MAX_HEIGHT)) {
+			return false;
+		}
+		core->hw = true;
+		hw->get_current_framebuffer = hw_framebuffer;
+		hw->get_proc_address = hw_proc;
+		core->hwRender = *hw;
+		return true;
+	}
 	case RETRO_ENVIRONMENT_SET_GEOMETRY:
 	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
 	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
@@ -401,6 +440,16 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 	LRCore* core = sCore;
 	if (!core || !data || width == 0 || height == 0) {
 		return; /* a duplicate frame: keep the last one */
+	}
+	if (data == RETRO_HW_FRAME_BUFFER_VALID) { /* drawn on the GPU: read back */
+		if (width > MAX_WIDTH) width = MAX_WIDTH;
+		if (height > MAX_HEIGHT) height = MAX_HEIGHT;
+		if (core->hw && !core->hideVideo) {
+			lr_gl_read(core->rgba, width, height);
+			core->width = width;
+			core->height = height;
+		}
+		return;
 	}
 	if (width > MAX_WIDTH) {
 		width = MAX_WIDTH;
@@ -652,6 +701,10 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 		return NULL;
 	}
 	api.set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+	if (core->hw && core->hwRender.context_reset) { /* the GPU's context is the core's now */
+		lr_gl_make_current();
+		core->hwRender.context_reset();
+	}
 
 	struct retro_system_av_info av;
 	memset(&av, 0, sizeof(av));
@@ -681,8 +734,13 @@ void lr_destroy(LRCore* core) {
 		return;
 	}
 	lr_flush_save(core);
+	if (core->hw) {
+		lr_gl_make_current();
+		if (core->hwRender.context_destroy) core->hwRender.context_destroy();
+	}
 	api.unload_game();
 	api.deinit();
+	if (core->hw) lr_gl_destroy();
 	sCore = NULL;
 	free_core(core);
 }
@@ -702,6 +760,7 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	}
 	core->discardAudio = discardAudio;
 	core->hideVideo = hideVideo;
+	if (core->hw) lr_gl_make_current();
 	api.run();
 	core->discardAudio = false;
 	core->hideVideo = false;
