@@ -39,6 +39,7 @@ type player struct {
 	cond    *sync.Cond
 	frame   []byte // the last frame for the page: w, h (uint32 LE each), then R, G, B, A
 	frameNo uint64
+	analog  [2][2]atomic.Int32 // the sticks, from the page ("j")
 	pointer struct {
 		set     bool
 		down    bool
@@ -197,6 +198,9 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			core.setPanel(*s)
 		}
 		core.setKeys(p.keys.Load())
+		for s := range p.analog {
+			core.setAnalog(s, int(p.analog[s][0].Load()), int(p.analog[s][1].Load()))
+		}
 		p.mu.Lock()
 		if p.pointer.pending {
 			p.pointer.pending = false
@@ -509,6 +513,11 @@ func (p *player) input(msg string) {
 		select {
 		case p.coopCmds <- strings.TrimSpace(strings.TrimPrefix(msg, "c")):
 		default:
+		}
+	case "j": // a stick: "j <0|1> <x> <y>" (-32767..32767)
+		if s := n(1); s == 0 || s == 1 {
+			p.analog[s][0].Store(int32(n(2)))
+			p.analog[s][1].Store(int32(n(3)))
 		}
 	case "p":
 		p.mu.Lock()

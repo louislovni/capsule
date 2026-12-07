@@ -69,7 +69,10 @@ void lr_run_frame(LRCore* core, bool discardAudio);
  * shown picture stays). */
 void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo);
 
+/* The joypad: RETRO_DEVICE_ID_JOYPAD_* bits (a 3DS's ZL / ZR: L2 / R2, bits 12 / 13). */
 void lr_set_keys(LRCore* core, uint32_t keys);
+/* A stick (0: left, the 3DS's circle pad; 1: right, its C-stick), -32767..32767 each axis, y down. */
+void lr_set_analog(LRCore* core, int stick, int x, int y);
 /* Touch on the frame, in libretro's -32767..32767 range on both axes. */
 void lr_set_pointer(LRCore* core, bool pressed, int x, int y);
 

@@ -83,6 +83,9 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		}
 		core.procs[name] = p
 	}
+	if p, err := bridgeDLL.FindProc("lr_set_analog"); err == nil { // (a newer bridge's)
+		core.procs["lr_set_analog"] = p
+	}
 	a, b, c, d, e := cstr(corePath), cstr(rom), cstr(sav), cstr(dataDir), cstr(panel)
 	h, _, _ := core.procs["lr_create"].Call(ptr(a), ptr(b), ptr(c), ptr(d), ptr(e))
 	runtime.KeepAlive([]*byte{a, b, c, d, e})
@@ -146,6 +149,12 @@ func (k *dllCore) audioRead(out []int16) int {
 }
 
 func (k *dllCore) setKeys(keys uint32) { k.call("lr_set_keys", uintptr(keys)) }
+
+func (k *dllCore) setAnalog(stick, x, y int) {
+	if k.procs["lr_set_analog"] != nil {
+		k.call("lr_set_analog", uintptr(int32(stick)), uintptr(int32(x)), uintptr(int32(y)))
+	}
+}
 
 func (k *dllCore) setPointer(down bool, x, y int) {
 	k.call("lr_set_pointer", boolArg(down), uintptr(int32(x)), uintptr(int32(y)))

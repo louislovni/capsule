@@ -13,6 +13,8 @@ type gameCore interface {
 	audioRead(out []int16) int
 	setKeys(keys uint32)
 	setPointer(down bool, x, y int)
+	// setAnalog: a stick (0 left: a 3DS's circle pad, 1 right: its C-stick), -32767..32767 each axis, y down
+	setAnalog(stick, x, y int)
 	setPanel(panel string)
 	setLanguage(code string)
 	flushSave() bool

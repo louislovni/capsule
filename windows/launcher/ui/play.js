@@ -115,7 +115,12 @@ function drawPlay() {
   }
   const keys = $("playKeys");
   const K = game.keyLabel;
-  const keyRow = inPage
+  const three = inPage && /\.(3ds|cci|cxi|3dsx)$/i.test((state && state.playing) || "");
+  const keyRow = three
+    ? [[K("UP") + K("LEFT") + K("DOWN") + K("RIGHT"), "Pad circulaire"], ["↑←↓→", "Croix"], [K("A") + " · clic", "A"],
+      [K("B") + " · clic droit", "B"], [K("X"), "X"], [K("Y"), "Y"], [K("L") + " / " + K("R"), "L / R"], ["1 / 2", "ZL / ZR"],
+      [K("START"), "Start"], [K("SELECT"), "Select"], ["Souris", "Écran tactile"], ["Espace", "Vitesse x1 / rapide"]]
+    : inPage
     ? [[K("UP") + K("LEFT") + K("DOWN") + K("RIGHT"), "Déplacer"], [K("A") + " · clic", "A"], [K("B") + " · clic droit", "B"],
       [K("L") + " / " + K("R"), "L / R"], [K("START"), "Start"], [K("SELECT"), "Select"], [K("Y"), "Menu rapide"],
       [K("X"), "Assistant"], ["Espace", "Vitesse x1 / rapide"], ["F2 / F4", "État"], ["Échap", "Options et touches"]]
@@ -578,8 +583,27 @@ const game = (() => {
   function playing() { return window.capsuleView === "play" && state && state.inPage; }
   function send(m) { if (ws && ws.readyState === 1) ws.send(m); }
   window.capsuleSend = send;
+  // a 3DS game: the circle pad (ZQSD's directions, or a pad's left stick) and the C-stick (its right stick)
+  const is3DS = () => !!(state && /\.(3ds|cci|cxi|3dsx)$/i.test(state.playing || ""));
+  const DIRS = KEY.UP | KEY.DOWN | KEY.LEFT | KEY.RIGHT;
+  let padStick = [[0, 0], [0, 0]], sentStick = ["", ""];
+  function sendSticks() {
+    const kb = held & DIRS & keyStick;
+    for (let s = 0; s < 2; s++) {
+      let [x, y] = padStick[s];
+      if (s === 0 && kb) {
+        x = (kb & KEY.RIGHT ? 1 : 0) - (kb & KEY.LEFT ? 1 : 0);
+        y = (kb & KEY.DOWN ? 1 : 0) - (kb & KEY.UP ? 1 : 0);
+        if (x && y) { x *= 0.7071; y *= 0.7071; }
+      }
+      const m = Math.round(x * 32767) + " " + Math.round(y * 32767);
+      if (m !== sentStick[s]) { sentStick[s] = m; send("j " + s + " " + m); }
+    }
+  }
+  let keyStick = 0; // the directions held on the letters (ZQSD): the circle pad on a 3DS, the cross elsewhere
   function sendKeys() {
-    const k = (held | padHeld) & 0xFFFF;
+    sendSticks();
+    const k = ((held & ~keyStick) | padHeld) & 0xFFFF;
     if (k !== sent) { sent = k; send("k " + k); }
     if (speed !== sentSpeed) { sentSpeed = speed; send("f " + speed); }
   }
@@ -638,7 +662,7 @@ const game = (() => {
     ws = new WebSocket("ws://" + location.host + "/ws/game");
     ws.onerror = () => plog("ws error");
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { sent = -1; sentSpeed = 0; sendKeys(); send("x open, fx " + !!fx); };
+    ws.onopen = () => { sent = -1; sentSpeed = 0; sentStick = ["", ""]; sendKeys(); send("x open, fx " + !!fx); };
     // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
     // lets two be on their way) - the pictures never come faster than they're drawn
     ws.onmessage = (e) => {
@@ -761,7 +785,9 @@ const game = (() => {
     $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
-    held = padHeld = 0;
+    held = padHeld = keyStick = 0;
+    padStick = [[0, 0], [0, 0]];
+    sentStick = ["", ""];
     setSpeed(1);
   }
 
@@ -815,6 +841,7 @@ const game = (() => {
     e.preventDefault();
     downByCode[e.code] = k;
     held |= k;
+    if (is3DS() && (k & DIRS) && !BY_CODE[e.code]) keyStick |= k; // the arrows stay the cross
     sendKeys();
   });
   document.addEventListener("keyup", (e) => {
@@ -822,25 +849,34 @@ const game = (() => {
     delete downByCode[e.code];
     if (!k) return;
     held &= ~k;
+    keyStick &= ~k;
     sendKeys();
   });
-  window.addEventListener("blur", () => { held = 0; sendKeys(); });
+  window.addEventListener("blur", () => { held = 0; keyStick = 0; sendKeys(); });
 
   // the pad, read each frame while the game shows
   function pads() {
     let k = 0;
+    const sticks = [[0, 0], [0, 0]];
+    const dead = (v) => (Math.abs(v) < 0.15 ? 0 : v);
     if (playing() && navigator.getGamepads) {
       for (const p of navigator.getGamepads()) {
         if (!p) continue;
         p.buttons.forEach((b, i) => { if (b && b.pressed && PAD[i]) k |= PAD[i]; });
         const [x, y] = [p.axes[0] || 0, p.axes[1] || 0];
+        if (is3DS()) { // the sticks as they are: the circle pad and the C-stick
+          sticks[0] = [dead(x), dead(y)];
+          sticks[1] = [dead(p.axes[2] || 0), dead(p.axes[3] || 0)];
+          continue;
+        }
         if (x < -0.5) k |= KEY.LEFT;
         if (x > 0.5) k |= KEY.RIGHT;
         if (y < -0.5) k |= KEY.UP;
         if (y > 0.5) k |= KEY.DOWN;
       }
     }
-    if (k !== padHeld) { padHeld = k; sendKeys(); }
+    padStick = sticks;
+    if (k !== padHeld) { padHeld = k; sendKeys(); } else sendSticks();
     requestAnimationFrame(pads);
   }
   requestAnimationFrame(pads);

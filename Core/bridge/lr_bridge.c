@@ -40,6 +40,7 @@ struct LRCore {
 
 	atomic_uint keys;
 	atomic_int pointerX, pointerY;
+	atomic_int analog[4]; /* the sticks: left x, y, right x, y (-32767..32767, y down) */
 	atomic_bool pointerDown;
 	/* A tap shorter than a frame (down and up between two polls) still shows as
 	 * pressed for one frame, where it went down. */
@@ -625,7 +626,6 @@ static void input_poll(void) {
 
 static int16_t input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
 	LRCore* core = sCore;
-	(void) index;
 	if (!core || port != 0) {
 		return 0;
 	}
@@ -635,6 +635,9 @@ static int16_t input_state(unsigned port, unsigned device, unsigned index, unsig
 			return (int16_t) (keys & 0xFFFF);
 		}
 		return id < 16 ? (int16_t) ((keys >> id) & 1) : 0;
+	}
+	if (device == RETRO_DEVICE_ANALOG && index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT && id <= RETRO_DEVICE_ID_ANALOG_Y) {
+		return (int16_t) atomic_load(&core->analog[index * 2 + id]);
 	}
 	if (device == RETRO_DEVICE_POINTER) {
 		switch (id) {
@@ -883,6 +886,16 @@ void lr_set_keys(LRCore* core, uint32_t keys) {
 	if (core) {
 		atomic_store_explicit(&core->keys, keys, memory_order_relaxed);
 	}
+}
+
+void lr_set_analog(LRCore* core, int stick, int x, int y) {
+	if (!core || stick < 0 || stick > 1) {
+		return;
+	}
+	x = x < -0x7FFF ? -0x7FFF : x > 0x7FFF ? 0x7FFF : x;
+	y = y < -0x7FFF ? -0x7FFF : y > 0x7FFF ? 0x7FFF : y;
+	atomic_store(&core->analog[stick * 2], x);
+	atomic_store(&core->analog[stick * 2 + 1], y);
 }
 
 void lr_set_pointer(LRCore* core, bool pressed, int x, int y) {

@@ -54,6 +54,10 @@ func (k *cgoCore) audioRead(out []int16) int {
 }
 
 func (k *cgoCore) setKeys(keys uint32) { C.lr_set_keys(k.c, C.uint32_t(keys)) }
+func (k *cgoCore) setAnalog(stick, x, y int) {
+	C.lr_set_analog(k.c, C.int(stick), C.int(x), C.int(y))
+}
+
 func (k *cgoCore) setPointer(down bool, x, y int) {
 	C.lr_set_pointer(k.c, C.bool(down), C.int(x), C.int(y))
 }
