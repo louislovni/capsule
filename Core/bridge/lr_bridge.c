@@ -522,6 +522,13 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 			lr_gl_read(core->rgba, width, height);
 			core->width = width;
 			core->height = height;
+			/* Now and then, how much of the picture isn't black (a black screen's cause: the core's or the read's). */
+			static unsigned frames;
+			if (frames++ % 600 == 0) {
+				size_t lit = 0, n = (size_t) width * height;
+				for (size_t i = 0; i < n; i += 7) lit += (core->rgba[i * 4] | core->rgba[i * 4 + 1] | core->rgba[i * 4 + 2]) > 16;
+				bridge_log("GPU frame %u: %ux%u, %u%% not black", frames, width, height, (unsigned) (lit * 7 * 100 / (n ? n : 1)));
+			}
 		}
 		return;
 	}

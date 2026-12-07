@@ -23,6 +23,14 @@ typedef int GLint, GLsizei;
 #define GL_PACK_ALIGNMENT 0x0D05
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 #define GL_READ_FRAMEBUFFER 0x8CA8
+#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
+#define GL_PIXEL_PACK_BUFFER 0x88EB
+#define GL_PIXEL_PACK_BUFFER_BINDING 0x88ED
+#define GL_PACK_ROW_LENGTH 0x0D02
+#define GL_PACK_SKIP_ROWS 0x0D03
+#define GL_PACK_SKIP_PIXELS 0x0D04
+#define GL_READ_BUFFER 0x0C02
+#define GL_COLOR_ATTACHMENT0_ 0x8CE0
 
 #ifdef _WIN32
 #define GLAPI __stdcall
@@ -41,6 +49,9 @@ static void(GLAPI* glPixelStorei_)(GLenum, GLint);
 static void(GLAPI* glDeleteFramebuffers_)(GLsizei, const GLuint*);
 static void(GLAPI* glDeleteRenderbuffers_)(GLsizei, const GLuint*);
 static void(GLAPI* glFinish_)(void);
+static void(GLAPI* glGetIntegerv_)(GLenum, GLint*);
+static void(GLAPI* glBindBuffer_)(GLenum, GLuint);
+static void(GLAPI* glReadBuffer_)(GLenum);
 
 static GLuint fbo, colour, depth;
 static int fbW, fbH;
@@ -60,6 +71,9 @@ static bool load_gl(void) {
 	L(glDeleteFramebuffers);
 	L(glDeleteRenderbuffers);
 	L(glFinish);
+	L(glGetIntegerv);
+	L(glBindBuffer);
+	L(glReadBuffer);
 #undef L
 	return glGenFramebuffers_ && glBindFramebuffer_ && glGenRenderbuffers_ && glBindRenderbuffer_ && glRenderbufferStorage_ &&
 	       glFramebufferRenderbuffer_ && glCheckFramebufferStatus_ && glReadPixels_ && glPixelStorei_;
@@ -87,9 +101,33 @@ void lr_gl_read(uint8_t* rgba, unsigned width, unsigned height) {
 	if (!fbo || !rgba) return;
 	if ((int) width > fbW) width = (unsigned) fbW;
 	if ((int) height > fbH) height = (unsigned) fbH;
+	/* The core's GL state as it left it (a pixel-pack buffer bound would take the pixels instead of rgba: a black
+	   picture), set for the read, then put back - the core keeps its own copy of that state. */
+	GLint readFb = 0, packBuf = 0, align = 4, rowLen = 0, skipRows = 0, skipPixels = 0, readBuf = 0;
+	if (glGetIntegerv_) {
+		glGetIntegerv_(GL_READ_FRAMEBUFFER_BINDING, &readFb);
+		glGetIntegerv_(GL_PIXEL_PACK_BUFFER_BINDING, &packBuf);
+		glGetIntegerv_(GL_PACK_ALIGNMENT, &align);
+		glGetIntegerv_(GL_PACK_ROW_LENGTH, &rowLen);
+		glGetIntegerv_(GL_PACK_SKIP_ROWS, &skipRows);
+		glGetIntegerv_(GL_PACK_SKIP_PIXELS, &skipPixels);
+	}
 	glBindFramebuffer_(GL_READ_FRAMEBUFFER, fbo);
+	if (glGetIntegerv_) glGetIntegerv_(GL_READ_BUFFER, &readBuf);
+	if (glReadBuffer_) glReadBuffer_(GL_COLOR_ATTACHMENT0_);
+	if (packBuf && glBindBuffer_) glBindBuffer_(GL_PIXEL_PACK_BUFFER, 0);
 	glPixelStorei_(GL_PACK_ALIGNMENT, 1);
+	glPixelStorei_(GL_PACK_ROW_LENGTH, 0);
+	glPixelStorei_(GL_PACK_SKIP_ROWS, 0);
+	glPixelStorei_(GL_PACK_SKIP_PIXELS, 0);
 	glReadPixels_(0, 0, (GLsizei) width, (GLsizei) height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+	glPixelStorei_(GL_PACK_ALIGNMENT, align);
+	glPixelStorei_(GL_PACK_ROW_LENGTH, rowLen);
+	glPixelStorei_(GL_PACK_SKIP_ROWS, skipRows);
+	glPixelStorei_(GL_PACK_SKIP_PIXELS, skipPixels);
+	if (packBuf && glBindBuffer_) glBindBuffer_(GL_PIXEL_PACK_BUFFER, (GLuint) packBuf);
+	if (readBuf && glReadBuffer_) glReadBuffer_((GLenum) readBuf);
+	glBindFramebuffer_(GL_READ_FRAMEBUFFER, (GLuint) readFb);
 	/* GL's rows go up: the top row first, as the other cores' pictures. */
 	size_t stride = (size_t) width * 4;
 	for (unsigned y = 0; y < height / 2; y++) {
@@ -100,7 +138,6 @@ void lr_gl_read(uint8_t* rgba, unsigned width, unsigned height) {
 		memcpy(b, rowBuf, stride);
 	}
 	for (size_t i = 0; i < (size_t) width * height; i++) rgba[i * 4 + 3] = 0xFF;
-	glBindFramebuffer_(GL_FRAMEBUFFER, fbo);
 }
 
 static void drop_fbo(void) {
