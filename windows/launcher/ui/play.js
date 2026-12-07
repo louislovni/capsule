@@ -627,11 +627,13 @@ const game = (() => {
   }
   new ResizeObserver(fit).observe($("playCenter"));
 
+  let reported = 0;
   function connect() {
     if (ws) return;
+    reported = 0;
     ws = new WebSocket("ws://" + location.host + "/ws/game");
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { sent = -1; sentSpeed = 0; sendKeys(); };
+    ws.onopen = () => { sent = -1; sentSpeed = 0; sendKeys(); send("x open, fx " + !!fx); };
     // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
     // lets two be on their way) - the pictures never come faster than they're drawn
     ws.onmessage = (e) => {
@@ -644,7 +646,19 @@ const game = (() => {
         const b = pending, n = waiting;
         pending = null;
         waiting = 0;
-        draw(b);
+        try {
+          draw(b);
+          if (reported < 3) {
+            reported++;
+            const r = canvas.getBoundingClientRect();
+            send("x drawn " + new DataView(b).getUint32(0, true) + "x" + new DataView(b).getUint32(4, true) + " bytes " + b.byteLength +
+              " canvas " + canvas.width + "x" + canvas.height + " shown " + Math.round(r.width) + "x" + Math.round(r.height) +
+              " fx " + !!fx + " hidden " + canvas.hidden + " display " + getComputedStyle(canvas).display +
+              (fx && fx.gl ? " glLost " + fx.gl.isContextLost() + " glErr " + fx.gl.getError() : ""));
+          }
+        } catch (err) {
+          if (reported < 20) { reported++; send("x error " + (err && err.stack || err)); }
+        }
         for (let i = 0; i < n; i++) send("a");
       });
     };

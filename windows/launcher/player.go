@@ -478,6 +478,13 @@ func (p *player) input(msg string) {
 		return v
 	}
 	switch f[0] {
+	case "x": // the page's own report (an error, its first picture drawn): capsule/coeur.log-page.txt
+		if log := os.Getenv("CAPSULE_CORE_LOG"); log != "" {
+			if fh, err := os.OpenFile(log+"-page.txt", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+				fh.WriteString(time.Now().Format("15:04:05 ") + msg[2:] + "\n")
+				fh.Close()
+			}
+		}
 	case "k":
 		p.keys.Store(uint32(n(1)) & 0xFFFF)
 	case "f":

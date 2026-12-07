@@ -357,5 +357,5 @@ function makeScreenFx(canvas) {
     gl.uniform4fv(U.lights, lightData);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
-  return { draw };
+  return { draw, gl };
 }
