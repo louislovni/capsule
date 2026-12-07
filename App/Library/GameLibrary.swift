@@ -14,7 +14,7 @@ final class GameLibrary: ObservableObject {
         tidyDocumentsRoot()
         let files = (try? FileManager.default.contentsOfDirectory(at: Storage.roms, includingPropertiesForKeys: nil)) ?? []
         games = files
-            .filter { Game.romExtensions.contains($0.pathExtension.lowercased()) }
+            .filter { Game.isGameFile($0) }
             .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
             .map { Game(romURL: $0) }
     }
@@ -27,7 +27,7 @@ final class GameLibrary: ObservableObject {
         for url in files {
             let ext = url.pathExtension.lowercased()
             let folder: URL
-            if Game.romExtensions.contains(ext) {
+            if Game.romExtensions.contains(ext) || Game.threeDSExtensions.contains(ext) {
                 folder = Storage.roms
             } else if ext == "sav" {
                 folder = Storage.saves
@@ -63,7 +63,7 @@ final class GameLibrary: ObservableObject {
             }
             let name = url.lastPathComponent
             switch url.pathExtension.lowercased() {
-            case "gba", "gb", "gbc", "nds":
+            case "gba", "gb", "gbc", "nds", "3ds", "cci", "cxi", "3dsx":
                 let destination = Storage.roms.appendingPathComponent(name)
                 if manager.fileExists(atPath: destination.path) {
                     result.skipped.append("\(name) (déjà présent)")

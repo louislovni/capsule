@@ -197,7 +197,7 @@ class GameActivity : ComponentActivity() {
                 // canvas runs on under them to the bottom edge (EmulatorSession.tallCanvas).
                 val zone = ((hPx / d) * 0.42f).coerceIn(300f, 380f) * d
                 val areaH = (hPx - zone - bottomInset).coerceAtLeast(100f * d)
-                panel = if (game.isDS) {
+                panel = if (game.hasTouch) {
                     screen.align = 2
                     "${wPx}x$hPx:${areaH.toInt()}:$topInset"
                 } else {

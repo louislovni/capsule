@@ -516,6 +516,7 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
         var firstError: String? = null
         val taken = HashSet<String>()
         for (game in library.games()) {
+            if (game.is3DS) continue // the core's own saves (core/Azahar), not a .sav: not synced yet
             val fileName = game.id + ".sav"
             val file = library.saveFile(game)
             val key = runCatching { "rom:" + library.crc32(game) }.getOrNull()?.takeIf { taken.add(it) } ?: continue

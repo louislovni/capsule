@@ -37,24 +37,33 @@ struct Game: Identifiable, Hashable {
     var hasSave: Bool { FileManager.default.fileExists(atPath: saveURL.path) }
 
     static let romExtensions: Set<String> = ["gba", "gb", "gbc", "nds"]
+    /// The 3DS's games (Azahar's core, capsule_3ds.framework): played, not hashed or synced (gigabytes; the core keeps
+    /// its own saves).
+    static let threeDSExtensions: Set<String> = ["3ds", "cci", "cxi", "3dsx"]
+    static func isGameFile(_ url: URL) -> Bool {
+        let ext = url.pathExtension.lowercased()
+        return romExtensions.contains(ext) || threeDSExtensions.contains(ext)
+    }
 
     var platformLabel: String {
         switch romURL.pathExtension.lowercased() {
         case "gb": return "Game Boy"
         case "gbc": return "Game Boy Color"
         case "nds": return "DS"
+        case "3ds", "cci", "cxi", "3dsx": return "3DS"
         default: return "GBA"
         }
     }
 
     var isDS: Bool { romURL.pathExtension.lowercased() == "nds" }
+    var is3DS: Bool { Self.threeDSExtensions.contains(romURL.pathExtension.lowercased()) }
 
     /// The creature bank knows every game here: generations 1 to 5.
     var supportsMonTools: Bool { Self.romExtensions.contains(romURL.pathExtension.lowercased()) }
 
     /// PokeDaisy's core for this game: a framework inside the app.
     var coreURL: URL? {
-        let name = isDS ? "pokedaisy_ds" : "pokedaisy_gbc"
+        let name = is3DS ? "capsule_3ds" : isDS ? "pokedaisy_ds" : "pokedaisy_gbc"
         return Bundle.main.privateFrameworksURL?
             .appendingPathComponent("\(name).framework", isDirectory: true)
             .appendingPathComponent(name)

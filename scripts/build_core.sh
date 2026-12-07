@@ -86,6 +86,35 @@ ios)
 PLIST
 		ls -l "$dir/$name"
 	done
+	# The 3DS core (Azahar, .github/workflows/core3ds.yml's release core-3ds) as one more framework, when there is one.
+	name=capsule_3ds
+	dir="$FRAMEWORKS/$name.framework"
+	mkdir -p "$dir"
+	if curl -fsSL "https://github.com/louislovni/capsule/releases/download/core-3ds/azahar_libretro_ios.dylib" -o "$dir/$name"; then
+		install_name_tool -id "@rpath/$name.framework/$name" "$dir/$name"
+		cat > "$dir/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleExecutable</key><string>$name</string>
+	<key>CFBundleIdentifier</key><string>app.capsule.gba.capsule-3ds</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>$name</string>
+	<key>CFBundlePackageType</key><string>FMWK</string>
+	<key>CFBundleShortVersionString</key><string>1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>MinimumOSVersion</key><string>16.0</string>
+	<key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+</dict>
+</plist>
+PLIST
+		ls -l "$dir/$name"
+	else
+		rm -rf "$dir"
+		echo "no 3DS core yet (release core-3ds)"
+	fi
 	ls -l "$OUT/libcapsulecore.a"
 	;;
 android)

@@ -11,6 +11,9 @@ import java.util.zip.ZipInputStream
 /** A game in the library: its ROM in the app's own folder, its battery save beside it in saves/. */
 data class Game(val file: File, val title: String, val console: String, val sha1: String) {
     val isDS get() = console == "NDS"
+    /** A 3DS game (Azahar's core, libcapsule_3ds.so): two screens, the lower one touched, as a DS's. */
+    val is3DS get() = console == "3DS"
+    val hasTouch get() = isDS || is3DS
     val id get() = file.nameWithoutExtension
 }
 
@@ -67,6 +70,8 @@ class GameLibrary(private val context: Context) {
             .sortedBy { it.title.lowercase() }
 
     private fun describe(file: File): Game {
+        if (file.extension.lowercase() in THREE_DS)
+            return Game(file, file.nameWithoutExtension.replace('_', ' '), "3DS", "3ds-${file.length()}-${file.lastModified()}")
         val shaFile = File(file.parentFile, "." + file.name + ".sha1")
         val sha = if (shaFile.exists() && shaFile.lastModified() >= file.lastModified()) shaFile.readText().trim()
         else sha1(file).also { runCatching { shaFile.writeText(it) } }
@@ -141,7 +146,9 @@ class GameLibrary(private val context: Context) {
     }
 
     companion object {
-        val ROM_EXTENSIONS = setOf("gba", "gb", "gbc", "nds")
+        val ROM_EXTENSIONS = setOf("gba", "gb", "gbc", "nds", "3ds", "cci", "cxi", "3dsx")
+        /** A 3DS game: gigabytes, not hashed (its name and size stand for it). */
+        val THREE_DS = setOf("3ds", "cci", "cxi", "3dsx")
 
         fun sha1(file: File): String {
             val md = MessageDigest.getInstance("SHA-1")

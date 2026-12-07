@@ -148,7 +148,11 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
 
     private fun corePath(): String {
         val dir = context.applicationInfo.nativeLibraryDir
-        return File(dir, if (game.isDS) "libpokedaisy_ds_libretro.so" else "libpokedaisy_gbc_libretro.so").path
+        return File(dir, when {
+            game.is3DS -> "libcapsule_3ds.so" // Azahar's (.github/workflows/core3ds.yml)
+            game.isDS -> "libpokedaisy_ds_libretro.so"
+            else -> "libpokedaisy_gbc_libretro.so"
+        }).path
     }
 
     private fun run() {

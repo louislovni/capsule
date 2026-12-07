@@ -114,7 +114,7 @@ final class EmulatorSession: ObservableObject {
     /// controls, and the rows its HUD keeps to (the part clear of the status bar and controls).
     /// The frontend shows its bottom part, down to the screen's bottom edge. Pixels.
     var tallCanvas: (height: CGFloat, hudTop: CGFloat, hudBottom: CGFloat)? {
-        guard !game.isDS, !landscape, let area = pictureArea, let full = screenHeight, full > area.height + 1 else {
+        guard !game.isDS, !game.is3DS, !landscape, let area = pictureArea, let full = screenHeight, full > area.height + 1 else {
             return nil
         }
         let isGBA = game.romURL.pathExtension.lowercased() == "gba"

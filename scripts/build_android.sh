@@ -14,6 +14,16 @@ CODE="${2:-2000}"
 
 sh "$ROOT/scripts/build_core.sh" android
 
+# The 3DS core (Azahar, .github/workflows/core3ds.yml's release core-3ds), packed beside the others when there is one.
+JNI="$ROOT/android/app/src/main/jniLibs/arm64-v8a"
+mkdir -p "$JNI"
+if curl -fsSL "https://github.com/louislovni/capsule/releases/download/core-3ds/azahar_libretro_android_arm64.so" -o "$JNI/libcapsule_3ds.so"; then
+	ls -l "$JNI/libcapsule_3ds.so"
+else
+	rm -f "$JNI/libcapsule_3ds.so"
+	echo "no 3DS core yet (release core-3ds)"
+fi
+
 rm -f "$ROOT/android/keystore.properties"
 if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
 	printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ROOT/android/capsule-android.p12"

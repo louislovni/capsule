@@ -20,3 +20,4 @@ android/capsule-android.p12
 *.jks
 *.keystore
 windows/launcher/launcher
+android/app/src/main/jniLibs/
