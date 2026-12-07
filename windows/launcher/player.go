@@ -418,9 +418,6 @@ func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32) {
 	}
 	p.frame = f
 	p.frameNo++
-	if p.frameNo%600 == 1 {
-		dumpSent(w, h, f[8:8+w*h*4])
-	}
 	p.cond.Broadcast()
 	p.mu.Unlock()
 }
@@ -599,20 +596,6 @@ func sendMap(core gameCore, buf []uint32, sum uint64, to func([]byte)) ([]uint32
 		to(out.Bytes())
 	}
 	return buf, s
-}
-
-// dumpSent: now and then, the picture the page is sent (capsule/coeur.log-envoi.ppm, next to the cores' log).
-func dumpSent(w, h int, px []byte) {
-	log := os.Getenv("CAPSULE_CORE_LOG")
-	if log == "" {
-		return
-	}
-	out := make([]byte, 0, 32+w*h*3)
-	out = append(out, []byte("P6\n"+strconv.Itoa(w)+" "+strconv.Itoa(h)+"\n255\n")...)
-	for i := 0; i+3 < len(px); i += 4 {
-		out = append(out, px[i], px[i+1], px[i+2])
-	}
-	os.WriteFile(log+"-envoi.ppm", out, 0o644)
 }
 
 // pageLog: a line of the page's report, next to the cores' log.
