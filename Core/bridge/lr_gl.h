@@ -18,8 +18,6 @@ extern "C" {
  * RETRO_HW_CONTEXT_OPENGL_CORE). */
 int lr_gl_context_type(void);
 /* A context and a framebuffer of [w] x [h] (the core's largest picture): false when the device has no GPU for it. */
-/* The current context's version, major * 10 + minor. */
-int lr_gl_version(void);
 bool lr_gl_create(int width, int height);
 void lr_gl_make_current(void);
 /* Not current on this thread any more (the frames may run on another: a context is current on one thread at a time). */

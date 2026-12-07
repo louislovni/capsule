@@ -422,6 +422,16 @@ static void dump_picture(const uint8_t* rgba, unsigned width, unsigned height) {
 	fclose(f);
 }
 
+/* The context's OpenGL (ES) version, as major * 10 + minor (0: none current). */
+static int lr_gl_version(void) {
+	void (*get)(unsigned, int*) = (void (*)(unsigned, int*)) lr_gl_proc("glGetIntegerv");
+	if (!get) return 0;
+	int major = 0, minor = 0;
+	get(0x821B /* GL_MAJOR_VERSION */, &major);
+	get(0x821C /* GL_MINOR_VERSION */, &minor);
+	return major * 10 + minor;
+}
+
 static uintptr_t hw_framebuffer(void) { return lr_gl_framebuffer(); }
 static retro_proc_address_t hw_proc(const char* name) { return (retro_proc_address_t) lr_gl_proc(name); }
 
