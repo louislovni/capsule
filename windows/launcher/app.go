@@ -100,6 +100,8 @@ func newApp(dir string, offline bool) *App {
 	relayLog.path = filepath.Join(dir, "coop", "relais.txt")
 	relayLog.Unlock()
 	a.bridge = startBridge(a.social)
+	// The cores' messages and the bridge's steps (and a crash's place): capsule/coeur.log, this session's.
+	os.Setenv("CAPSULE_CORE_LOG", filepath.Join(dir, "capsule", "coeur.log"))
 	return a
 }
 

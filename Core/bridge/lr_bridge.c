@@ -336,12 +336,70 @@ static bool load_api(const char* corePath) {
 /* libretro hands callbacks no context: one core per process. */
 static LRCore* sCore;
 
+/* CAPSULE_CORE_LOG (a file's path, the PC's capsule/coeur.log): the core's messages and the bridge's steps there too,
+ * each line written at once (a crash keeps what came before it). */
+static FILE* log_file(void) {
+	static FILE* file;
+	static bool tried;
+	if (!tried) {
+		tried = true;
+#ifdef _WIN32
+		/* (the process's environment as set after start: the CRT's copy is the start's) */
+		static char buf[1024];
+		const char* path = GetEnvironmentVariableA("CAPSULE_CORE_LOG", buf, sizeof buf) ? buf : NULL;
+#else
+		const char* path = getenv("CAPSULE_CORE_LOG");
+#endif
+		if (path && *path) file = u8_fopen(path, "w");
+	}
+	return file;
+}
+
+static void bridge_log(const char* fmt, ...) {
+	FILE* file = log_file();
+	if (!file) return;
+	va_list args;
+	va_start(args, fmt);
+	fputs("[capsule] ", file);
+	vfprintf(file, fmt, args);
+	fputc('\n', file);
+	fflush(file);
+	va_end(args);
+}
+
+#ifdef _WIN32
+/* A crash in a core: its code and where (module + offset), into the log before the process goes. */
+static LONG CALLBACK crash_log(EXCEPTION_POINTERS* info) {
+	DWORD code = info->ExceptionRecord->ExceptionCode;
+	if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_STACK_OVERFLOW &&
+	    code != EXCEPTION_INT_DIVIDE_BY_ZERO && code != 0xC0000409 /* stack buffer overrun / abort */) {
+		return EXCEPTION_CONTINUE_SEARCH;
+	}
+	void* at = info->ExceptionRecord->ExceptionAddress;
+	HMODULE module = NULL;
+	char name[MAX_PATH] = "?";
+	if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR) at, &module))
+		GetModuleFileNameA(module, name, sizeof name);
+	bridge_log("exception 0x%08lx at %p (%s +0x%llx)", (unsigned long) code, at, name,
+	           (unsigned long long) ((uintptr_t) at - (uintptr_t) module));
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 static void core_log(enum retro_log_level level, const char* fmt, ...) {
 	if (level < RETRO_LOG_INFO) {
 		return;
 	}
 	va_list args;
 	va_start(args, fmt);
+	FILE* file = log_file();
+	if (file) {
+		va_list copy;
+		va_copy(copy, args);
+		vfprintf(file, fmt, copy);
+		fflush(file);
+		va_end(copy);
+	}
 	vfprintf(stderr, fmt, args);
 	va_end(args);
 }
@@ -412,12 +470,15 @@ static bool environment(unsigned cmd, void* data) {
 		struct retro_hw_render_callback* hw = data;
 		const bool same = (int) hw->context_type == lr_gl_context_type() ||
 		                  (hw->context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION && lr_gl_context_type() == RETRO_HW_CONTEXT_OPENGLES3);
+		bridge_log("the core asks for a GPU: type %d (this platform's: %d)", (int) hw->context_type, lr_gl_context_type());
 		if (!core || !same) {
 			return false;
 		}
 		if (!core->hw && !lr_gl_create(MAX_WIDTH, MAX_HEIGHT)) {
+			bridge_log("no GPU context");
 			return false;
 		}
+		bridge_log("GPU context made");
 		core->hw = true;
 		hw->get_current_framebuffer = hw_framebuffer;
 		hw->get_proc_address = hw_proc;
@@ -442,6 +503,9 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 		return; /* a duplicate frame: keep the last one */
 	}
 	if (data == RETRO_HW_FRAME_BUFFER_VALID) { /* drawn on the GPU: read back */
+		static bool first = true;
+		if (first) bridge_log("first GPU frame %ux%u", width, height);
+		first = false;
 		if (width > MAX_WIDTH) width = MAX_WIDTH;
 		if (height > MAX_HEIGHT) height = MAX_HEIGHT;
 		if (core->hw && !core->hideVideo) {
@@ -684,6 +748,13 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	}
 
 	sCore = core;
+#ifdef _WIN32
+	static bool handler;
+	if (!handler && log_file()) {
+		handler = true;
+		AddVectoredExceptionHandler(1, crash_log);
+	}
+#endif
 	api.set_environment(environment);
 	api.set_video_refresh(video_refresh);
 	api.set_audio_sample(audio_sample);
@@ -693,7 +764,11 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	api.init();
 
 	struct retro_game_info info = { romPath, wantsPath ? NULL : core->rom, wantsPath ? 0 : core->romSize, NULL };
-	if (!api.load_game(&info)) {
+	bridge_log("core %s (%s %s), game %s, %zu bytes", corePath, system.library_name ? system.library_name : "?",
+	           system.library_version ? system.library_version : "", romPath, core->romSize);
+	const bool loaded = api.load_game(&info);
+	bridge_log("load_game: %s", loaded ? "yes" : "no");
+	if (!loaded) {
 		set_error("the core refused the ROM (%zu bytes)", core->romSize);
 		api.deinit();
 		sCore = NULL;
@@ -703,7 +778,9 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	api.set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
 	if (core->hw && core->hwRender.context_reset) { /* the GPU's context is the core's now */
 		lr_gl_make_current();
+		bridge_log("context_reset");
 		core->hwRender.context_reset();
+		bridge_log("context_reset done");
 		lr_gl_release(); /* the frames may run on another thread: each takes it (lr_run_frame_hidden) */
 	}
 
