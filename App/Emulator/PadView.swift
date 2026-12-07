@@ -5,6 +5,25 @@ import UIKit
 /// contributes its keys, so holding a direction while pressing A or B just works.
 final class PadView: UIView {
     var onKeys: ((UInt32) -> Void)?
+    /// A 3DS game: the round pad is its circle pad, where the thumb is (-1...1, y down), instead of directions.
+    var onStick: ((CGFloat, CGFloat) -> Void)?
+    private var stick = CGPoint.zero
+
+    /// A 3DS game: the circle pad (a knob that follows the thumb) and ZL / ZR (shown on a 3DS game only).
+    var is3DS = false {
+        didSet {
+            guard is3DS != oldValue else { return }
+            for key in [PadKey.l2, PadKey.r2] {
+                if let label = button(key) {
+                    label.isHidden = !is3DS
+                    glass(for: label)?.isHidden = !is3DS
+                }
+            }
+            for chevron in chevrons { chevron.isHidden = is3DS }
+            if !is3DS, stick != .zero { stick = .zero; onStick?(0, 0) }
+            setNeedsLayout()
+        }
+    }
 
     /// L and R can be hidden; PokeDaisy's companion uses them on every console, so they show by default.
     var showsShoulders = true {
@@ -183,7 +202,7 @@ final class PadView: UIView {
         // X opens the assistant (the core asks the app for it), Y PokeDaisy's quick menu.
         let specs: [(String, UInt32)] = [
             ("A", PadKey.a), ("B", PadKey.b), ("X", PadKey.x), ("Y", PadKey.y), ("L", PadKey.l), ("R", PadKey.r),
-            ("START", PadKey.start), ("SELECT", PadKey.select),
+            ("START", PadKey.start), ("SELECT", PadKey.select), ("ZL", PadKey.l2), ("ZR", PadKey.r2),
         ]
         for (title, key) in specs {
             let label = UILabel()
@@ -202,6 +221,10 @@ final class PadView: UIView {
             addSubview(label)
             addGlass(under: label)
             buttons.append(PadButton(key: key, view: label))
+            if key == PadKey.l2 || key == PadKey.r2 { // ZL / ZR: a 3DS game's only
+                label.isHidden = true
+                glass(for: label)?.isHidden = true
+            }
         }
         for (title, key) in Self.shortcuts {
             let label = UILabel()
@@ -250,7 +273,8 @@ final class PadView: UIView {
             layout.apply([dpad], .dpad, skin: skin, landscape: landscape, in: bounds)
             layout.apply(views([PadKey.a, PadKey.b, PadKey.x, PadKey.y]), .faces, skin: skin, landscape: landscape, in: bounds)
             layout.apply(views([PadKey.select, PadKey.start]), .menu, skin: skin, landscape: landscape, in: bounds)
-            layout.apply(views([PadKey.l, PadKey.r]), .shoulders, skin: skin, landscape: landscape, in: bounds)
+            layout.apply(views(is3DS ? [PadKey.l, PadKey.r, PadKey.l2, PadKey.r2] : [PadKey.l, PadKey.r]), .shoulders,
+                         skin: skin, landscape: landscape, in: bounds)
             layout.apply(Self.shortcuts.compactMap { shortcut($0.0) }, .shortcuts, skin: skin, landscape: landscape, in: bounds)
             for item in buttons {
                 guard let pane = glass(for: item.view) else { continue }
@@ -277,6 +301,11 @@ final class PadView: UIView {
         let top: CGFloat = landscape ? 12 : 10
         button(PadKey.l)?.frame = CGRect(x: 16, y: top, width: shoulder.width, height: shoulder.height)
         button(PadKey.r)?.frame = CGRect(x: width - 16 - shoulder.width, y: top, width: shoulder.width, height: shoulder.height)
+        // A 3DS game: ZL / ZR, a smaller row under L / R
+        let trigger = CGSize(width: shoulder.width - 12, height: shoulder.height - 6)
+        let triggerY = top + shoulder.height + 6
+        button(PadKey.l2)?.frame = CGRect(x: 22, y: triggerY, width: trigger.width, height: trigger.height)
+        button(PadKey.r2)?.frame = CGRect(x: width - 22 - trigger.width, y: triggerY, width: trigger.width, height: trigger.height)
 
         let pill = CGSize(width: 76, height: 30)
         let bottom = height - pill.height - (landscape ? 18 : 10)
@@ -300,8 +329,8 @@ final class PadView: UIView {
         button(PadKey.select)?.frame = CGRect(x: width / 2 - pill.width - 10, y: bottom, width: pill.width, height: pill.height)
         button(PadKey.start)?.frame = CGRect(x: width / 2 + 10, y: bottom, width: pill.width, height: pill.height)
 
-        // The main cluster sits between the shoulder row and the bottom rows.
-        let clusterTop = top + shoulder.height + 10
+        // The main cluster sits between the shoulder row (and ZL / ZR's) and the bottom rows.
+        let clusterTop = top + shoulder.height + 10 + (is3DS ? trigger.height + 6 : 0)
         let clusterHeight = max((landscape ? bottom : lowest) - 10 - clusterTop, 80)
         let centerY = clusterTop + clusterHeight / 2
 
@@ -342,6 +371,12 @@ final class PadView: UIView {
                                          width: shoulder.width, height: shoulder.height)
         button(PadKey.r)?.frame = CGRect(x: rightX + (column - shoulder.width) / 2, y: top,
                                          width: shoulder.width, height: shoulder.height)
+        let trigger = CGSize(width: shoulder.width - 12, height: 30)
+        let triggerY = top + shoulder.height + 6
+        button(PadKey.l2)?.frame = CGRect(x: leftX + (column - trigger.width) / 2, y: triggerY,
+                                          width: trigger.width, height: trigger.height)
+        button(PadKey.r2)?.frame = CGRect(x: rightX + (column - trigger.width) / 2, y: triggerY,
+                                          width: trigger.width, height: trigger.height)
 
         // The bottom of each band: SELECT / START, and the DS shortcuts above them.
         let pillHeight: CGFloat = 28
@@ -370,7 +405,7 @@ final class PadView: UIView {
         }
 
         // The D-pad and the face buttons in the room left between the shoulders and the bottom rows.
-        let clusterTop = top + shoulder.height + 8
+        let clusterTop = top + shoulder.height + 8 + (is3DS ? trigger.height + 6 : 0)
         let clusterHeight = max(lowest - 8 - clusterTop, 80)
         let centerY = clusterTop + clusterHeight / 2
 
@@ -411,13 +446,14 @@ final class PadView: UIView {
         if currentKeys & PadKey.right != 0 { lean.x += 1 }
         if currentKeys & PadKey.up != 0 { lean.y -= 1 }
         if currentKeys & PadKey.down != 0 { lean.y += 1 }
+        if is3DS { lean = CGPoint(x: stick.x * 1.6, y: stick.y * 1.6) } // the knob where the thumb is
         let pressed = lean != .zero
-        let side: CGFloat = pressed ? 22 : 14
+        let side: CGFloat = is3DS ? size * 0.42 : pressed ? 22 : 14
         let change = {
             self.dpadThumb.bounds = CGRect(x: 0, y: 0, width: side, height: side)
             self.dpadThumb.layer.cornerRadius = side / 2
             self.dpadThumb.center = CGPoint(x: size / 2 + lean.x * size * 0.2, y: size / 2 + lean.y * size * 0.2)
-            self.dpadThumb.alpha = pressed ? 1 : 0.55
+            self.dpadThumb.alpha = self.is3DS ? (pressed ? 0.95 : 0.7) : pressed ? 1 : 0.55
         }
         if animated {
             UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.6, initialSpringVelocity: 0.4,
@@ -536,8 +572,26 @@ final class PadView: UIView {
 
     private func updateKeys() {
         var keys: UInt32 = 0
+        var newStick = CGPoint.zero
         for touch in activeTouches {
-            keys |= self.keys(at: touch.location(in: self))
+            let point = touch.location(in: self)
+            if is3DS, dpad.frame.insetBy(dx: -18, dy: -18).contains(point) {
+                // the circle pad: how far from the middle, up to its rim
+                let reach = dpad.frame.width * 0.4
+                var x = (point.x - dpad.frame.midX) / reach
+                var y = (point.y - dpad.frame.midY) / reach
+                let length = hypot(x, y)
+                if length > 1 { x /= length; y /= length }
+                newStick = CGPoint(x: x, y: y)
+                continue
+            }
+            keys |= self.keys(at: point)
+        }
+        if is3DS, newStick != stick {
+            if stick == .zero, newStick != .zero { feedback.impactOccurred() }
+            stick = newStick
+            onStick?(stick.x, stick.y)
+            layoutDpad(animated: false)
         }
         guard keys != currentKeys else { return }
         if keys & ~currentKeys != 0 {
@@ -569,14 +623,18 @@ final class PadView: UIView {
 struct PadRepresentable: UIViewRepresentable {
     var showsShoulders = true
     var isDS = false
+    var is3DS = false
     var pictureAspect: CGFloat = 1.5
     var showsShortcuts = true
     var lightBackdrop = false
     let onKeys: (UInt32) -> Void
+    var onStick: ((CGFloat, CGFloat) -> Void)?
 
     func makeUIView(context: Context) -> PadView {
         let view = PadView()
         view.onKeys = onKeys
+        view.onStick = onStick
+        view.is3DS = is3DS
         view.showsShoulders = showsShoulders
         view.showsShortcuts = showsShortcuts
         view.lightBackdrop = lightBackdrop
@@ -587,6 +645,8 @@ struct PadRepresentable: UIViewRepresentable {
 
     func updateUIView(_ uiView: PadView, context: Context) {
         uiView.onKeys = onKeys
+        uiView.onStick = onStick
+        uiView.is3DS = is3DS
         uiView.showsShoulders = showsShoulders
         uiView.showsShortcuts = showsShortcuts
         uiView.lightBackdrop = lightBackdrop

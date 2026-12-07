@@ -334,6 +334,13 @@ final class EmulatorSession: ObservableObject {
     }
 
     private var controllerSticks: (Float, Float, Float, Float) = (0, 0, 0, 0)
+    private var touchStick: (Float, Float) = (0, 0)
+
+    /// The on-screen circle pad (a 3DS game), -1...1, y down.
+    func setTouchStick(_ x: CGFloat, _ y: CGFloat) {
+        touchStick = (Float(x), Float(y))
+        sendKeys()
+    }
 
     /// A Bluetooth controller's sticks (a 3DS game: the circle pad and the C-stick), -1...1, y down.
     func setControllerSticks(_ lx: Float, _ ly: Float, _ rx: Float, _ ry: Float) {
@@ -351,7 +358,10 @@ final class EmulatorSession: ObservableObject {
         let dirs = PadKey.up | PadKey.down | PadKey.left | PadKey.right
         let held = touchKeys & dirs
         var x = controllerSticks.0, y = controllerSticks.1
-        if held != 0 {
+        if touchStick.0 != 0 || touchStick.1 != 0 {
+            x = touchStick.0
+            y = touchStick.1
+        } else if held != 0 {
             x = (held & PadKey.right != 0 ? 1 : 0) - (held & PadKey.left != 0 ? 1 : 0)
             y = (held & PadKey.down != 0 ? 1 : 0) - (held & PadKey.up != 0 ? 1 : 0)
             if x != 0 && y != 0 { x *= 0.7071; y *= 0.7071 }

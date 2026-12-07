@@ -53,9 +53,9 @@ struct GameView: View {
                 if isLandscape {
                     landscapeLayout(bandsBeside: picturesLeavesBands(geometry), band: bandWidth(geometry))
                 } else if skin == .capsule {
-                    capsuleLayout(pictureArea: pictureArea, screenHeight: screenHeight)
+                    capsuleLayout(pictureArea: pictureArea, screenHeight: screenHeight, topInset: topInset)
                 } else {
-                    portraitLayout(pictureArea: pictureArea, screenHeight: screenHeight)
+                    portraitLayout(pictureArea: pictureArea, screenHeight: screenHeight, topInset: topInset)
                 }
             }
             .onAppear {
@@ -211,8 +211,10 @@ struct GameView: View {
     }
 
     /// Upright with the Capsule skin: the picture in the black on top, the card below it.
-    private func capsuleLayout(pictureArea: CGSize, screenHeight: CGFloat) -> some View {
-        VStack(spacing: Self.cardGap) {
+    private func capsuleLayout(pictureArea: CGSize, screenHeight: CGFloat, topInset: CGFloat) -> some View {
+        // A 3DS game: its top screen below the Dynamic Island (its picture is tall: it would start under it)
+        let clear = session.game.is3DS ? topInset : 0
+        return VStack(spacing: Self.cardGap) {
             Group {
                 if session.loadFailed {
                     loadFailure
@@ -220,7 +222,8 @@ struct GameView: View {
                     screen
                 }
             }
-            .frame(width: pictureArea.width, height: pictureArea.height)
+            .frame(width: pictureArea.width, height: max(pictureArea.height - clear, 100))
+            .padding(.top, clear)
             .clipped()
             CapsuleCard(session: session,
                         showsControls: !session.loadFailed && gamepad.controllerName == nil,
@@ -264,7 +267,7 @@ struct GameView: View {
     /// Upright: the picture from the top, its HUD and the player in the part clear of the
     /// controls (PokeDaisy is told that part); a DS game's EXPAND runs on under the controls to
     /// the screen's bottom edge. The controls lie over it on a shade that darkens downwards.
-    private func portraitLayout(pictureArea: CGSize, screenHeight: CGFloat) -> some View {
+    private func portraitLayout(pictureArea: CGSize, screenHeight: CGFloat, topInset: CGFloat) -> some View {
         // The controls set the layout (the clear part, then their zone, within the screen); the
         // picture lies behind as a background, so its height (the whole screen) can't push them out.
         VStack(spacing: 0) {
@@ -320,6 +323,12 @@ struct GameView: View {
                     screen
                         .frame(width: pictureArea.width, height: points)
                         .frame(width: pictureArea.width, height: screenHeight, alignment: .bottom)
+                } else if session.game.is3DS {
+                    // A 3DS game: both screens between the Dynamic Island and the controls
+                    screen
+                        .frame(width: pictureArea.width, height: max(pictureArea.height - topInset - 4, 100), alignment: .top)
+                        .padding(.top, topInset + 4)
+                        .frame(width: pictureArea.width, height: screenHeight, alignment: .top)
                 } else {
                     screen
                         .frame(width: pictureArea.width,
@@ -371,10 +380,10 @@ struct GameView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea()
                 if gamepad.controllerName == nil {
-                    PadRepresentable(isDS: session.game.isDS, pictureAspect: session.screenAspect,
+                    PadRepresentable(isDS: session.game.isDS, is3DS: session.game.is3DS, pictureAspect: session.screenAspect,
                                      showsShortcuts: false, lightBackdrop: cards, onKeys: { [weak session] keys in
                         session?.setKeys(keys)
-                    })
+                    }, onStick: { [weak session] x, y in session?.setTouchStick(x, y) })
                     .ignoresSafeArea(edges: bandsBeside ? .all : .vertical)
                 }
             }
@@ -461,10 +470,10 @@ struct GameView: View {
 
     /// Upright, the DS shortcuts are on the wheel.
     private var portraitPad: some View {
-        PadRepresentable(isDS: session.game.isDS, pictureAspect: session.screenAspect, showsShortcuts: false,
-                         onKeys: { [weak session] keys in
+        PadRepresentable(isDS: session.game.isDS, is3DS: session.game.is3DS, pictureAspect: session.screenAspect,
+                         showsShortcuts: false, onKeys: { [weak session] keys in
             session?.setKeys(keys)
-        })
+        }, onStick: { [weak session] x, y in session?.setTouchStick(x, y) })
     }
 
     // MARK: - Pieces
