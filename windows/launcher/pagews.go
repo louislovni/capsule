@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 type pageConn struct {
@@ -48,6 +49,10 @@ func pageAccept(w http.ResponseWriter, r *http.Request) (*pageConn, error) {
 }
 
 func (ws *pageConn) write(opcode byte, payload []byte) error {
+	if opcode == 0x1 && !utf8.Valid(payload) {
+		// a text frame must be UTF-8: the page's browser drops the whole connection otherwise (1006, no pictures)
+		payload = []byte(strings.ToValidUTF8(string(payload), "?"))
+	}
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
 	var hdr [10]byte

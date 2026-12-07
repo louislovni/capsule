@@ -597,6 +597,11 @@ func (a *App) handler() http.Handler {
 			return
 		}
 		defer ws.close()
+		defer func() {
+			if v := recover(); v != nil {
+				pageLog(fmt.Sprintf("ws handler panic: %v", v))
+			}
+		}()
 		// The page says "a" for each picture it drew: no more than two on their way (a page slower than the game, its
 		// pictures queued up and it stopped answering).
 		credit := make(chan struct{}, 2)
@@ -606,6 +611,9 @@ func (a *App) handler() http.Handler {
 			for {
 				m, err := ws.read()
 				if err != nil {
+					if err != io.EOF {
+						pageLog("ws read: " + err.Error())
+					}
 					ws.close()
 					return
 				}

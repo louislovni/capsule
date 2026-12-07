@@ -159,7 +159,10 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		backupSave(sav)
 	}()
 	// JOUER ENSEMBLE (the co-op games, Origin HeartGold's DS core too): coop_pc.c on this thread, its menu in the page's panel
-	co := openCoop(dir, core, filepath.Join(dir, "roms", file), sav, p.launcherPort, p.join)
+	var co coopLink
+	if !threeDSExts[strings.ToLower(filepath.Ext(file))] { // (no co-op on the 3DS: its ROM isn't one coop_pc.c reads)
+		co = openCoop(dir, core, filepath.Join(dir, "roms", file), sav, p.launcherPort, p.join)
+	}
 	if co != nil {
 		defer co.end() // before the core goes (deferred calls run last first)
 	}
