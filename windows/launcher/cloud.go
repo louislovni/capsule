@@ -3,11 +3,13 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -330,8 +332,9 @@ func (s store) download(d doc) ([]byte, error) {
 
 var romExts = map[string]bool{".gba": true, ".gb": true, ".gbc": true, ".nds": true}
 
-// The 3DS's games (Azahar's core, capsule_3ds.dll): played, but not hashed or keyed for the cloud (gigabytes each; their
-// saves are the core's own, in saves/pokedaisy/Azahar).
+// The 3DS's games (Azahar's core, capsule_3ds.dll): gigabytes each, not hashed: keyed by their title ID (the ROM's
+// header), "rom:3DS" + 16 hex digits. Their save is the bridge's pack of Azahar's save folder (Core/bridge/lr_3ds_save.c)
+// in saves/Game.sav, synced as the others.
 var threeDSExts = map[string]bool{".3ds": true, ".cci": true, ".cxi": true, ".3dsx": true}
 
 // isGame: a file in roms/ the library lists.
@@ -353,6 +356,13 @@ func romKeys(dir string) map[string]string {
 	for _, e := range entries {
 		ext := strings.ToLower(filepath.Ext(e.Name()))
 		info, err := e.Info()
+		if !e.IsDir() && err == nil && threeDSExts[ext] {
+			if title := threeDSTitle(filepath.Join(dir, "roms", e.Name())); title != "" && !taken["rom:3DS"+title] {
+				taken["rom:3DS"+title] = true
+				keys[strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))+".sav"] = "rom:3DS" + title
+			}
+			continue
+		}
 		if e.IsDir() || !romExts[ext] || err != nil {
 			continue
 		}
@@ -884,3 +894,36 @@ func syncSavesWith(dir string, account *Account, pushOnly bool) (string, error) 
 }
 
 func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+// threeDSTitle: a 3DS ROM's title ID (16 upper-case hex digits) from its header: a cart image's (NCSD) first partition,
+// or a .cxi's own NCCH; "" for none (.3dsx).
+func threeDSTitle(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	head := make([]byte, 0x200)
+	if _, err := io.ReadFull(f, head); err != nil {
+		return ""
+	}
+	var ncch int64 = -1
+	switch string(head[0x100:0x104]) {
+	case "NCSD":
+		ncch = int64(binary.LittleEndian.Uint32(head[0x120:])) * 0x200
+	case "NCCH":
+		ncch = 0
+	}
+	if ncch < 0 {
+		return ""
+	}
+	n := make([]byte, 0x200)
+	if _, err := f.ReadAt(n, ncch); err != nil || string(n[0x100:0x104]) != "NCCH" {
+		return ""
+	}
+	id := binary.LittleEndian.Uint64(n[0x118:])
+	if id == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%016X", id)
+}

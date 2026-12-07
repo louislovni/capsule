@@ -2,6 +2,7 @@
 #include "lr_bridge.h"
 #include "lr_gl.h"
 #include "lr_vk.h"
+#include "lr_3ds_save.h"
 
 #include "libretro.h"
 
@@ -26,6 +27,8 @@ struct LRCore {
 	size_t romSize;
 	char* savePath;
 	char* dataDir;
+	uint64_t title3ds; /* a 3DS game (Azahar): its title, its save folder packed into savePath (lr_3ds_save.c) */
+	char* user3ds;
 	char* panel;
 	bool variablesChanged; /* the panel changed: the core reads its options again */
 	uint8_t* lastSave; /* what the battery save file holds */
@@ -753,6 +756,7 @@ static void free_core(LRCore* core) {
 	free(core->rom);
 	free(core->savePath);
 	free(core->dataDir);
+	free(core->user3ds);
 	free(core->panel);
 	free(core->lastSave);
 	free(core->rgba);
@@ -834,6 +838,17 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	api.set_input_state(input_state);
 	api.init();
 
+	/* A 3DS game: its save (one file, the apps' sync) back into Azahar's folder before it starts */
+	if (system.library_name && !strncmp(system.library_name, "Azahar", 6) && core->savePath && core->dataDir &&
+	    lr3ds_title(romPath, &core->title3ds)) {
+		size_t n = strlen(core->dataDir) + 16;
+		core->user3ds = malloc(n);
+		if (core->user3ds) {
+			snprintf(core->user3ds, n, "%s/Azahar", core->dataDir);
+			lr3ds_restore(core->user3ds, core->title3ds, core->savePath);
+			bridge_log("3DS save: title %016llx", (unsigned long long) core->title3ds);
+		}
+	}
 	struct retro_game_info info = { romPath, wantsPath ? NULL : core->rom, wantsPath ? 0 : core->romSize, NULL };
 	bridge_log("core %s (%s %s), game %s, %zu bytes", corePath, system.library_name ? system.library_name : "?",
 	           system.library_version ? system.library_version : "", romPath, core->romSize);
@@ -1037,6 +1052,9 @@ size_t lr_audio_queued(const LRCore* core) {
 bool lr_flush_save(LRCore* core) {
 	if (!core || core != sCore || !core->savePath) {
 		return false;
+	}
+	if (core->user3ds) {
+		return lr3ds_flush(core->user3ds, core->title3ds, core->savePath);
 	}
 	uint8_t* sram = api.get_memory_data(RETRO_MEMORY_SAVE_RAM);
 	size_t size = api.get_memory_size(RETRO_MEMORY_SAVE_RAM);

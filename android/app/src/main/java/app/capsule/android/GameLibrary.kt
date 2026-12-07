@@ -150,6 +150,26 @@ class GameLibrary(private val context: Context) {
         /** A 3DS game: gigabytes, not hashed (its name and size stand for it). */
         val THREE_DS = setOf("3ds", "cci", "cxi", "3dsx")
 
+        /** A 3DS ROM's title ID (16 upper-case hex digits): a cart image's (NCSD) first partition, or a .cxi's NCCH. */
+        fun threeDSTitle(file: File): String? = runCatching {
+            java.io.RandomAccessFile(file, "r").use { f ->
+                val head = ByteArray(0x200)
+                f.readFully(head)
+                val magic = String(head, 0x100, 4, Charsets.US_ASCII)
+                val ncch = when (magic) {
+                    "NCSD" -> (java.nio.ByteBuffer.wrap(head, 0x120, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL) * 0x200
+                    "NCCH" -> 0L
+                    else -> return@use null
+                }
+                val n = ByteArray(0x200)
+                f.seek(ncch)
+                f.readFully(n)
+                if (String(n, 0x100, 4, Charsets.US_ASCII) != "NCCH") return@use null
+                val id = java.nio.ByteBuffer.wrap(n, 0x118, 8).order(java.nio.ByteOrder.LITTLE_ENDIAN).long
+                if (id == 0L) null else "%016X".format(id)
+            }
+        }.getOrNull()
+
         fun sha1(file: File): String {
             val md = MessageDigest.getInstance("SHA-1")
             file.inputStream().use { input ->

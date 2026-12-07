@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -448,5 +449,21 @@ func TestDeleteSave(t *testing.T) {
 	b.sync()
 	if !bytes.Equal(b.read("HG.sav"), save(3)) {
 		t.Fatal("b didn't get the new game")
+	}
+}
+
+func TestThreeDSKey(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "roms"), 0o755)
+	rom := make([]byte, 0x4400)
+	copy(rom[0x100:], "NCSD")
+	rom[0x120] = 0x20 // the game's partition at 0x20 * 0x200
+	copy(rom[0x4100:], "NCCH")
+	binary.LittleEndian.PutUint64(rom[0x4118:], 0x0004000000055E00)
+	os.WriteFile(filepath.Join(dir, "roms", "Pokemon Y.3ds"), rom, 0o644)
+	os.WriteFile(filepath.Join(dir, "roms", "jeu.3dsx"), []byte("3DSX"), 0o644)
+	keys := romKeys(dir)
+	if keys["Pokemon Y.sav"] != "rom:3DS0004000000055E00" || keys["jeu.sav"] != "" {
+		t.Fatalf("keys %v", keys)
 	}
 }

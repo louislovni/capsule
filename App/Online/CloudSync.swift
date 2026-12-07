@@ -523,12 +523,20 @@ final class CloudSync: ObservableObject {
     /// (UserDefaults), so a ROM is read once. The same ROM twice: the first file's save is the game's.
     private static func romKeys() -> [String: String] {
         let files = ((try? FileManager.default.contentsOfDirectory(at: Storage.roms, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? [])
-            .filter { Game.romExtensions.contains($0.pathExtension.lowercased()) }
+            .filter { Game.romExtensions.contains($0.pathExtension.lowercased()) || Game.threeDSExtensions.contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         var cache = UserDefaults.standard.dictionary(forKey: "romCRCs") as? [String: String] ?? [:]
         var keys: [String: String] = [:]
         var taken = Set<String>()
         for url in files {
+            if Game.threeDSExtensions.contains(url.pathExtension.lowercased()) {
+                // A 3DS game (gigabytes, not hashed): its title ID from the header, "rom:3DS" + 16 hex (as Capsule
+                // for Windows and Android); its save is the bridge's pack of Azahar's save folder (lr_3ds_save.c)
+                if let title = threeDSTitle(url), taken.insert("rom:3DS" + title).inserted {
+                    keys[url.deletingPathExtension().lastPathComponent + ".sav"] = "rom:3DS" + title
+                }
+                continue
+            }
             let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             let stamp = "\(url.lastPathComponent)|\(values?.fileSize ?? 0)|\(Int(values?.contentModificationDate?.timeIntervalSince1970 ?? 0))"
             var crc = cache[stamp]
@@ -544,6 +552,31 @@ final class CloudSync: ObservableObject {
         }
         UserDefaults.standard.set(cache, forKey: "romCRCs")
         return keys
+    }
+
+    /// A 3DS ROM's title ID (16 upper-case hex digits): a cart image's (NCSD) first partition, or a .cxi's own NCCH.
+    private static func threeDSTitle(_ url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        func read(_ offset: UInt64, _ count: Int) -> [UInt8]? {
+            guard (try? handle.seek(toOffset: offset)) != nil, let data = try? handle.read(upToCount: count), data.count == count else { return nil }
+            return [UInt8](data)
+        }
+        guard let head = read(0, 0x200) else { return nil }
+        let magic = String(bytes: head[0x100..<0x104], encoding: .ascii)
+        var ncch: UInt64
+        if magic == "NCSD" {
+            ncch = UInt64(head[0x120]) | UInt64(head[0x121]) << 8 | UInt64(head[0x122]) << 16 | UInt64(head[0x123]) << 24
+            ncch *= 0x200
+        } else if magic == "NCCH" {
+            ncch = 0
+        } else {
+            return nil
+        }
+        guard let n = read(ncch, 0x200), String(bytes: n[0x100..<0x104], encoding: .ascii) == "NCCH" else { return nil }
+        var id: UInt64 = 0
+        for i in (0..<8).reversed() { id = id << 8 | UInt64(n[0x118 + i]) }
+        return id == 0 ? nil : String(format: "%016llX", id)
     }
 
     /// [id]: the cloud file the pieces belong to (a history entry's "fileId"; a file's own id by default).

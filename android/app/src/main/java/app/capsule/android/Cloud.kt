@@ -516,10 +516,11 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
         var firstError: String? = null
         val taken = HashSet<String>()
         for (game in library.games()) {
-            if (game.is3DS) continue // the core's own saves (core/Azahar), not a .sav: not synced yet
             val fileName = game.id + ".sav"
             val file = library.saveFile(game)
-            val key = runCatching { "rom:" + library.crc32(game) }.getOrNull()?.takeIf { taken.add(it) } ?: continue
+            // A 3DS game: keyed by its title ID (not hashed: gigabytes), its .sav the bridge's pack of Azahar's folder
+            val key = (if (game.is3DS) GameLibrary.threeDSTitle(game.file)?.let { "rom:3DS$it" }
+                       else runCatching { "rom:" + library.crc32(game) }.getOrNull())?.takeIf { taken.add(it) } ?: continue
             try {
                 var local = file.takeIf { it.isFile && it.length() in 1 until 4_000_000 }?.readBytes()
                 // A save deleted here on purpose (SUPPRIMER LA SAUVEGARDE) goes up as an empty file: the other devices
