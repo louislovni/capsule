@@ -3,6 +3,7 @@
 #include "lr_gl.h"
 #include "lr_vk.h"
 #include "lr_3ds_save.h"
+#include "lr_3ds_assist.h"
 
 #include "libretro.h"
 
@@ -1281,6 +1282,10 @@ int lr_lights(const LRCore* core, float* out, int max) {
 }
 
 int lr_assist(LRCore* core, char* out, int cap) {
+	if (core && core->user3ds) { /* a Pokémon 3DS game: the bridge's own (lr_3ds_assist.c) */
+		return lr3ds_assist(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM), api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM),
+		                    core->user3ds, core->title3ds, out, cap);
+	}
 	if (!core || !api.pd_assist)
 		return -1;
 	return api.pd_assist(out, cap);

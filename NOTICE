@@ -53,7 +53,9 @@ pret disassemblies  -  https://github.com/pret/pokered, https://github.com/pret/
   follows their save layout and formulas.
 
 PokeAPI  -  https://github.com/PokeAPI/pokeapi
-  French names of species, moves, items and places in Core/pkcore/pk_gbdata_gen.c.
+  French names of species, moves, items and places in Core/pkcore/pk_gbdata_gen.c, and
+  the 3DS assistant's data (Gen 6 names, types, base stats) in Core/bridge/lr_3ds_data.h
+  (tools/gen_3ds_data.py).
   Copyright (c) 2013-2023 Paul Hallett and PokeAPI contributors. BSD 3-Clause
   licence: redistribution in source and binary forms is permitted provided the
   copyright notice, this list of conditions and the disclaimer are retained;
