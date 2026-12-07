@@ -442,6 +442,10 @@ static const char* core_option(const char* key) {
 	if (!strcmp(key, "citra_use_fastinterp")) return "enabled";
 	if (!strcmp(key, "citra_use_shader_jit")) return "disabled";
 #endif
+#if defined(__ANDROID__)
+	/* Azahar picks Vulkan on Android by itself; the bridge's GPU is OpenGL ES 3.2 */
+	if (!strcmp(key, "citra_graphics_api")) return "OpenGL";
+#endif
 	(void) key;
 	return NULL;
 }
