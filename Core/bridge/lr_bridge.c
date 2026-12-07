@@ -404,6 +404,24 @@ static void core_log(enum retro_log_level level, const char* fmt, ...) {
 	va_end(args);
 }
 
+/* The picture as read, next to the log (coeur-image.ppm): what the bridge hands the app. */
+static void dump_picture(const uint8_t* rgba, unsigned width, unsigned height) {
+#ifdef _WIN32
+	char buf[1024];
+	const char* log = GetEnvironmentVariableA("CAPSULE_CORE_LOG", buf, sizeof buf) ? buf : NULL;
+#else
+	const char* log = getenv("CAPSULE_CORE_LOG");
+#endif
+	if (!log || !*log) return;
+	char path[1100];
+	snprintf(path, sizeof path, "%s-image.ppm", log);
+	FILE* f = u8_fopen(path, "wb");
+	if (!f) return;
+	fprintf(f, "P6\n%u %u\n255\n", width, height);
+	for (size_t i = 0; i < (size_t) width * height; i++) fwrite(rgba + i * 4, 1, 3, f);
+	fclose(f);
+}
+
 static uintptr_t hw_framebuffer(void) { return lr_gl_framebuffer(); }
 static retro_proc_address_t hw_proc(const char* name) { return (retro_proc_address_t) lr_gl_proc(name); }
 
@@ -528,6 +546,7 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 				size_t lit = 0, n = (size_t) width * height;
 				for (size_t i = 0; i < n; i += 7) lit += (core->rgba[i * 4] | core->rgba[i * 4 + 1] | core->rgba[i * 4 + 2]) > 16;
 				bridge_log("GPU frame %u: %ux%u, %u%% not black", frames, width, height, (unsigned) (lit * 7 * 100 / (n ? n : 1)));
+				dump_picture(core->rgba, width, height);
 			}
 		}
 		return;
