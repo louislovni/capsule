@@ -55,6 +55,20 @@ func newerVersion(latest, current string) bool {
 	return false
 }
 
+// oldName: where a file in use goes aside - NAME.old, or NAME.1.old, NAME.2.old… when an earlier one is still held
+// (a Capsule or a game from before the last update, still running or stuck after a crash).
+func oldName(target string) string {
+	old := target + ".old"
+	for i := 1; i < 100; i++ {
+		os.Remove(old)
+		if _, err := os.Stat(old); os.IsNotExist(err) {
+			return old
+		}
+		old = fmt.Sprintf("%s.%d.old", target, i)
+	}
+	return old
+}
+
 // cleanOldFiles removes what an update left renamed (NAME.old) in the folder.
 func cleanOldFiles(dir string) {
 	filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -243,8 +257,7 @@ func install(dir, zipPath string) error {
 		}
 		old := ""
 		if _, err := os.Stat(target); err == nil {
-			old = target + ".old"
-			os.Remove(old)
+			old = oldName(target)
 			if err := os.Rename(target, old); err != nil {
 				os.Remove(tmp)
 				undo()
