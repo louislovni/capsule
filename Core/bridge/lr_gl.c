@@ -176,6 +176,10 @@ void lr_gl_make_current(void) {
 	if (rc && wglGetCurrentContext() != rc) wglMakeCurrent(dc, rc);
 }
 
+void lr_gl_release(void) {
+	if (rc && wglGetCurrentContext() == rc) wglMakeCurrent(NULL, NULL);
+}
+
 void lr_gl_destroy(void) {
 	if (!rc) return;
 	lr_gl_make_current();
@@ -292,6 +296,10 @@ bool lr_gl_create(int width, int height) {
 
 void lr_gl_make_current(void) {
 	if (context && eglGetCurrentContext_() != context) eglMakeCurrent_(display, surface, surface, context);
+}
+
+void lr_gl_release(void) {
+	if (context && eglGetCurrentContext_() == context) eglMakeCurrent_(display, NULL, NULL, NULL);
 }
 
 void lr_gl_destroy(void) {

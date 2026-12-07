@@ -20,6 +20,8 @@ int lr_gl_context_type(void);
 /* A context and a framebuffer of [w] x [h] (the core's largest picture): false when the device has no GPU for it. */
 bool lr_gl_create(int width, int height);
 void lr_gl_make_current(void);
+/* Not current on this thread any more (the frames may run on another: a context is current on one thread at a time). */
+void lr_gl_release(void);
 /* The framebuffer the core draws into (libretro's get_current_framebuffer). */
 uintptr_t lr_gl_framebuffer(void);
 /* A GL function by name (libretro's get_proc_address). */

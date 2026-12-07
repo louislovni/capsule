@@ -43,6 +43,10 @@ void lr_gl_make_current(void) {
 	if (context && [EAGLContext currentContext] != context) [EAGLContext setCurrentContext:context];
 }
 
+void lr_gl_release(void) {
+	if (context && [EAGLContext currentContext] == context) [EAGLContext setCurrentContext:nil];
+}
+
 uintptr_t lr_gl_framebuffer(void) { return fbo; }
 
 void lr_gl_read(uint8_t* rgba, unsigned width, unsigned height) {
@@ -83,6 +87,7 @@ void lr_gl_destroy(void) {
 int lr_gl_context_type(void) { return RETRO_HW_CONTEXT_OPENGL_CORE; }
 bool lr_gl_create(int width, int height) { (void) width, (void) height; return false; }
 void lr_gl_make_current(void) {}
+void lr_gl_release(void) {}
 uintptr_t lr_gl_framebuffer(void) { return 0; }
 void* lr_gl_proc(const char* name) { (void) name; return 0; }
 void lr_gl_read(uint8_t* rgba, unsigned width, unsigned height) { (void) rgba, (void) width, (void) height; }

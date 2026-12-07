@@ -704,6 +704,7 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	if (core->hw && core->hwRender.context_reset) { /* the GPU's context is the core's now */
 		lr_gl_make_current();
 		core->hwRender.context_reset();
+		lr_gl_release(); /* the frames may run on another thread: each takes it (lr_run_frame_hidden) */
 	}
 
 	struct retro_system_av_info av;
@@ -764,6 +765,7 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	api.run();
 	core->discardAudio = false;
 	core->hideVideo = false;
+	if (core->hw) lr_gl_release(); /* the next frame, or the game's end, may come from another thread */
 	if (atomic_exchange(&core->pointerPolled, false)) {
 		atomic_store(&core->pointerLatch, false);
 	}
