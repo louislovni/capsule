@@ -6,6 +6,18 @@ import UIKit
 /// adds its keys, so a direction and A can be held together.
 final class CapsulePadView: UIView {
     var onKeys: ((UInt32) -> Void)?
+    /// A 3DS game: the pad is its circle pad (where the thumb is, -1...1, y down), and ZL / ZR join the pills.
+    var onStick: ((CGFloat, CGFloat) -> Void)?
+    private var stick = CGPoint.zero
+    var is3DS = false {
+        didSet {
+            guard is3DS != oldValue else { return }
+            pills[4].view.isHidden = !is3DS
+            pills[5].view.isHidden = !is3DS
+            if !is3DS, stick != .zero { stick = .zero; onStick?(0, 0) }
+            setNeedsLayout()
+        }
+    }
 
     /// The card's strong colour (the A button), taken from the game's picture.
     var accent: UIColor = UIColor(red: 0.17, green: 0.27, blue: 0.21, alpha: 1) {
@@ -43,7 +55,9 @@ final class CapsulePadView: UIView {
         init(key: UInt32) { self.key = key }
     }
 
-    private let pills: [Pill] = [Pill(key: PadKey.l), Pill(key: PadKey.select), Pill(key: PadKey.start), Pill(key: PadKey.r)]
+    /// L, SELECT, START, R, then ZL and ZR (a 3DS game's only)
+    private let pills: [Pill] = [Pill(key: PadKey.l), Pill(key: PadKey.select), Pill(key: PadKey.start), Pill(key: PadKey.r),
+                                 Pill(key: PadKey.l2), Pill(key: PadKey.r2)]
 
     private var activeTouches = Set<UITouch>()
     private var layoutObserver: NSObjectProtocol?
@@ -121,7 +135,7 @@ final class CapsulePadView: UIView {
             addSubview(face.view)
         }
 
-        for (pill, title) in zip(pills, ["L", "SELECT", "START", "R"]) {
+        for (pill, title) in zip(pills, ["L", "SELECT", "START", "R", "ZL", "ZR"]) {
             pill.view.isUserInteractionEnabled = false
             pill.gradient.type = .radial
             pill.gradient.startPoint = CGPoint(x: 0.3, y: 0.2)
@@ -143,6 +157,8 @@ final class CapsulePadView: UIView {
             pill.view.accessibilityTraits = .button
             addSubview(pill.view)
         }
+        pills[4].view.isHidden = true
+        pills[5].view.isHidden = true
     }
 
     // MARK: - Layout
@@ -163,16 +179,19 @@ final class CapsulePadView: UIView {
             layout.apply([pad], .dpad, skin: "capsule", landscape: landscape, in: bounds)
             layout.apply(faces.map(\.view), .faces, skin: "capsule", landscape: landscape, in: bounds)
             layout.apply([pills[1].view, pills[2].view], .menu, skin: "capsule", landscape: landscape, in: bounds)
-            layout.apply([pills[0].view, pills[3].view], .shoulders, skin: "capsule", landscape: landscape, in: bounds)
+            layout.apply(is3DS ? [pills[0].view, pills[3].view, pills[4].view, pills[5].view] : [pills[0].view, pills[3].view],
+                         .shoulders, skin: "capsule", landscape: landscape, in: bounds)
         }
 
         // The pills along the bottom.
         let pillHeight: CGFloat = 40
         let pillY = height - pillHeight
-        let widths: [CGFloat] = [64, 92, 92, 64]
-        let gap: CGFloat = 10
-        var x = (width - widths.reduce(0, +) - gap * 3) / 2
-        for (pill, w) in zip(pills, widths) {
+        // (a 3DS game: ZL L SELECT START R ZR)
+        let row: [Pill] = is3DS ? [pills[4], pills[0], pills[1], pills[2], pills[3], pills[5]] : Array(pills[0..<4])
+        let widths: [CGFloat] = is3DS ? [46, 46, 80, 80, 46, 46] : [64, 92, 92, 64]
+        let gap: CGFloat = is3DS ? 7 : 10
+        var x = (width - widths.reduce(0, +) - gap * CGFloat(widths.count - 1)) / 2
+        for (pill, w) in zip(row, widths) {
             pill.view.bounds = CGRect(x: 0, y: 0, width: w, height: pillHeight)
             pill.view.center = CGPoint(x: x + w / 2, y: pillY + pillHeight / 2)
             pill.gradient.frame = pill.view.bounds
@@ -254,7 +273,7 @@ final class CapsulePadView: UIView {
             return true
         }
         return faces.contains { $0.view.frame.insetBy(dx: -8, dy: -8).contains(point) }
-            || pills.contains { $0.view.frame.insetBy(dx: -4, dy: -6).contains(point) }
+            || pills.contains { !$0.view.isHidden && $0.view.frame.insetBy(dx: -4, dy: -6).contains(point) }
     }
 
     /// The group under a point, for the editor.
@@ -332,7 +351,7 @@ final class CapsulePadView: UIView {
         if let face = best?.0 {
             return (face.key, nil)
         }
-        for pill in pills where pill.view.frame.insetBy(dx: -4, dy: -6).contains(point) {
+        for pill in pills where !pill.view.isHidden && pill.view.frame.insetBy(dx: -4, dy: -6).contains(point) {
             return (pill.key, nil)
         }
         return (0, nil)
@@ -341,12 +360,27 @@ final class CapsulePadView: UIView {
     private func updateKeys() {
         var keys: UInt32 = 0
         var dot: (Int, Int)?
+        var newStick = CGPoint.zero
         for touch in activeTouches {
-            let (k, d) = self.keys(at: touch.location(in: self))
-            keys |= k
+            let point = touch.location(in: self)
+            let (k, d) = self.keys(at: point)
             if let d = d {
                 dot = d
+                if is3DS { // the circle pad: how far from the middle, up to the pad's edge
+                    let reach = pad.frame.width * 0.42
+                    var x = (point.x - pad.frame.midX) / reach
+                    var y = (point.y - pad.frame.midY) / reach
+                    let length = hypot(x, y)
+                    if length > 1 { x /= length; y /= length }
+                    newStick = CGPoint(x: x, y: y)
+                    continue
+                }
             }
+            keys |= k
+        }
+        if is3DS, newStick != stick {
+            stick = newStick
+            onStick?(stick.x, stick.y)
         }
         if dot?.0 != litDot?.0 || dot?.1 != litDot?.1 {
             if dot != nil, litDot == nil {
@@ -427,17 +461,23 @@ final class CapsulePadView: UIView {
 
 struct CapsulePadRepresentable: UIViewRepresentable {
     var accent: UIColor
+    var is3DS = false
+    var onStick: ((CGFloat, CGFloat) -> Void)?
     let onKeys: (UInt32) -> Void
 
     func makeUIView(context: Context) -> CapsulePadView {
         let view = CapsulePadView()
         view.onKeys = onKeys
+        view.onStick = onStick
+        view.is3DS = is3DS
         view.accent = accent
         return view
     }
 
     func updateUIView(_ uiView: CapsulePadView, context: Context) {
         uiView.onKeys = onKeys
+        uiView.onStick = onStick
+        uiView.is3DS = is3DS
         if uiView.accent != accent {
             uiView.accent = accent
         }

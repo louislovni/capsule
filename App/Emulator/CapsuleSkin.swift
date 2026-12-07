@@ -260,7 +260,8 @@ struct TintedPad: View {
     let session: EmulatorSession
 
     var body: some View {
-        CapsulePadRepresentable(accent: CardColors.accent(tint.value)) { [weak session] keys in
+        CapsulePadRepresentable(accent: CardColors.accent(tint.value), is3DS: session.game.is3DS,
+                                onStick: { [weak session] x, y in session?.setTouchStick(x, y) }) { [weak session] keys in
             session?.setKeys(keys)
         }
     }
