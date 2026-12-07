@@ -1,6 +1,7 @@
 /* lr_bridge: host for the PokeDaisy libretro core. See lr_bridge.h. GPL v3. */
 #include "lr_bridge.h"
 #include "lr_gl.h"
+#include "lr_vk.h"
 
 #include "libretro.h"
 
@@ -54,6 +55,7 @@ struct LRCore {
 
 	/* A core drawing with the GPU (the 3DS's): lr_gl's context, its callbacks, and whether a frame is to read back. */
 	bool hw;
+	bool vk; /* drawn with Vulkan (lr_vk.c): the 3DS core on iOS */
 	struct retro_hw_render_callback hwRender;
 };
 
@@ -418,8 +420,21 @@ static int lr_gl_version(void) {
 static uintptr_t hw_framebuffer(void) { return lr_gl_framebuffer(); }
 static retro_proc_address_t hw_proc(const char* name) { return (retro_proc_address_t) lr_gl_proc(name); }
 
+/* Vulkan rather than OpenGL: on iOS (no desktop OpenGL there; MoltenVK), and for the tests with CAPSULE_VULKAN set. */
+static bool prefer_vulkan(void) {
+#if defined(__APPLE__)
+	return true;
+#elif defined(_WIN32)
+	return false;
+#else
+	const char* v = getenv("CAPSULE_VULKAN");
+	return v && *v && *v != '0';
+#endif
+}
+
 /* The 3DS core's options (Azahar's "citra_" keys) Capsule sets: no JIT where the system forbids it (iOS). */
 static const char* core_option(const char* key) {
+	if (prefer_vulkan() && !strcmp(key, "citra_graphics_api")) return "Vulkan";
 #if defined(__APPLE__)
 	if (!strcmp(key, "citra_use_cpu_jit")) return "disabled";
 	if (!strcmp(key, "citra_use_fastinterp")) return "enabled";
@@ -478,11 +493,28 @@ static bool environment(unsigned cmd, void* data) {
 		}
 		return true;
 	case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
-		*(unsigned*) data = (unsigned) lr_gl_context_type();
+		*(unsigned*) data = prefer_vulkan() ? (unsigned) RETRO_HW_CONTEXT_VULKAN : (unsigned) lr_gl_context_type();
 		return true;
+	case RETRO_ENVIRONMENT_SET_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE:
+		lr_vk_set_negotiation(data);
+		return true;
+	case RETRO_ENVIRONMENT_GET_HW_RENDER_INTERFACE:
+		*(const void**) data = lr_vk_interface();
+		return lr_vk_interface() != NULL;
 	case RETRO_ENVIRONMENT_SET_HW_RENDER: {
 		/* The GPU the core asks for: this platform's (GLES 3 or GL 3.3 core), drawn off screen and read back. */
 		struct retro_hw_render_callback* hw = data;
+		if (hw->context_type == RETRO_HW_CONTEXT_VULKAN) {
+			/* Vulkan: the device is made after load_game (the core's negotiation interface comes after this) */
+			bridge_log("the core asks for Vulkan");
+			if (!core || !lr_vk_available()) {
+				bridge_log("no Vulkan here");
+				return false;
+			}
+			core->vk = true;
+			core->hwRender = *hw;
+			return true;
+		}
 		const bool same = (int) hw->context_type == lr_gl_context_type() ||
 		                  (hw->context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION && lr_gl_context_type() == RETRO_HW_CONTEXT_OPENGLES3);
 		bridge_log("the core asks for a GPU: type %d (this platform's: %d)", (int) hw->context_type, lr_gl_context_type());
@@ -533,7 +565,12 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 		first = false;
 		if (width > MAX_WIDTH) width = MAX_WIDTH;
 		if (height > MAX_HEIGHT) height = MAX_HEIGHT;
-		if (core->hw && !core->hideVideo) {
+		if (core->vk && !core->hideVideo) {
+			if (lr_vk_read(core->rgba, width, height)) {
+				core->width = width;
+				core->height = height;
+			}
+		} else if (core->hw && !core->hideVideo) {
 			lr_gl_read(core->rgba, width, height);
 			core->width = width;
 			core->height = height;
@@ -810,6 +847,20 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 		return NULL;
 	}
 	api.set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+	if (core->vk) { /* the Vulkan device (the core's create_device), then the core's context_reset */
+		if (!lr_vk_create()) {
+			bridge_log("no Vulkan device");
+			set_error("Vulkan n'a pas pu démarrer sur cet appareil");
+			api.unload_game();
+			api.deinit();
+			sCore = NULL;
+			free_core(core);
+			return NULL;
+		}
+		bridge_log("Vulkan device: %s", lr_vk_device_name());
+		if (core->hwRender.context_reset) core->hwRender.context_reset();
+		bridge_log("context_reset done");
+	}
 	if (core->hw && core->hwRender.context_reset) { /* the GPU's context is the core's now */
 		lr_gl_make_current();
 		bridge_log("context_reset");
@@ -850,9 +901,11 @@ void lr_destroy(LRCore* core) {
 		lr_gl_make_current();
 		if (core->hwRender.context_destroy) core->hwRender.context_destroy();
 	}
+	if (core->vk && core->hwRender.context_destroy) core->hwRender.context_destroy();
 	api.unload_game();
 	api.deinit();
 	if (core->hw) lr_gl_destroy();
+	if (core->vk) lr_vk_destroy();
 	sCore = NULL;
 	free_core(core);
 }

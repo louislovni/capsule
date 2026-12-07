@@ -1,0 +1,26 @@
+diff --git a/src/citra_libretro/libretro_vk.cpp b/src/citra_libretro/libretro_vk.cpp
+index 4aa5b22..d707971 100644
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -404,6 +404,21 @@ LibRetroVKInstance::LibRetroVKInstance(Frontend::EmuWindow& window,
+         }
+     }
+ 
++    // The frontend's device (CreateVulkanDevice) doesn't enable every extension CreateDevice() detects: what isn't
++    // loaded can't be used (a null vkCmdSetVertexInputEXT crashes on the first draw)
++    if (vertex_input_dynamic_state && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetVertexInputEXT) {
++        LOG_WARNING(Render_Vulkan, "Vertex input dynamic state not loaded in LibRetro context, disabling");
++        vertex_input_dynamic_state = false;
++    }
++    if (dynamic_blend_equation && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetColorBlendEquationEXT) {
++        LOG_WARNING(Render_Vulkan, "Dynamic blend equation not loaded in LibRetro context, disabling");
++        dynamic_blend_equation = false;
++    }
++    if (dynamic_color_write_mask && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetColorWriteMaskEXT) {
++        LOG_WARNING(Render_Vulkan, "Dynamic color write mask not loaded in LibRetro context, disabling");
++        dynamic_color_write_mask = false;
++    }
++
+     if (timeline_semaphores) {
+         if (!VULKAN_HPP_DEFAULT_DISPATCHER.vkGetSemaphoreCounterValueKHR) {
+             LOG_WARNING(Render_Vulkan, "Timeline semaphore function pointers not available in "

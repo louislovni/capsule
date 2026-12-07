@@ -20,6 +20,9 @@ final class GamepadInput: ObservableObject {
     var onKeys: ((UInt32) -> Void)?
     /// Right stick pressed in: next speed.
     var onSpeed: (() -> Void)?
+    /// A 3DS game: the sticks as they are (left: the circle pad, right: the C-stick; -1...1, y down), not the cross.
+    var sticksAnalog = false
+    var onSticks: ((Float, Float, Float, Float) -> Void)?
 
     private var controller: GCController?
     private var lastKeys: UInt32 = 0
@@ -58,10 +61,16 @@ final class GamepadInput: ObservableObject {
     private func update(_ pad: GCExtendedGamepad) {
         var keys: UInt32 = 0
         let stick = pad.leftThumbstick
-        if pad.dpad.up.isPressed || stick.yAxis.value > 0.5 { keys |= PadKey.up }
-        if pad.dpad.down.isPressed || stick.yAxis.value < -0.5 { keys |= PadKey.down }
-        if pad.dpad.left.isPressed || stick.xAxis.value < -0.5 { keys |= PadKey.left }
-        if pad.dpad.right.isPressed || stick.xAxis.value > 0.5 { keys |= PadKey.right }
+        let viaStick = !sticksAnalog
+        if pad.dpad.up.isPressed || (viaStick && stick.yAxis.value > 0.5) { keys |= PadKey.up }
+        if pad.dpad.down.isPressed || (viaStick && stick.yAxis.value < -0.5) { keys |= PadKey.down }
+        if pad.dpad.left.isPressed || (viaStick && stick.xAxis.value < -0.5) { keys |= PadKey.left }
+        if pad.dpad.right.isPressed || (viaStick && stick.xAxis.value > 0.5) { keys |= PadKey.right }
+        if sticksAnalog {
+            func dead(_ v: Float) -> Float { abs(v) < 0.15 ? 0 : v }
+            let right = pad.rightThumbstick
+            onSticks?(dead(stick.xAxis.value), -dead(stick.yAxis.value), dead(right.xAxis.value), -dead(right.yAxis.value))
+        }
 
         // GameController names the face buttons by place: A bottom, B right, X left, Y top.
         let bottom = pad.buttonA.isPressed, right = pad.buttonB.isPressed

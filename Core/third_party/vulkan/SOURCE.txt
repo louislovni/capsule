@@ -1,0 +1,1 @@
+Vulkan-Headers 409c16be502e39fe70dd6fe2d9ad4842ef2c9a53 (include/vulkan, include/vk_video), libretro-common's libretro_vulkan.h

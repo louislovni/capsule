@@ -115,6 +115,25 @@ PLIST
 		rm -rf "$dir"
 		echo "no 3DS core yet (release core-3ds)"
 	fi
+	# Vulkan on iOS: MoltenVK (Khronos, Apache 2.0), the 3DS core's GPU (Core/bridge/lr_vk.c opens it by path).
+	if [ -d "$FRAMEWORKS/capsule_3ds.framework" ]; then
+		mvk="$OUT/moltenvk"
+		rm -rf "$mvk" && mkdir -p "$mvk"
+		for tar in MoltenVK-ios.tar MoltenVK-all.tar; do
+			if curl -fsSL "https://github.com/KhronosGroup/MoltenVK/releases/latest/download/$tar" -o "$mvk/m.tar"; then
+				tar -xf "$mvk/m.tar" -C "$mvk" && break
+			fi
+		done
+		fw="$(find "$mvk" -path '*dynamic*' -path '*ios-arm64/MoltenVK.framework' -type d | grep -v simulator | head -n 1)"
+		if [ -n "$fw" ]; then
+			cp -R "$fw" "$FRAMEWORKS/MoltenVK.framework"
+			install_name_tool -id "@rpath/MoltenVK.framework/MoltenVK" "$FRAMEWORKS/MoltenVK.framework/MoltenVK" || true
+			ls -l "$FRAMEWORKS/MoltenVK.framework"
+		else
+			echo "MoltenVK not found: the 3DS won't draw on iOS"
+			find "$mvk" -maxdepth 5 -type d | head -40
+		fi
+	fi
 	ls -l "$OUT/libcapsulecore.a"
 	;;
 android)

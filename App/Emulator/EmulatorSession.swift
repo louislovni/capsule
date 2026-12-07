@@ -333,9 +333,32 @@ final class EmulatorSession: ObservableObject {
         }
     }
 
+    private var controllerSticks: (Float, Float, Float, Float) = (0, 0, 0, 0)
+
+    /// A Bluetooth controller's sticks (a 3DS game: the circle pad and the C-stick), -1...1, y down.
+    func setControllerSticks(_ lx: Float, _ ly: Float, _ rx: Float, _ ry: Float) {
+        controllerSticks = (lx, ly, rx, ry)
+        sendKeys()
+    }
+
     private func sendKeys() {
         guard let core = core else { return }
-        lr_set_keys(core, touchKeys | controllerKeys | pulseKeys)
+        guard game.is3DS else {
+            lr_set_keys(core, touchKeys | controllerKeys | pulseKeys)
+            return
+        }
+        // A 3DS game: the on-screen cross is its circle pad (fully over, eight ways), a controller's sticks as they are.
+        let dirs = PadKey.up | PadKey.down | PadKey.left | PadKey.right
+        let held = touchKeys & dirs
+        var x = controllerSticks.0, y = controllerSticks.1
+        if held != 0 {
+            x = (held & PadKey.right != 0 ? 1 : 0) - (held & PadKey.left != 0 ? 1 : 0)
+            y = (held & PadKey.down != 0 ? 1 : 0) - (held & PadKey.up != 0 ? 1 : 0)
+            if x != 0 && y != 0 { x *= 0.7071; y *= 0.7071 }
+        }
+        lr_set_keys(core, (touchKeys & ~dirs) | controllerKeys | pulseKeys)
+        lr_set_analog(core, 0, Int32(max(-1, min(1, x)) * 32767), Int32(max(-1, min(1, y)) * 32767))
+        lr_set_analog(core, 1, Int32(max(-1, min(1, controllerSticks.2)) * 32767), Int32(max(-1, min(1, controllerSticks.3)) * 32767))
     }
 
     /// A touch on the frame, in its own coordinates (0...1 on both axes), or nil when lifted.

@@ -60,8 +60,9 @@ add_library(xdelta OBJECT
 target_include_directories(xdelta PRIVATE third_party/xz-shim third_party/xz-embedded)
 target_compile_options(xdelta PRIVATE -w)
 
-add_library(bridge OBJECT bridge/lr_bridge.c bridge/lr_gl.c)
+add_library(bridge OBJECT bridge/lr_bridge.c bridge/lr_gl.c bridge/lr_vk.c)
 target_include_directories(bridge PUBLIC bridge)
+target_include_directories(bridge PRIVATE third_party/vulkan/include) # (Vulkan-Headers, libretro_vulkan.h: lr_vk.c)
 target_include_directories(bridge PRIVATE "${ENGINE_DIR}/third_party/mgba/src/platform/libretro")
 if(APPLE)
 	enable_language(OBJC)

@@ -62,6 +62,8 @@ struct GameView: View {
                 SafetySave.refresh(session.game)
                 SaveHistory.start(session.game)
                 gamepad.onKeys = { [weak session] keys in session?.setControllerKeys(keys) }
+                gamepad.sticksAnalog = session.game.is3DS
+                gamepad.onSticks = { [weak session] lx, ly, rx, ry in session?.setControllerSticks(lx, ly, rx, ry) }
                 gamepad.onSpeed = { [weak session] in session?.cycleSpeed() }
                 session.start(landscape: isLandscape, pictureArea: isLandscape ? nil : pictureArea,
                               screenHeight: isLandscape || skin == .capsule ? nil : screenHeight, topInset: topInset)
@@ -156,6 +158,8 @@ struct GameView: View {
         }
         .onDisappear {
             gamepad.onKeys = nil
+            gamepad.onSticks = nil
+            gamepad.sticksAnalog = false
             gamepad.onSpeed = nil
             session.stop()
             if forcedLandscape {
