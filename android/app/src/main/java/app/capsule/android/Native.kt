@@ -19,6 +19,8 @@ object Native {
     const val KEY_X = 1 shl 9
     const val KEY_L = 1 shl 10
     const val KEY_R = 1 shl 11
+    const val KEY_L2 = 1 shl 12 // a 3DS's ZL
+    const val KEY_R2 = 1 shl 13 // a 3DS's ZR
 
     @JvmStatic external fun create(core: String, rom: String, save: String, data: String, panel: String): Long
     @JvmStatic external fun lastError(): String
@@ -28,6 +30,8 @@ object Native {
     @JvmStatic external fun runFrame(core: Long, discardAudio: Boolean)
     @JvmStatic external fun runFrameHidden(core: Long, discardAudio: Boolean, hideVideo: Boolean)
     @JvmStatic external fun setKeys(core: Long, keys: Int)
+    /** A stick (0: a 3DS's circle pad, 1: its C-stick), -32767..32767 each axis, y down. */
+    @JvmStatic external fun setAnalog(core: Long, stick: Int, x: Int, y: Int)
     @JvmStatic external fun setPointer(core: Long, down: Boolean, x: Int, y: Int)
     @JvmStatic external fun videoWidth(core: Long): Int
     @JvmStatic external fun videoHeight(core: Long): Int

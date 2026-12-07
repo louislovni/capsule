@@ -23,6 +23,11 @@ import kotlin.math.min
  */
 class CapsulePadView(context: Context) : View(context) {
     var onKeys: ((Int) -> Unit)? = null
+    /** A 3DS game: the pad is its circle pad, [onStick] gets where the thumb is (-1..1, y down) instead of directions. */
+    var stickMode = false
+    var onStick: ((Float, Float) -> Unit)? = null
+    private var stickX = 0f
+    private var stickY = 0f
     /** "capsule" (the card's) or "plain" (see-through, over a full-screen picture). */
     var skin = "capsule"
         set(value) { field = value; requestLayoutGroups() }
@@ -192,6 +197,7 @@ class CapsulePadView(context: Context) : View(context) {
         var tx = pad.centerX()
         var ty = pad.centerY()
         val reach = pad.width() * 0.28f
+        if (stickMode) { tx += stickX * reach; ty += stickY * reach }
         if ((keys and Native.KEY_LEFT) != 0) tx -= reach
         if ((keys and Native.KEY_RIGHT) != 0) tx += reach
         if ((keys and Native.KEY_UP) != 0) ty -= reach
@@ -282,12 +288,18 @@ class CapsulePadView(context: Context) : View(context) {
 
     private fun release() {
         if (keys != 0) { keys = 0; onKeys?.invoke(0) }
+        if (stickX != 0f || stickY != 0f) { stickX = 0f; stickY = 0f; onStick?.invoke(0f, 0f) }
     }
 
     private fun mix(a: Int, b: Int, t: Float): Int = Color.rgb(
         (Color.red(a) * (1 - t) + Color.red(b) * t).toInt(),
         (Color.green(a) * (1 - t) + Color.green(b) * t).toInt(),
         (Color.blue(a) * (1 - t) + Color.blue(b) * t).toInt())
+
+    private fun inPad(x: Float, y: Float): Boolean {
+        val grow = 16 * density
+        return x >= pad.left - grow && x <= pad.right + grow && y >= pad.top - grow && y <= pad.bottom + grow
+    }
 
     /** What a finger at (x, y) presses. */
     private fun keysAt(x: Float, y: Float): Int {
@@ -322,12 +334,32 @@ class CapsulePadView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (editing) { editTouch(event); return true }
         var now = 0
+        var sx = 0f
+        var sy = 0f
         val ending = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
         if (!ending) {
             for (i in 0 until event.pointerCount) {
                 if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && i == event.actionIndex) continue
-                now = now or keysAt(event.getX(i), event.getY(i))
+                val k = keysAt(event.getX(i), event.getY(i))
+                if (stickMode && inPad(event.getX(i), event.getY(i))) {
+                    // the circle pad: how far the thumb is from the middle, up to the pad's edge
+                    val r = pad.width() * 0.42f
+                    var dx = (event.getX(i) - pad.centerX()) / r
+                    var dy = (event.getY(i) - pad.centerY()) / r
+                    val len = hypot(dx, dy)
+                    if (len > 1f) { dx /= len; dy /= len }
+                    sx = dx
+                    sy = dy
+                    continue
+                }
+                now = now or k
             }
+        }
+        if (stickMode && (sx != stickX || sy != stickY)) {
+            stickX = sx
+            stickY = sy
+            onStick?.invoke(sx, sy)
+            invalidate()
         }
         if (now != keys) {
             if ((now and keys.inv()) != 0) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)

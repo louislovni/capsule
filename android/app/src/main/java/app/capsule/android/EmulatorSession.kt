@@ -55,6 +55,19 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         if (c != 0L) Native.setKeys(c, k)
     }
 
+    private val sticks = IntArray(4)
+
+    /** A stick (0: a 3DS's circle pad, 1: its C-stick), -1..1 each axis, y down. */
+    fun setAnalog(stick: Int, x: Float, y: Float) {
+        val ix = (x.coerceIn(-1f, 1f) * 32767).toInt()
+        val iy = (y.coerceIn(-1f, 1f) * 32767).toInt()
+        if (sticks[stick * 2] == ix && sticks[stick * 2 + 1] == iy) return
+        sticks[stick * 2] = ix
+        sticks[stick * 2 + 1] = iy
+        val c = core
+        if (c != 0L) Native.setAnalog(c, stick, ix, iy)
+    }
+
     fun setPointer(down: Boolean, x: Int, y: Int) {
         val c = core
         if (c != 0L) Native.setPointer(c, down, x, y)

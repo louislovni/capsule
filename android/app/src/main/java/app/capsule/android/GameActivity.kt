@@ -5,6 +5,10 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color as AColor
 import android.os.Bundle
+import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -97,6 +101,74 @@ class GameActivity : ComponentActivity() {
     private var teamStrip by mutableStateOf(true)
     private var capsuleHud by mutableStateOf(true)
     private var hudLook by mutableStateOf(HudLook())
+    /** The buttons held on the screen's controller and on a game controller (a Bluetooth / USB pad). */
+    private var padKeys = 0
+    private var gamepadKeys = 0
+    private var is3DS = false
+
+    private fun gamepadKey(code: Int): Int = when (code) {
+        KeyEvent.KEYCODE_BUTTON_A -> Native.KEY_A
+        KeyEvent.KEYCODE_BUTTON_B -> Native.KEY_B
+        KeyEvent.KEYCODE_BUTTON_X -> Native.KEY_X
+        KeyEvent.KEYCODE_BUTTON_Y -> Native.KEY_Y
+        KeyEvent.KEYCODE_BUTTON_L1 -> Native.KEY_L
+        KeyEvent.KEYCODE_BUTTON_R1 -> Native.KEY_R
+        KeyEvent.KEYCODE_BUTTON_L2 -> Native.KEY_L2
+        KeyEvent.KEYCODE_BUTTON_R2 -> Native.KEY_R2
+        KeyEvent.KEYCODE_BUTTON_START -> Native.KEY_START
+        KeyEvent.KEYCODE_BUTTON_SELECT -> Native.KEY_SELECT
+        KeyEvent.KEYCODE_DPAD_UP -> Native.KEY_UP
+        KeyEvent.KEYCODE_DPAD_DOWN -> Native.KEY_DOWN
+        KeyEvent.KEYCODE_DPAD_LEFT -> Native.KEY_LEFT
+        KeyEvent.KEYCODE_DPAD_RIGHT -> Native.KEY_RIGHT
+        else -> 0
+    }
+
+    private fun fromGamepad(event: InputEvent) =
+        (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val k = gamepadKey(event.keyCode)
+        if (k != 0 && fromGamepad(event)) {
+            gamepadKeys = if (event.action == KeyEvent.ACTION_DOWN) gamepadKeys or k else gamepadKeys and k.inv()
+            session.setKeys(padKeys or gamepadKeys)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // A game controller's sticks and triggers: on a 3DS game the circle pad and the C-stick, elsewhere the cross.
+    private var axisKeys = 0
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!fromGamepad(event) || event.action != MotionEvent.ACTION_MOVE) return super.dispatchGenericMotionEvent(event)
+        fun axis(a: Int): Float = event.getAxisValue(a).let { if (kotlin.math.abs(it) < 0.15f) 0f else it }
+        val x = axis(MotionEvent.AXIS_X)
+        val y = axis(MotionEvent.AXIS_Y)
+        val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+        var k = 0
+        if (hx < -0.5f) k = k or Native.KEY_LEFT
+        if (hx > 0.5f) k = k or Native.KEY_RIGHT
+        if (hy < -0.5f) k = k or Native.KEY_UP
+        if (hy > 0.5f) k = k or Native.KEY_DOWN
+        if (maxOf(axis(MotionEvent.AXIS_LTRIGGER), axis(MotionEvent.AXIS_BRAKE)) > 0.5f) k = k or Native.KEY_L2
+        if (maxOf(axis(MotionEvent.AXIS_RTRIGGER), axis(MotionEvent.AXIS_GAS)) > 0.5f) k = k or Native.KEY_R2
+        if (is3DS) {
+            session.setAnalog(0, x, y)
+            session.setAnalog(1, axis(MotionEvent.AXIS_Z), axis(MotionEvent.AXIS_RZ))
+        } else {
+            if (x < -0.5f) k = k or Native.KEY_LEFT
+            if (x > 0.5f) k = k or Native.KEY_RIGHT
+            if (y < -0.5f) k = k or Native.KEY_UP
+            if (y > 0.5f) k = k or Native.KEY_DOWN
+        }
+        gamepadKeys = (gamepadKeys and axisKeys.inv()) or k
+        axisKeys = k
+        session.setKeys(padKeys or gamepadKeys)
+        return true
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -109,7 +181,11 @@ class GameActivity : ComponentActivity() {
         val library = GameLibrary(this)
         val path = intent.getStringExtra(EXTRA_ROM) ?: return finish()
         val game = library.games().firstOrNull { it.file.path == path }
-            ?: Game(File(path), File(path).nameWithoutExtension, if (path.endsWith(".nds", true)) "NDS" else "GBA", "")
+            ?: Game(File(path), File(path).nameWithoutExtension, when {
+                path.endsWith(".nds", true) -> "NDS"
+                File(path).extension.lowercase() in GameLibrary.THREE_DS -> "3DS"
+                else -> "GBA"
+            }, "")
         val prefs = getSharedPreferences("capsule", MODE_PRIVATE)
         settings = Settings(this)
         session = EmulatorSession(this, game, library)
@@ -137,7 +213,11 @@ class GameActivity : ComponentActivity() {
         }
         screen.onPointer = { down, x, y -> session.setPointer(down, x, y) }
         val pad = CapsulePadView(this)
-        pad.onKeys = { session.setKeys(it) }
+        pad.onKeys = { padKeys = it; session.setKeys(padKeys or gamepadKeys) }
+        // a 3DS game: the pad is its circle pad
+        pad.stickMode = game.is3DS
+        pad.onStick = { x, y -> session.setAnalog(0, x, y) }
+        is3DS = game.is3DS
 
         setContent {
             CapsuleTheme {
