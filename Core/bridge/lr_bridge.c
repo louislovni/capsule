@@ -451,6 +451,34 @@ static const char* core_option(const char* key) {
 	return NULL;
 }
 
+static struct {
+	const uint8_t* ptr;
+	uint64_t start, len;
+} sMaps[64];
+static unsigned sMapCount;
+
+/* (diagnostics, the PC's with its core log: a 3DS game's memory (its FCRAM) now and then, for the assistant's
+   research: where its team lies) */
+static void dump_3ds_heap(void) {
+	char buf[1024];
+#ifdef _WIN32
+	const char* log = GetEnvironmentVariableA("CAPSULE_CORE_LOG", buf, sizeof buf) ? buf : NULL;
+#else
+	const char* log = getenv("CAPSULE_CORE_LOG");
+	(void) buf;
+#endif
+	if (!log || !*log) return;
+	char path[1100];
+	snprintf(path, sizeof path, "%s-ram.bin", log);
+	FILE* f = u8_fopen(path, "wb");
+	if (!f) return;
+	/* the 3DS's FCRAM (Capsule's Azahar patch exposes it as the system RAM): the game's heap is in it */
+	const uint8_t* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	const size_t size = api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+	if (ram && size) fwrite(ram, 1, size, f);
+	fclose(f);
+}
+
 static bool environment(unsigned cmd, void* data) {
 	LRCore* core = sCore;
 	switch (cmd) {
@@ -550,8 +578,21 @@ static bool environment(unsigned cmd, void* data) {
 	case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
 	case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
 	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
-	case RETRO_ENVIRONMENT_SET_MEMORY_MAPS:
 		return true;
+	case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
+		/* The core's memory by its own addresses (kept; a 3DS game's heap isn't among them: see dump_3ds_heap) */
+		const struct retro_memory_map* map = data;
+		sMapCount = 0;
+		for (unsigned i = 0; map && i < map->num_descriptors && sMapCount < 64; i++) {
+			const struct retro_memory_descriptor* d = &map->descriptors[i];
+			if (!d->ptr || !d->len) continue;
+			sMaps[sMapCount].ptr = (const uint8_t*) d->ptr + d->offset;
+			sMaps[sMapCount].start = d->start;
+			sMaps[sMapCount].len = d->len;
+			sMapCount++;
+		}
+		return true;
+	}
 	default:
 		return false;
 	}
@@ -942,6 +983,10 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	core->hideVideo = hideVideo;
 	if (core->hw) lr_gl_make_current();
 	api.run();
+	if (core->user3ds) {
+		static unsigned frames;
+		if (++frames % 10800 == 3600) dump_3ds_heap(); /* a minute in, then every three */
+	}
 	core->discardAudio = false;
 	core->hideVideo = false;
 	if (core->hw) lr_gl_release(); /* the next frame, or the game's end, may come from another thread */

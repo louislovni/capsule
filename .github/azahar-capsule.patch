@@ -1,3 +1,26 @@
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index 54df4dc..4c48253 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -750,10 +750,18 @@ bool retro_unserialize(const void* data, size_t size) {
+ void* retro_get_memory_data(unsigned id) {
+     // Memory is exposed via RETRO_ENVIRONMENT_SET_MEMORY_MAPS instead,
+     // using virtual addresses for stable cheat/achievement support.
++    // (Capsule: the FCRAM as RETRO_MEMORY_SYSTEM_RAM too, for its assistant: the game's heap, which the memory
++    // maps don't list - it's allocated after they're made.)
++    if (id == RETRO_MEMORY_SYSTEM_RAM && emu_instance && emu_instance->game_loaded) {
++        return Core::System::GetInstance().Memory().GetFCRAMPointer(0);
++    }
+     return NULL;
+ }
+ 
+ size_t retro_get_memory_size(unsigned id) {
++    if (id == RETRO_MEMORY_SYSTEM_RAM && emu_instance && emu_instance->game_loaded) {
++        return Settings::values.is_new_3ds.GetValue() ? Memory::FCRAM_N3DS_SIZE : Memory::FCRAM_SIZE;
++    }
+     return 0;
+ }
+ 
 diff --git a/src/citra_libretro/libretro_vk.cpp b/src/citra_libretro/libretro_vk.cpp
 index 4aa5b22..d707971 100644
 --- a/src/citra_libretro/libretro_vk.cpp

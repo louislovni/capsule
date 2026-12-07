@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [.github/workflows/core3ds.yml, .github/azahar-libretro-vk.patch]
+    paths: [.github/workflows/core3ds.yml, .github/azahar-capsule.patch]
 
 env:
   AZAHAR_COMMIT: 1de79fa088ea986ee61227d4168fa8af777b7302
@@ -24,11 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: capsule, sparse-checkout: .github }
-      - name: Azahar's source, with Capsule's patch (.github/azahar-libretro-vk.patch)
+      - name: Azahar's source, with Capsule's patch (.github/azahar-capsule.patch)
         run: |
           git clone --filter=blob:none https://github.com/azahar-emu/azahar az
           cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
-          git apply ../capsule/.github/azahar-libretro-vk.patch
+          git apply ../capsule/.github/azahar-capsule.patch
       - name: Build
         run: |
           sudo apt-get update -y && sudo apt-get install -y llvm
@@ -50,11 +50,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: capsule, sparse-checkout: .github }
-      - name: Azahar's source, with Capsule's patch (.github/azahar-libretro-vk.patch)
+      - name: Azahar's source, with Capsule's patch (.github/azahar-capsule.patch)
         run: |
           git clone --filter=blob:none https://github.com/azahar-emu/azahar az
           cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
-          git apply ../capsule/.github/azahar-libretro-vk.patch
+          git apply ../capsule/.github/azahar-capsule.patch
       - name: Build
         run: |
           cd az
@@ -76,11 +76,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: capsule, sparse-checkout: .github }
-      - name: Azahar's source, with Capsule's patch (.github/azahar-libretro-vk.patch)
+      - name: Azahar's source, with Capsule's patch (.github/azahar-capsule.patch)
         run: |
           git clone --filter=blob:none https://github.com/azahar-emu/azahar az
           cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
-          git apply ../capsule/.github/azahar-libretro-vk.patch
+          git apply ../capsule/.github/azahar-capsule.patch
       - name: Build (MXE cross container)
         run: |
           docker pull $IMAGE
@@ -101,7 +101,7 @@ jobs:
       - name: Azahar's licence and source
         run: |
           curl -sL "https://raw.githubusercontent.com/azahar-emu/azahar/$AZAHAR_COMMIT/LICENSE.txt" -o cores/Azahar-LICENSE.txt
-          printf 'Azahar (libretro core), GPL-3.0\nSource: https://github.com/azahar-emu/azahar/tree/%s\nwith Capsule'"'"'s patch: https://github.com/%s/blob/%s/.github/azahar-libretro-vk.patch\n' "$AZAHAR_COMMIT" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > cores/Azahar-SOURCE.txt
+          printf 'Azahar (libretro core), GPL-3.0\nSource: https://github.com/azahar-emu/azahar/tree/%s\nwith Capsule'"'"'s patch: https://github.com/%s/blob/%s/.github/azahar-capsule.patch\n' "$AZAHAR_COMMIT" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > cores/Azahar-SOURCE.txt
           ls -l cores
       - name: Release core-3ds
         env:
