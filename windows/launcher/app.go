@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -651,6 +652,11 @@ func (a *App) handler() http.Handler {
 				return
 			}
 		}
+	})
+	// The page's own report (play.js: the game's socket, its pictures, its errors): capsule/coeur.log-page.txt
+	mux.HandleFunc("/api/pagelog", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
+		pageLog(string(b))
 	})
 	mux.HandleFunc("/api/stop", post(func(r *http.Request) (any, error) {
 		a.stopGame()

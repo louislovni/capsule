@@ -628,10 +628,15 @@ const game = (() => {
   new ResizeObserver(fit).observe($("playCenter"));
 
   let reported = 0;
+  const plog = (m) => { try { fetch("/api/pagelog", { method: "POST", body: m }); } catch (e) {} };
+  window.addEventListener("error", (e) => plog("error " + e.message + " " + (e.filename || "") + ":" + (e.lineno || "")));
+  window.addEventListener("unhandledrejection", (e) => plog("rejection " + (e.reason && e.reason.stack || e.reason)));
   function connect() {
     if (ws) return;
     reported = 0;
+    plog("connect " + (state && state.playing));
     ws = new WebSocket("ws://" + location.host + "/ws/game");
+    ws.onerror = () => plog("ws error");
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { sent = -1; sentSpeed = 0; sendKeys(); send("x open, fx " + !!fx); };
     // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
@@ -651,18 +656,18 @@ const game = (() => {
           if (reported < 3) {
             reported++;
             const r = canvas.getBoundingClientRect();
-            send("x drawn " + new DataView(b).getUint32(0, true) + "x" + new DataView(b).getUint32(4, true) + " bytes " + b.byteLength +
+            plog("drawn " + new DataView(b).getUint32(0, true) + "x" + new DataView(b).getUint32(4, true) + " bytes " + b.byteLength +
               " canvas " + canvas.width + "x" + canvas.height + " shown " + Math.round(r.width) + "x" + Math.round(r.height) +
               " fx " + !!fx + " hidden " + canvas.hidden + " display " + getComputedStyle(canvas).display +
               (fx && fx.gl ? " glLost " + fx.gl.isContextLost() + " glErr " + fx.gl.getError() : ""));
           }
         } catch (err) {
-          if (reported < 20) { reported++; send("x error " + (err && err.stack || err)); }
+          if (reported < 20) { reported++; plog("draw error " + (err && err.stack || err)); }
         }
         for (let i = 0; i < n; i++) send("a");
       });
     };
-    ws.onclose = () => { ws = null; };
+    ws.onclose = (e) => { plog("ws closed " + e.code + " " + e.reason); ws = null; };
   }
   // what the game says: "r <tab> <slot>" - X, the HUD or the quick menu asked for the assistant (its tab: 0 the team
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice

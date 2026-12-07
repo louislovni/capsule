@@ -213,6 +213,11 @@ bool lr_gl_create(int width, int height) {
 }
 
 void lr_gl_make_current(void) {
+	/* The hidden window's messages, on its thread (the game's): a window never answering makes Windows wait on it. */
+	if (wnd && GetWindowThreadProcessId(wnd, NULL) == GetCurrentThreadId()) {
+		MSG m;
+		while (PeekMessageA(&m, wnd, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
+	}
 	if (rc && wglGetCurrentContext() != rc) wglMakeCurrent(dc, rc);
 }
 

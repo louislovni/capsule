@@ -479,12 +479,7 @@ func (p *player) input(msg string) {
 	}
 	switch f[0] {
 	case "x": // the page's own report (an error, its first picture drawn): capsule/coeur.log-page.txt
-		if log := os.Getenv("CAPSULE_CORE_LOG"); log != "" {
-			if fh, err := os.OpenFile(log+"-page.txt", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-				fh.WriteString(time.Now().Format("15:04:05 ") + msg[2:] + "\n")
-				fh.Close()
-			}
-		}
+		pageLog("ws " + msg[2:])
 	case "k":
 		p.keys.Store(uint32(n(1)) & 0xFFFF)
 	case "f":
@@ -615,4 +610,16 @@ func dumpSent(w, h int, px []byte) {
 		out = append(out, px[i], px[i+1], px[i+2])
 	}
 	os.WriteFile(log+"-envoi.ppm", out, 0o644)
+}
+
+// pageLog: a line of the page's report, next to the cores' log.
+func pageLog(line string) {
+	log := os.Getenv("CAPSULE_CORE_LOG")
+	if log == "" {
+		return
+	}
+	if fh, err := os.OpenFile(log+"-page.txt", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		fh.WriteString(time.Now().Format("15:04:05 ") + strings.TrimSpace(line) + "\n")
+		fh.Close()
+	}
 }
