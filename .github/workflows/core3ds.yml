@@ -1,0 +1,104 @@
+# The 3DS core: Azahar (https://github.com/azahar-emu/azahar, GPL-3.0, Citra's successor) as a libretro core, built
+# from its source at the commit below for Android (arm64), iOS (arm64) and Windows (x86_64), and published to the
+# release "core-3ds" here. The app builds (build.yml) take it from there: an hour of building, done once per commit.
+name: 3DS core (Azahar)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/core3ds.yml]
+
+env:
+  AZAHAR_COMMIT: 1de79fa088ea986ee61227d4168fa8af777b7302
+  CORE_ARGS: -DENABLE_LIBRETRO=ON
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-22.04
+    env:
+      ANDROID_NDK_VERSION: 29.0.14206865
+    steps:
+      - name: Azahar's source
+        run: |
+          git clone --filter=blob:none https://github.com/azahar-emu/azahar az
+          cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
+      - name: Build
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y llvm
+          echo "y" | ${ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager "ndk;$ANDROID_NDK_VERSION" "cmake;3.30.3" > /dev/null
+          NDK_ROOT=${ANDROID_SDK_ROOT}/ndk/$ANDROID_NDK_VERSION
+          CM=${ANDROID_SDK_ROOT}/cmake/3.30.3/bin/cmake
+          cd az
+          $CM $CORE_ARGS -DANDROID_PLATFORM=android-21 -DCMAKE_TOOLCHAIN_FILE=$NDK_ROOT/build/cmake/android.toolchain.cmake \
+            -DANDROID_STL=c++_static -DANDROID_ABI=arm64-v8a . -B build
+          $CM --build build --target azahar_libretro --config Release -j $(nproc)
+          f=$(find build -name 'azahar_libretro*.so' | head -n 1)
+          llvm-strip -s "$f"
+          cp "$f" ../azahar_libretro_android_arm64.so
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: azahar_libretro_android_arm64.so }
+
+  ios:
+    runs-on: macos-26
+    steps:
+      - name: Azahar's source
+        run: |
+          git clone --filter=blob:none https://github.com/azahar-emu/azahar az
+          cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
+      - name: Build
+        run: |
+          cd az
+          cmake $CORE_ARGS -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_C_FLAGS=-DIOS -DCMAKE_CXX_FLAGS=-DIOS -DIOS=ON \
+            -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCITRA_USE_PRECOMPILED_HEADERS=OFF \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 -DENABLE_OPT=OFF . -B build
+          cmake --build build --target citra_libretro --config Release -j $(sysctl -n hw.ncpu)
+          f=$(find build -name 'azahar_libretro*.dylib' | head -n 1)
+          strip -x "$f"
+          cp "$f" ../azahar_libretro_ios.dylib
+      - uses: actions/upload-artifact@v4
+        with: { name: ios, path: azahar_libretro_ios.dylib }
+
+  windows:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: reallibretroretroarch/libretro-build-mxe-win-cross-cores:mingw12
+      CMAKE: x86_64-w64-mingw32.static-cmake
+    steps:
+      - name: Azahar's source
+        run: |
+          git clone --filter=blob:none https://github.com/azahar-emu/azahar az
+          cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
+      - name: Build (MXE cross container)
+        run: |
+          docker pull $IMAGE
+          docker run --rm --user root -v "$PWD/az:/az" -w /az $IMAGE bash -lc "\
+            ${CMAKE} $CORE_ARGS -DENABLE_LTO=OFF -G Ninja . -B build && \
+            ${CMAKE} --build build --target citra_libretro --config Release -j $(nproc) && \
+            x86_64-w64-mingw32.static-strip -s \$(find build -name 'azahar_libretro*.dll' | head -n 1)"
+          cp "$(find az/build -name 'azahar_libretro*.dll' | head -n 1)" azahar_libretro.dll
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: azahar_libretro.dll }
+
+  publish:
+    needs: [android, ios, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: cores, merge-multiple: true }
+      - name: Azahar's licence and source
+        run: |
+          curl -sL "https://raw.githubusercontent.com/azahar-emu/azahar/$AZAHAR_COMMIT/LICENSE.txt" -o cores/Azahar-LICENSE.txt
+          printf 'Azahar (libretro core), GPL-3.0\nSource: https://github.com/azahar-emu/azahar/tree/%s\n' "$AZAHAR_COMMIT" > cores/Azahar-SOURCE.txt
+          ls -l cores
+      - name: Release core-3ds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view core-3ds -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create core-3ds -R "$GITHUB_REPOSITORY" --title "3DS core (Azahar)" \
+              --notes "Azahar's libretro core for Capsule (built by core3ds.yml)" --prerelease
+          gh release upload core-3ds -R "$GITHUB_REPOSITORY" --clobber cores/*
