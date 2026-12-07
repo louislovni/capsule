@@ -23,6 +23,13 @@ DSperate  -  https://github.com/lidor30/pokedaisy (third_party/dsperate-lr)
   built without its JIT. GNU GPL v3. A submodule (Engine/third_party/dsperate-lr);
   Engine/third_party/patches/dsperate-capsule.patch changes its 3D engine for EXPAND.
 
+Azahar  -  https://azahar-emu.org  -  https://github.com/azahar-emu/azahar
+  The Nintendo 3DS emulator (Citra's successor) as a libretro core, built from its
+  source by .github/workflows/core3ds.yml at the commit named there and shipped
+  beside Capsule's own (capsule_3ds.dll, its Android and iOS builds). Copyright (c)
+  Azahar's and Citra's authors. GNU GPL v3. It bundles its own third-party code
+  (see its repository's externals and licences).
+
 mGBA  -  https://mgba.io  -  https://github.com/mgba-emu/mgba
   The emulator inside the engine's GBA core. Copyright (c) Jeffrey Pfau and
   contributors. Mozilla Public License 2.0. A submodule (Engine/third_party/mgba).

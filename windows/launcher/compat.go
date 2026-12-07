@@ -194,6 +194,10 @@ func identifyRoms(dir string) ([]compatGame, []romMatch, []compatOwned, error) {
 	sort.Slice(entries, func(i, j int) bool { return strings.ToLower(entries[i].Name()) < strings.ToLower(entries[j].Name()) })
 	for _, e := range entries {
 		info, err := e.Info()
+		if !e.IsDir() && err == nil && threeDSExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			games = append(games, romMatch{file: e.Name()})
+			continue
+		}
 		if e.IsDir() || err != nil || !romExts[strings.ToLower(filepath.Ext(e.Name()))] {
 			continue
 		}

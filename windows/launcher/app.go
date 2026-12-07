@@ -307,7 +307,7 @@ func (a *App) state() stateJSON {
 
 // play: the game started, its saves sent up as they change, and once more when it's closed.
 func (a *App) play(file, join string) error {
-	if file == "" || strings.ContainsAny(file, `/\`) || !romExts[strings.ToLower(filepath.Ext(file))] {
+	if file == "" || strings.ContainsAny(file, `/\`) || !isGame(file) {
 		return fmt.Errorf("jeu inconnu")
 	}
 	if _, err := os.Stat(filepath.Join(a.dir, "roms", file)); err != nil {

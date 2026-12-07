@@ -79,6 +79,9 @@ func coreFor(dir, file string) string {
 	if strings.EqualFold(filepath.Ext(file), ".nds") {
 		name, old = "capsule_ds.dll", "pokedaisy_ds_libretro.dll"
 	}
+	if threeDSExts[strings.ToLower(filepath.Ext(file))] {
+		return filepath.Join(dir, "capsule_3ds.dll") // Azahar's (.github/workflows/core3ds.yml)
+	}
 	if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 		if _, err := os.Stat(filepath.Join(dir, old)); err == nil {
 			return filepath.Join(dir, old) // a folder from before the cores' new names

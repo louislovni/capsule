@@ -120,6 +120,16 @@ windows)
 	cp "$(find "$OUT" -name "pokedaisy_ds_libretro.dll" | head -n 1)" "$PKG/capsule_ds.dll"
 	# Capsule.exe plays the games itself through the phones' bridge (windows/launcher/player.go)
 	cp "$OUT/capsule_bridge.dll" "$PKG/"
+	# The 3DS core (Azahar, built by .github/workflows/core3ds.yml into the release core-3ds), when there is one.
+	CORE3DS="https://github.com/louislovni/capsule/releases/download/core-3ds"
+	if curl -fsSL "$CORE3DS/azahar_libretro.dll" -o "$PKG/capsule_3ds.dll"; then
+		curl -fsSL "$CORE3DS/Azahar-LICENSE.txt" -o "$PKG/licenses/Azahar-GPL-3.0.txt" || true
+		curl -fsSL "$CORE3DS/Azahar-SOURCE.txt" -o "$PKG/licenses/Azahar-SOURCE.txt" || true
+		ls -l "$PKG/capsule_3ds.dll"
+	else
+		rm -f "$PKG/capsule_3ds.dll"
+		echo "no 3DS core yet (release core-3ds)"
+	fi
 	cp "$ROOT/windows/LISEZMOI.txt" "$PKG/LISEZMOI.txt"
 	cp "$ROOT/windows/Changer de compte.bat" "$PKG/"
 	# COMPATIBLE GAMES: the games Capsule knows, read by Capsule.exe (compat.go) for the game list's X / Y.

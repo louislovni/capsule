@@ -112,6 +112,8 @@ func consoleOf(file string) string {
 	switch strings.ToLower(filepath.Ext(file)) {
 	case ".nds":
 		return "DS"
+	case ".3ds", ".cci", ".cxi", ".3dsx":
+		return "3DS"
 	case ".gb", ".gbc":
 		return "GB"
 	default:
@@ -146,7 +148,7 @@ func library(dir string) []libGame {
 	if err != nil { // no compat.json: the files alone
 		entries, _ := os.ReadDir(filepath.Join(dir, "roms"))
 		for _, e := range entries {
-			if !e.IsDir() && romExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			if !e.IsDir() && isGame(e.Name()) {
 				games = append(games, romMatch{file: e.Name()})
 			}
 		}

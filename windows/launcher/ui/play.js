@@ -835,7 +835,8 @@ const game = (() => {
     send("p " + (down ? 1 : 0) + " " + Math.max(-32767, Math.min(32767, x)) + " " + Math.max(-32767, Math.min(32767, y)));
   }
   // a GBA game: the left button A, the right one B (a DS: the touch screen, the left button)
-  const isDS = () => !!(state && /\.nds$/i.test(state.playing || ""));
+  // (a 3DS game too: its lower screen is touched the same way)
+  const isDS = () => !!(state && /\.(nds|3ds|cci|cxi|3dsx)$/i.test(state.playing || ""));
   let mouseKeys = 0;
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   canvas.addEventListener("mousedown", (e) => {

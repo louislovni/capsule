@@ -330,6 +330,16 @@ func (s store) download(d doc) ([]byte, error) {
 
 var romExts = map[string]bool{".gba": true, ".gb": true, ".gbc": true, ".nds": true}
 
+// The 3DS's games (Azahar's core, capsule_3ds.dll): played, but not hashed or keyed for the cloud (gigabytes each; their
+// saves are the core's own, in saves/pokedaisy/Azahar).
+var threeDSExts = map[string]bool{".3ds": true, ".cci": true, ".cxi": true, ".3dsx": true}
+
+// isGame: a file in roms/ the library lists.
+func isGame(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	return romExts[ext] || threeDSExts[ext]
+}
+
 // romKeys: the save file name -> its game's key, for the ROMs in DATA/roms (each CRC32 kept in
 // DATA/capsule/crc.json by size and date, so a ROM is read once).
 func romKeys(dir string) map[string]string {
