@@ -52,6 +52,14 @@ o.append('/* base stats: HP, Atk, Def, Speed, Sp. Atk, Sp. Def */')
 o.append('static const uint8_t LR3DS_BASE[LR3DS_SPECIES][6] = {{0}' + ''.join(
     ', {%d, %d, %d, %d, %d, %d}' % (stats[i][1], stats[i][2], stats[i][3], stats[i][6], stats[i][4], stats[i][5]) for i in range(1, 722)) + '};')
 o.append('static const char* const LR3DS_MOVE_FR[LR3DS_MOVES] = {""' + ''.join(', ' + c(moves.get(i, '')) for i in range(1, 622)) + '};')
+growth = {int(r['id']): int(r['growth_rate_id']) for r in rows('pokemon_species') if int(r['id']) <= 721}
+o.append('/* each species\' growth rate (1-6), and each rate\'s experience at levels 1-100 */')
+o.append('static const uint8_t LR3DS_GROWTH[LR3DS_SPECIES] = {0' + ''.join(', %d' % growth[i] for i in range(1, 722)) + '};')
+exp = {}
+for r in rows('experience'):
+    exp.setdefault(int(r['growth_rate_id']), {})[int(r['level'])] = int(r['experience'])
+o.append('static const uint32_t LR3DS_EXP[7][101] = {{0}' + ''.join(
+    ', {0' + ''.join(', %d' % exp[g][l] for l in range(1, 101)) + '}' for g in range(1, 7)) + '};')
 o.append('/* the natures in the games\' order */')
 o.append('static const char* const LR3DS_NATURE_FR[25] = {' + ', '.join(c(nature_fr[int(r['id'])]) for r in natures) + '};')
 items = sorted(items6)

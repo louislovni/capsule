@@ -66,6 +66,30 @@ static bool decrypt_party(const uint8_t* in, uint8_t* out) {
 	return true;
 }
 
+/* A stored record (232 bytes, no battle stats: a copy the game keeps, a battle's foe) into out, plain */
+static bool decrypt_stored(const uint8_t* in, uint8_t* out) {
+	const uint32_t ec = u32(in);
+	if (!ec || u16(in + 4) != 0) return false;
+	uint8_t tmp[STORED_SIZE];
+	memcpy(tmp, in, STORED_SIZE);
+	crypt(tmp, 8, STORED_SIZE, ec);
+	const uint8_t* order = BLOCKS[(ec >> 13) & 31];
+	memcpy(out, tmp, 8);
+	for (int b = 0; b < 4; b++) memcpy(out + 8 + 56 * b, tmp + 8 + 56 * order[b], 56);
+	if (!checksum_ok(out)) return false;
+	const uint16_t species = u16(out + 0x08);
+	return species >= 1 && species < LR3DS_SPECIES && u32(out + 0x10) > 0;
+}
+
+/* Gen 6 types' chart: each attacking type's effect on each defending one ('0', 'h' half, '1', '2' double) */
+static const char* const CHART[18] = {"11111h10h111111111", "21hh12h021111h212h", "12111h21h112h11111", "111hhh1h0112111112",
+                                      "110212h1221h211111", "1h21h121h211112111", "1hhh111hhh1212112h", "0111111211111211h1",
+                                      "11111211hhh1h12112", "11111h212hh2112h11", "1111221112hh111h11", "11hh22h1hh2h111h11",
+                                      "11210111112hh11h11", "12121111h1111h1101", "11212111hhh211h211", "11111111h111111210",
+                                      "1h11111211111211hh", "121h1111hh11111221"};
+
+static int percent(char c) { return c == '0' ? 0 : c == 'h' ? 50 : c == '2' ? 200 : 100; }
+
 /* ---- where the team is ---- */
 
 static long partyAt = -1;     /* its offset in the memory, once found */
@@ -117,6 +141,106 @@ static int team_in_save(const char* userDir, uint64_t title, uint8_t out[6][PART
 	if (fseek(f, 0x14200, SEEK_SET) == 0 && fread(party, 1, sizeof party, f) == sizeof party) n = party_from(party, sizeof party, out);
 	fclose(f);
 	return n;
+}
+
+/* ---- a battle's foe ----
+   No party record of it: copies of it as stored records, two or more, the game makes beside copies of the team's
+   (a battle's own). Searched a slice at a call; at each pass's end, the foe for the next. */
+
+#define CANDIDATES 64
+static struct {
+	uint32_t ec;
+	size_t at;
+	int copies;
+	uint8_t record[STORED_SIZE];
+} cand[CANDIDATES];
+static int candCount;
+static size_t teamCopies[CANDIDATES];
+static int teamCopyCount;
+static size_t foeScanAt;
+static bool foeFound;
+static uint8_t foe[STORED_SIZE];
+
+static void foe_pass(const uint8_t* ram, size_t size, const uint32_t* teamEc, int teamN) {
+	const size_t end = foeScanAt + (16u << 20) < size - STORED_SIZE ? foeScanAt + (16u << 20) : size - STORED_SIZE;
+	uint8_t rec[STORED_SIZE];
+	for (size_t at = foeScanAt; at < end; at += 4) {
+		const uint8_t* p = ram + at;
+		if (p[4] | p[5] || !(p[0] | p[1] | p[2] | p[3]) || !(p[6] | p[7])) continue;
+		if (partyAt >= 0 && at >= (size_t) partyAt && at < (size_t) partyAt + 6 * PARTY_SIZE) continue;
+		if (!decrypt_stored(p, rec)) continue;
+		const uint32_t ec = u32(rec);
+		bool mine = false;
+		for (int i = 0; i < teamN; i++) mine |= teamEc[i] == ec;
+		if (mine) {
+			if (teamCopyCount < CANDIDATES) teamCopies[teamCopyCount++] = at;
+			continue;
+		}
+		int i = 0;
+		while (i < candCount && cand[i].ec != ec) i++;
+		if (i == candCount && candCount < CANDIDATES) {
+			cand[candCount].ec = ec;
+			cand[candCount].at = at;
+			cand[candCount].copies = 0;
+			memcpy(cand[candCount].record, rec, STORED_SIZE);
+			candCount++;
+		}
+		if (i < candCount) {
+			cand[i].copies++;
+			if (at > cand[i].at) cand[i].at = at; /* (the last copy seen: near the team's last ones) */
+		}
+	}
+	if (end < size - STORED_SIZE) {
+		foeScanAt = end;
+		return;
+	}
+	/* the pass is over: the foe, copied twice or more within 16 KB of a copy of the team's, the most copied */
+	int best = -1;
+	for (int i = 0; i < candCount; i++) {
+		if (cand[i].copies < 2) continue;
+		bool near = false;
+		for (int k = 0; k < teamCopyCount && !near; k++) {
+			const size_t a = cand[i].at, b = teamCopies[k];
+			near = (a > b ? a - b : b - a) < 0x4000;
+		}
+		if (near && (best < 0 || cand[i].copies > cand[best].copies)) best = i;
+	}
+	foeFound = best >= 0;
+	if (foeFound) memcpy(foe, cand[best].record, STORED_SIZE);
+	candCount = 0;
+	teamCopyCount = 0;
+	foeScanAt = 0;
+}
+
+/* A stored record's level from its experience, its stats from its base, IVs, EVs and nature */
+static int level_of(const uint8_t* m) {
+	const uint16_t species = u16(m + 0x08);
+	const uint32_t exp = u32(m + 0x10);
+	const int g = species < LR3DS_SPECIES ? LR3DS_GROWTH[species] : 0;
+	if (g < 1 || g > 6) return 1;
+	int level = 1;
+	while (level < 100 && LR3DS_EXP[g][level + 1] <= exp) level++;
+	return level;
+}
+
+static void stats_of(const uint8_t* m, int level, int out[6]) {
+	const uint16_t species = u16(m + 0x08);
+	const uint32_t iv = u32(m + 0x74);
+	const int nature = m[0x1C] < 25 ? m[0x1C] : 0;
+	for (int i = 0; i < 6; i++) {
+		const int b = species < LR3DS_SPECIES ? LR3DS_BASE[species][i] : 0;
+		const int core = (2 * b + (int) ((iv >> (5 * i)) & 31) + m[0x1E + i] / 4) * level / 100;
+		if (i == 0) {
+			out[0] = species == 292 ? 1 : core + level + 10;
+			continue;
+		}
+		int v = core + 5;
+		if (nature / 5 != nature % 5) {
+			if (i == 1 + nature / 5) v = v * 110 / 100;
+			if (i == 1 + nature % 5) v = v * 90 / 100;
+		}
+		out[i] = v;
+	}
 }
 
 /* ---- the JSON ---- */
@@ -172,8 +296,35 @@ static const char* item_name(uint16_t index) {
 	return NULL;
 }
 
-static void mon_json(Buf* b, const uint8_t* m) {
+static void matchups(Buf* b, int t1, int t2) {
+	static const char* const KEYS[3] = {"weak", "resist", "immune"};
+	static const int ORDER[3][2] = {{400, 200}, {25, 50}, {0, 0}};
+	for (int k = 0; k < 3; k++) {
+		raw(b, ",\"");
+		raw(b, KEYS[k]);
+		raw(b, "\":[");
+		int count = 0;
+		for (int pass = 0; pass < 2; pass++) {
+			if (pass == 1 && ORDER[k][1] == ORDER[k][0]) break;
+			for (int atk = 0; atk < 18; atk++) {
+				int x = percent(CHART[atk][t1]);
+				if (t2 != t1) x = x * percent(CHART[atk][t2]) / 100;
+				if (x != ORDER[k][pass]) continue;
+				raw(b, count++ ? ",{\"type\":" : "{\"type\":");
+				str(b, LR3DS_TYPE_FR[atk]);
+				fmt(b, ",\"x\":%lld}", x);
+			}
+		}
+		raw(b, "]");
+	}
+}
+
+/* m: a party record, or a stored one (a foe: its level, stats and HP worked out; stored = true) */
+static void mon_json_as(Buf* b, const uint8_t* m, bool stored) {
 	const uint16_t species = u16(m + 0x08);
+	int computed[6] = {0};
+	const int level = stored ? level_of(m) : m[0xEC];
+	if (stored) stats_of(m, level, computed);
 	const bool egg = (u32(m + 0x74) >> 30) & 1;
 	const char* name = species < LR3DS_SPECIES ? LR3DS_SPECIES_FR[species] : "";
 	fmt(b, "{\"species\":%lld", species);
@@ -183,10 +334,10 @@ static void mon_json(Buf* b, const uint8_t* m) {
 	nickname(m + 0x40, nick, sizeof nick);
 	raw(b, ",\"nickname\":");
 	str(b, egg || !strcmp(nick, name) ? "" : nick);
-	fmt(b, ",\"level\":%lld", m[0xEC]);
-	fmt(b, ",\"hp\":%lld", u16(m + 0xF0));
-	fmt(b, ",\"maxHp\":%lld,\"status\":", u16(m + 0xF2));
-	const uint32_t status = u32(m + 0xE8);
+	fmt(b, ",\"level\":%lld", level);
+	fmt(b, ",\"hp\":%lld", stored ? computed[0] : u16(m + 0xF0));
+	fmt(b, ",\"maxHp\":%lld,\"status\":", stored ? computed[0] : u16(m + 0xF2));
+	const uint32_t status = stored ? 0 : u32(m + 0xE8);
 	/* (the GBA / DS cores' labels) */
 	str(b, (status & 7) ? "SLP" : (status & 0x20) ? "FRZ" : (status & 0x10) ? "BRN" : (status & 0x40) ? "PAR"
 	       : (status & 0x80) ? "TOX" : (status & 0x08) ? "PSN" : "");
@@ -215,7 +366,7 @@ static void mon_json(Buf* b, const uint8_t* m) {
 		raw(b, "],\"evs\":[");
 		for (int i = 0; i < 6; i++) fmt(b, i ? ",%lld" : "%lld", m[0x1E + i]);
 		raw(b, "],\"stats\":[");
-		for (int i = 0; i < 6; i++) fmt(b, i ? ",%lld" : "%lld", u16(m + 0xF2 + 2 * i));
+		for (int i = 0; i < 6; i++) fmt(b, i ? ",%lld" : "%lld", stored ? computed[i] : u16(m + 0xF2 + 2 * i));
 		raw(b, "]");
 		const int nature = m[0x1C];
 		if (nature < 25) {
@@ -229,10 +380,13 @@ static void mon_json(Buf* b, const uint8_t* m) {
 			str(b, LR3DS_TYPE_FR[t1]);
 			if (t2 != t1) raw(b, ","), str(b, LR3DS_TYPE_FR[t2]);
 			raw(b, "]");
+			matchups(b, t1, t2);
 		}
 	}
 	raw(b, "}");
 }
+
+static void mon_json(Buf* b, const uint8_t* m) { mon_json_as(b, m, false); }
 
 static const char* game_name(uint64_t title) {
 	switch ((uint32_t) title) {
@@ -257,11 +411,25 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	Buf b = {out, cap, 0};
 	raw(&b, "{\"game\":");
 	str(&b, game_name(title));
-	raw(&b, ",\"place\":\"\",\"money\":-1,\"inBattle\":false,\"team\":[");
+	/* the foe (from the memory only): searched on while the team is where it was found */
+	uint32_t teamEc[6];
+	for (int i = 0; i < n; i++) teamEc[i] = u32(team[i]);
+	if (ram && partyAt >= 0) foe_pass(ram, ramSize, teamEc, n);
+	const bool fighting = ram && partyAt >= 0 && foeFound;
+	raw(&b, ",\"place\":\"\",\"money\":-1");
+	raw(&b, fighting ? ",\"inBattle\":true" : ",\"inBattle\":false");
+	raw(&b, ",\"team\":[");
 	for (int i = 0; i < n; i++) {
 		if (i) raw(&b, ",");
 		mon_json(&b, team[i]);
 	}
-	raw(&b, "],\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");
+	raw(&b, "]");
+	if (fighting) {
+		/* a wild one carries the player's IDs (a trainer's: the trainer's) */
+		const bool wild = u16(foe + 0x0C) == u16(team[0] + 0x0C) && u16(foe + 0x0E) == u16(team[0] + 0x0E);
+		raw(&b, wild ? ",\"wildBattle\":true,\"foe\":" : ",\"wildBattle\":false,\"foe\":");
+		mon_json_as(&b, foe, true);
+	}
+	raw(&b, ",\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");
 	return b.len;
 }
