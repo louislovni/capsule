@@ -870,13 +870,15 @@ const game = (() => {
           padSeen.add(p.id);
           plog("gamepad " + p.id + " mapping " + (p.mapping || "none") + " axes " + p.axes.length + " buttons " + p.buttons.length);
         }
+        // (several controllers, or one seen twice - a Scuf, a Corsair: an XInput and a HID one - the most pushed wins)
+        const stronger = (s, v) => (Math.hypot(v[0], v[1]) > Math.hypot(s[0], s[1]) ? v : s);
         if (is3DS() && p.mapping === "standard") { // the sticks as they are: the circle pad and the C-stick
-          sticks[0] = [dead(x), dead(y)];
-          sticks[1] = [dead(p.axes[2] || 0), dead(p.axes[3] || 0)];
+          sticks[0] = stronger(sticks[0], [dead(x), dead(y)]);
+          sticks[1] = stronger(sticks[1], [dead(p.axes[2] || 0), dead(p.axes[3] || 0)]);
           continue;
         }
         if (is3DS()) { // another controller: its first axes (often its cross) the circle pad, and the cross too
-          sticks[0] = [dead(x), dead(y)];
+          sticks[0] = stronger(sticks[0], [dead(x), dead(y)]);
         }
         if (x < -0.5) k |= KEY.LEFT;
         if (x > 0.5) k |= KEY.RIGHT;
