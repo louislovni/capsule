@@ -855,6 +855,8 @@ const game = (() => {
   window.addEventListener("blur", () => { held = 0; keyStick = 0; sendKeys(); });
 
   // the pad, read each frame while the game shows
+  const padSeen = new Set();
+  let padLogs = 0;
   function pads() {
     let k = 0;
     const sticks = [[0, 0], [0, 0]];
@@ -864,10 +866,17 @@ const game = (() => {
         if (!p) continue;
         p.buttons.forEach((b, i) => { if (b && b.pressed && PAD[i]) k |= PAD[i]; });
         const [x, y] = [p.axes[0] || 0, p.axes[1] || 0];
-        if (is3DS()) { // the sticks as they are: the circle pad and the C-stick
+        if (!padSeen.has(p.id)) { // (what each controller reports, once: capsule/coeur.log-page.txt)
+          padSeen.add(p.id);
+          plog("gamepad " + p.id + " mapping " + (p.mapping || "none") + " axes " + p.axes.length + " buttons " + p.buttons.length);
+        }
+        if (is3DS() && p.mapping === "standard") { // the sticks as they are: the circle pad and the C-stick
           sticks[0] = [dead(x), dead(y)];
           sticks[1] = [dead(p.axes[2] || 0), dead(p.axes[3] || 0)];
           continue;
+        }
+        if (is3DS()) { // another controller: its first axes (often its cross) the circle pad, and the cross too
+          sticks[0] = [dead(x), dead(y)];
         }
         if (x < -0.5) k |= KEY.LEFT;
         if (x > 0.5) k |= KEY.RIGHT;
@@ -876,6 +885,7 @@ const game = (() => {
       }
     }
     padStick = sticks;
+    if (k !== padHeld && padLogs < 30) { padLogs++; plog("pad keys " + k + " sticks " + JSON.stringify(sticks)); }
     if (k !== padHeld) { padHeld = k; sendKeys(); } else sendSticks();
     requestAnimationFrame(pads);
   }
