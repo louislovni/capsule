@@ -55,7 +55,15 @@ static bool decrypt_party(const uint8_t* in, uint8_t* out) {
 	const uint16_t species = u16(out + 0x08);
 	const uint8_t level = out[0xEC];
 	const uint16_t hp = u16(out + 0xF0), maxHp = u16(out + 0xF2);
-	return species >= 1 && species <= 807 && level >= 1 && level <= 100 && maxHp > 0 && hp <= maxHp;
+	if (!(species >= 1 && species <= 807 && level >= 1 && level <= 100 && maxHp > 0 && hp <= maxHp)) return false;
+	/* the battle stats must be this monster's: its max HP from its base, IV, EV and level (a stored copy's
+	   following bytes, taken for them, don't add up) */
+	if (species < LR3DS_SPECIES) {
+		const int iv = (int) (u32(out + 0x74) & 31), ev = out[0x1E];
+		const int want = species == 292 ? 1 : (2 * LR3DS_BASE[species][0] + iv + ev / 4) * level / 100 + level + 10;
+		if (maxHp != want) return false;
+	}
+	return true;
 }
 
 /* ---- where the team is ---- */
@@ -80,8 +88,8 @@ static int team_in_memory(const uint8_t* ram, size_t size, uint8_t out[6][PARTY_
 		partyAt = -1;
 		scanAt = 0;
 	}
-	/* a slice at a time (the game runs on): 2 MB, each 4-byte place that could hold a record's start */
-	const size_t end = scanAt + (2u << 20) < size - PARTY_SIZE * 6 ? scanAt + (2u << 20) : size - PARTY_SIZE * 6;
+	/* a slice at a time (the game runs on): 16 MB, each 4-byte place that could hold a record's start */
+	const size_t end = scanAt + (16u << 20) < size - PARTY_SIZE * 6 ? scanAt + (16u << 20) : size - PARTY_SIZE * 6;
 	uint8_t one[PARTY_SIZE];
 	for (size_t at = scanAt; at < end; at += 4) {
 		const uint8_t* p = ram + at;

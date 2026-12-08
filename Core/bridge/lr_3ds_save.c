@@ -314,12 +314,26 @@ static bool valid(const uint8_t* p, size_t size, uint64_t title) {
 static unsigned long long lastPrint;
 static uint64_t lastTitle;
 
+/* A mark beside the save folder once it has been packed: from then on a .sav gone (deleted on purpose, here or on
+   another device) means the game starts over, not that the folder is to be packed again */
+static void mark_path(const char* root, char* out, size_t cap) { snprintf(out, cap, "%s/../capsule-packed", root); }
+
+static void set_mark(const char* root) {
+	char mark[4200];
+	mark_path(root, mark, sizeof mark);
+	FILE* f = open_file(mark, "wb");
+	if (f) fclose(f);
+}
+
 void lr3ds_restore(const char* userDir, uint64_t title, const char* savePath) {
 	if (!userDir || !savePath || !title) return;
 	char root[4096];
 	data_dir(userDir, title, root, sizeof root);
 	Listing l = {0};
 	walk(root, "", &l);
+	char mark[4200];
+	mark_path(root, mark, sizeof mark);
+	const bool packedBefore = stat_file(mark, NULL, NULL, NULL);
 	size_t size = 0;
 	uint8_t* saved = read_all(savePath, &size, MAX_PACK);
 	long long savedTime = 0;
@@ -340,12 +354,21 @@ void lr3ds_restore(const char* userDir, uint64_t title, const char* savePath) {
 			}
 		}
 		free(local);
+	} else if (!saved && l.count > 0 && packedBefore) {
+		/* the save was deleted (Capsule's "Supprimer la sauvegarde"): the game's folder emptied, it starts over */
+		for (int i = 0; i < l.count; i++) {
+			char full[8300];
+			snprintf(full, sizeof full, "%s/%s", root, l.paths[i]);
+			remove_file(full);
+		}
 	} else if (!saved && l.count > 0) {
+		/* (the first time: a game played before saves were packed) */
 		size_t localSize = 0;
 		uint8_t* local = pack(root, title, &l, &localSize);
 		if (local) write_all(savePath, local, localSize);
 		free(local);
 	}
+	if (saved || l.count > 0) set_mark(root);
 	free(saved);
 	free_listing(&l);
 	Listing now = {0};

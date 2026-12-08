@@ -986,7 +986,7 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	api.run();
 	if (core->user3ds) {
 		static unsigned frames;
-		if (++frames % 10800 == 3600) dump_3ds_heap(); /* a minute in, then every three */
+		if (++frames % 3600 == 1800) dump_3ds_heap(); /* half a minute in, then every minute */
 	}
 	core->discardAudio = false;
 	core->hideVideo = false;
