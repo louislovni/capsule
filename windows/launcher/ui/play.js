@@ -576,6 +576,52 @@ const game = (() => {
     else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }
+  // RÉGLAGES DE CE JEU: the first time a game starts (for this account), its graphics, difficulty (GBA) and 3D quality
+  // (3DS) asked for; kept for it ("o keep"), changed later in Options
+  let askSettings = false, settingsSheet = null, res3dsAtStart = 0;
+  function showSettings() {
+    if (!askSettings || !opts) return;
+    if (!settingsSheet) {
+      settingsSheet = el("div", "coopsheet setsheet");
+      settingsSheet.setAttribute("role", "dialog");
+      $("playCenter").parentElement.append(settingsSheet);
+      res3dsAtStart = opts.res3ds || 1;
+    }
+    const playing = (state && state.playing) || "";
+    const gba = /\.gba$/i.test(playing), three = is3DS();
+    const now = [opts.look, opts.weatherFx, opts.battleSprites, opts.dsWeather, opts.dynWeather, opts.nature, opts.seasons, opts.follower].join();
+    const preset = PRESETS.findIndex((p) => p[1].join() === now);
+    const group = (title, hint, choices, current, onPick) => {
+      const g = el("div", "setgroup");
+      g.append(el("div", "settitle", title));
+      if (hint) g.append(el("div", "hint", hint));
+      const row = el("div", "setchoices");
+      choices.forEach((c, i) => {
+        const b = el("button", "chip btn" + (i === current ? " on" : ""), c);
+        b.type = "button";
+        b.onclick = () => onPick(i);
+        row.append(b);
+      });
+      g.append(row);
+      return g;
+    };
+    const parts = [el("div", "coopsheet-head"), el("div", "small", "Enregistrés pour ce jeu et ton profil : tu les retrouveras à chaque partie. Modifiables ensuite dans Options.")];
+    parts[0].append(el("h2", "", "Réglages de ce jeu"));
+    parts.push(group("Graphismes", preset < 0 ? "Personnalisés" : "", PRESETS.map((p) => p[0]), preset, (i) => send("o preset " + i)));
+    if (gba) parts.push(group("Difficulté des dresseurs", "Jeux GBA d'origine", DIFFICULTIES, opts.difficulty || 0, (i) => send("o difficulty " + i)));
+    if (three) parts.push(group("Qualité 3D", (opts.res3ds || 1) !== res3dsAtStart ? "Au prochain lancement du jeu" : "", RES3DS, (opts.res3ds || 1) - 1, (i) => send("o res3ds " + (i + 1))));
+    const go = el("button", "chip btn primary", "Jouer avec ces réglages");
+    go.type = "button";
+    go.onclick = () => {
+      send("o keep");
+      askSettings = false;
+      settingsSheet.remove();
+      settingsSheet = null;
+      if ((opts.res3ds || 1) !== res3dsAtStart) toast("Qualité 3D : relance le jeu pour l'appliquer");
+    };
+    parts.push(go);
+    settingsSheet.replaceChildren(...parts);
+  }
   function optsShown() { return !$("optSheet").hidden; }
   function openOpts() { $("optSheet").hidden = false; optSel = 0; listening = ""; send("o events"); drawOpts(); }
   // VOLUME: the slider over the game (sent as it moves, kept by the player's host.ini)
@@ -778,6 +824,7 @@ const game = (() => {
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    if (m === "g ask") { askSettings = true; showSettings(); return; }
     if (m.startsWith("v ")) { emuFps = +m.slice(2) || 0; showFps(); return; }
     if (m.startsWith("m ")) { battleMenu = +m.slice(2) || 0; battlePanel(); return; }
     if (m.startsWith("z ")) { try { window.capsuleZone(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
@@ -802,6 +849,7 @@ const game = (() => {
         !(state && state.playing && !/\.(nds|3ds|cci|cxi|3dsx)$/i.test(state.playing));
       showOne();
       if (optsShown()) drawOpts();
+      if (askSettings) showSettings();
       return;
     }
     const f = m.split(" ");
@@ -869,6 +917,8 @@ const game = (() => {
     $("playSpeed").hidden = true;
     $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = true;
     $("playOne").hidden = $("playSwap").hidden = true;
+    askSettings = false;
+    if (settingsSheet) { settingsSheet.remove(); settingsSheet = null; }
     battleMenu = 0;
     panelKey = "";
     fpsBox.remove();

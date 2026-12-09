@@ -147,7 +147,13 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		panel = *s
 	}
 	expandSettings(filepath.Join(dir, "saves"))
-	scale3DS = loadOptions(dir).Res3DS
+	// this game's own settings (the account's) into host.ini before it starts; none yet: the page asks for them
+	opts := loadOptions(dir)
+	ownSettings := loadGameSettings(dir, file, &opts)
+	if ownSettings {
+		opts.save(dir)
+	}
+	scale3DS = opts.Res3DS
 	core, err := openCore(dir, coreFor(dir, file), filepath.Join(dir, "roms", file), sav, filepath.Join(dir, "saves"), panel)
 	if err != nil {
 		return err
@@ -174,9 +180,11 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	}
 	coopOpen, coopSaid := false, ""
 	// the extras (options.go): host.ini's, the page told of them; "o <key> <value>" from the page changes one
-	opts := loadOptions(dir)
 	applyOptions(core, &opts, filepath.Join(dir, "roms"))
 	p.note(opts.note())
+	if !ownSettings {
+		p.note("g ask")
+	}
 	rate := core.audioRate()
 	fps := float64(core.frameRateMilli()) / 1000
 	if fps < 30 || fps > 120 {
@@ -277,10 +285,15 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 					}
 					continue
 				}
+				if len(f) == 1 && f[0] == "keep" { // RÉGLAGES DE CE JEU: as they are, kept for it
+					opts.saveGame(dir, file)
+					continue
+				}
 				if len(f) == 2 {
 					v, _ := strconv.Atoi(f[1])
 					if opts.set(f[0], v) {
 						opts.save(dir)
+						opts.saveGame(dir, file)
 						applyOptions(core, &opts, filepath.Join(dir, "roms"))
 					}
 				}

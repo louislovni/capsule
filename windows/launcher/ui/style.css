@@ -528,3 +528,11 @@ body.biggame .fpsbox { top: 8px; left: 8px; }
 .bp-title { font-weight: 800; font-size: 0.9em; color: #fff; }
 .bp-item.sel, .bp-mon.sel, .bp-tab.sel { outline: 0.18em solid #fff; outline-offset: 0.08em; }
 .battlepanel .bp-idle { text-align: center; margin: auto; }
+/* RÉGLAGES DE CE JEU: asked as a game first starts */
+.setsheet { z-index: 5; }
+.setgroup { display: flex; flex-direction: column; gap: 6px; }
+.settitle { font-weight: 800; font-size: 14px; }
+.setgroup .hint { font-size: 12px; color: rgba(255,255,255,0.55); }
+.setchoices { display: flex; flex-wrap: wrap; gap: 6px; }
+.setchoices .chip.on { background: var(--cream, #f4efe9); color: #1b1512; }
+.setsheet .primary { align-self: flex-end; background: #f2c230; color: #2a1d00; font-weight: 800; }

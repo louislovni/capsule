@@ -252,3 +252,58 @@ func applyOptions(core gameCore, o *gameOptions, roms string) {
 	core.difficulty(o.Difficulty)
 	core.dsLayout(o.DSSmall)
 }
+
+// RÉGLAGES PAR JEU: each game's own graphics, difficulty and 3DS quality, for the account signed in
+// (capsule/reglages/<account>/<game>.json); host.ini takes them as the game starts. None yet: the page asks ("g ask").
+type gameSettings struct {
+	Look          int  `json:"look"`
+	WeatherFx     bool `json:"weatherFx"`
+	BattleSprites bool `json:"battleSprites"`
+	DSWeather     bool `json:"dsWeather"`
+	DynWeather    bool `json:"dynWeather"`
+	Nature        bool `json:"nature"`
+	Seasons       int  `json:"seasons"`
+	Follower      bool `json:"follower"`
+	Zoom          int  `json:"zoom"`
+	Difficulty    int  `json:"difficulty"`
+	FFSound       bool `json:"ffSound"`
+	FFSprites     bool `json:"ffSprites"`
+	DSSmall       bool `json:"dsSmall"`
+	Res3DS        int  `json:"res3ds"`
+}
+
+func gameSettingsPath(dir, file string) string {
+	who := activeAccount(dir)
+	if who == "" {
+		who = "local"
+	}
+	return filepath.Join(dir, "capsule", "reglages", who, file+".json")
+}
+
+// loadGameSettings: the game's own into o (false: none yet)
+func loadGameSettings(dir, file string, o *gameOptions) bool {
+	d, err := os.ReadFile(gameSettingsPath(dir, file))
+	if err != nil {
+		return false
+	}
+	s := gameSettings{Res3DS: 1}
+	if json.Unmarshal(d, &s) != nil {
+		return false
+	}
+	o.Look, o.WeatherFx, o.BattleSprites, o.DSWeather, o.DynWeather = s.Look, s.WeatherFx, s.BattleSprites, s.DSWeather, s.DynWeather
+	o.Nature, o.Seasons, o.Follower, o.Zoom, o.Difficulty = s.Nature, s.Seasons, s.Follower, s.Zoom, s.Difficulty
+	o.FFSound, o.FFSprites, o.DSSmall, o.Res3DS = s.FFSound, s.FFSprites, s.DSSmall, s.Res3DS
+	if o.Res3DS < 1 || o.Res3DS > 3 {
+		o.Res3DS = 1
+	}
+	return true
+}
+
+func (o gameOptions) saveGame(dir, file string) {
+	s := gameSettings{o.Look, o.WeatherFx, o.BattleSprites, o.DSWeather, o.DynWeather, o.Nature, o.Seasons, o.Follower,
+		o.Zoom, o.Difficulty, o.FFSound, o.FFSprites, o.DSSmall, o.Res3DS}
+	d, _ := json.MarshalIndent(s, "", "  ")
+	path := gameSettingsPath(dir, file)
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, d, 0o644)
+}
