@@ -172,7 +172,16 @@ void main() {
   int weather = int(ub.z + 0.5);
   float strength = ub.w;
   float night = uc.x, flash = uc.y, cave = uc.z, outdoors = uc.w;
-  vec3 color = (look == 1 || look == 4) ? smoothHd(tp) : texel(ivec2(floor(tp)));
+  vec3 color;
+  if (look == 1 || look == 4) color = smoothHd(tp);
+  else if (ue.y > 0.5) {
+    // (a 3DS game, at any scale: "sharp bilinear" - each pixel square, only its edges blended over one screen pixel,
+    // none drawn wider than its neighbours as the plain pixels are at an uneven scale)
+    float sc = max(1.0, min(ua.z / tex.x, ua.w / tex.y));
+    vec2 t = tp - 0.5;
+    vec2 fr = clamp((fract(t) - 0.5) * sc + 0.5, 0.0, 1.0);
+    color = texture(frame, (floor(t) + fr + 0.5) * ts).rgb;
+  } else color = texel(ivec2(floor(tp)));
   vec2 f = fract(tp);
   if (look == 3) {
     float scan = 0.72 + 0.28 * sin(f.y * 3.14159);
@@ -353,9 +362,10 @@ function makeScreenFx(canvas) {
       shownWeather >= 0 ? strength : (lightsOn && (night > 0.01 || cave > 0) ? 1 : 0));
     gl.uniform4f(U.uc, night * ls, flash * strength, cave * ls, outdoors ? 1 : 0);
     gl.uniform4f(U.ud, grade[0], grade[1], grade[2], count);
-    gl.uniform4f(U.ue, coreWeather ? 1 : 0, 0, 0, 0);
+    gl.uniform4f(U.ue, coreWeather ? 1 : 0, api.sharp ? 1 : 0, 0, 0);
     gl.uniform4fv(U.lights, lightData);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
-  return { draw, gl };
+  const api = { draw, gl, sharp: false }; // sharp: a 3DS game's picture (play.js)
+  return api;
 }

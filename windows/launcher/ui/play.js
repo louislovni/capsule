@@ -667,6 +667,7 @@ const game = (() => {
           for (let i = 0; i < k * 5 && at + 4 <= buf.byteLength; i++, at += 4) lights.push(v.getFloat32(at, true));
         }
       }
+      fx.sharp = is3DS();
       fx.draw(w, h, new Uint8Array(buf, 8, w * h * 4), scene, lights, opts ? opts.look : 0, opts ? opts.weatherFx : true);
       return;
     }
