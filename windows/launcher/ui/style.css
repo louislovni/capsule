@@ -502,3 +502,8 @@ body.dark .glow::after { content: ""; position: absolute; inset: 0; pointer-even
 body.biggame .keystoggle { display: none; }
 /* the creatures' sprites bigger in their places: their pictures' empty margin cut (the places stay as they are) */
 img[src*="/sprites/pokemon/"] { object-view-box: inset(14%); image-rendering: pixelated; }
+/* the emulator's and the page's frames a second, in the game's corner */
+.fpsbox { position: absolute; top: 18px; left: 18px; z-index: 3; pointer-events: none; font-size: 11px; font-weight: 700;
+  font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.55); padding: 3px 8px; border-radius: 8px; }
+.fpsbox.slow { color: #ffb4a0; }
+body.biggame .fpsbox { top: 8px; left: 8px; }

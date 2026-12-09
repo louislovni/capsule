@@ -698,6 +698,14 @@ const game = (() => {
   const plog = (m) => { try { fetch("/api/pagelog", { method: "POST", body: m }); } catch (e) {} };
   window.addEventListener("error", (e) => plog("error " + e.message + " " + (e.filename || "") + ":" + (e.lineno || "")));
   window.addEventListener("unhandledrejection", (e) => plog("rejection " + (e.reason && e.reason.stack || e.reason)));
+  // FPS: the emulator's (the game's frames a second, "v <fps>") and the page's (the pictures shown), in the game's corner
+  const fpsBox = el("div", "fpsbox");
+  let emuFps = 0, pageFps = 0, pageCount = 0, pageSince = performance.now();
+  function showFps() {
+    fpsBox.textContent = "Émulateur " + Math.round(emuFps) + " fps · Affichage " + Math.round(pageFps) + " fps";
+    fpsBox.classList.toggle("slow", emuFps > 0 && emuFps < 55);
+    if (!fpsBox.isConnected) $("playCenter").parentElement.append(fpsBox);
+  }
   const frames = [];
   let looping = false, dropped = 0, refreshes = 0, idle = 0;
   function drawLoop() {
@@ -711,6 +719,9 @@ const game = (() => {
     idle = 0;
     // (a queue grown by a pause: back to one waiting)
     while (frames.length > 1) { frames.shift(); dropped++; }
+    pageCount++;
+    const pt = performance.now();
+    if (pt - pageSince >= 1000) { pageFps = pageCount * 1000 / (pt - pageSince); pageCount = 0; pageSince = pt; }
     try {
       draw(b);
       // (how many pictures the page shows a second, now and then: capsule/coeur.log-page.txt)
@@ -762,6 +773,7 @@ const game = (() => {
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    if (m.startsWith("v ")) { emuFps = +m.slice(2) || 0; showFps(); return; }
     if (m.startsWith("m ")) { battleMenu = +m.slice(2) || 0; battlePanel(); return; }
     if (m.startsWith("z ")) { try { window.capsuleZone(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("c ")) { try { showCoop(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
@@ -854,6 +866,8 @@ const game = (() => {
     $("playOne").hidden = $("playSwap").hidden = true;
     battleMenu = 0;
     panelKey = "";
+    fpsBox.remove();
+    emuFps = 0;
     panelActive = false;
     panel.hidden = true;
     fit();

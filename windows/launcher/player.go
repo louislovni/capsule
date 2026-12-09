@@ -198,7 +198,14 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	menuSent := 0
 	period := time.Duration(float64(time.Second) / fps)
 	due := time.Now()
+	fpsSince, fpsFrames := time.Now(), 0
 	for n := 0; !p.stopped.Load(); n++ {
+		// the emulator's frames a second, to the page ("v <fps>")
+		fpsFrames++
+		if d := time.Since(fpsSince); d >= time.Second {
+			p.note("v " + strconv.FormatFloat(float64(fpsFrames)/d.Seconds(), 'f', 1, 64))
+			fpsSince, fpsFrames = time.Now(), 0
+		}
 		if s := p.panel.Swap(nil); s != nil {
 			core.setPanel(*s)
 		}
