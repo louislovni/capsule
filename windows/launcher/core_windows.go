@@ -83,7 +83,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		}
 		core.procs[name] = p
 	}
-	for _, name := range []string{"lr_set_analog", "lr_set_single_screen"} { // (a newer bridge's)
+	for _, name := range []string{"lr_set_analog", "lr_set_single_screen", "lr_battle_action", "lr_battle_menu"} { // (a newer bridge's)
 		if p, err := bridgeDLL.FindProc(name); err == nil {
 			core.procs[name] = p
 		}
@@ -156,6 +156,19 @@ func (k *dllCore) setAnalog(stick, x, y int) {
 	if k.procs["lr_set_analog"] != nil {
 		k.call("lr_set_analog", uintptr(int32(stick)), uintptr(int32(x)), uintptr(int32(y)))
 	}
+}
+
+func (k *dllCore) battleAction(action int) {
+	if k.procs["lr_battle_action"] != nil {
+		k.call("lr_battle_action", uintptr(int32(action)))
+	}
+}
+
+func (k *dllCore) battleMenu() int {
+	if k.procs["lr_battle_menu"] == nil {
+		return 0
+	}
+	return int(int32(k.call("lr_battle_menu")))
 }
 
 func (k *dllCore) setSingleScreen(single bool) {

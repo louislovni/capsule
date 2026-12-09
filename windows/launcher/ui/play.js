@@ -98,9 +98,10 @@ function drawPlay() {
   if (inPage) {
     if (!c.contains(game.canvas)) {
       c.textContent = "";
-      c.append(game.canvas);
+      c.append(game.canvas, game.panel);
     }
     game.connect();
+    game.battlePanel();
   } else {
     game.disconnect();
     c.textContent = "";
@@ -378,6 +379,7 @@ async function playTick() {
     live.battle = !!(live.data && live.data.foe);
     if (window.capsuleView === "play") drawPlay();
   } catch (e) {}
+  game.battlePanel();
 }
 setInterval(playTick, 500);
 
@@ -586,6 +588,7 @@ const game = (() => {
     $("playOne").hidden = !three;
     $("playSwap").hidden = !three || !oneScreen();
     $("playOne").textContent = oneScreen() ? "Deux écrans" : "Un écran";
+    battlePanel();
   }
   $("playOne").addEventListener("click", (e) => {
     try { localStorage.setItem("capsule3dsOne", oneScreen() ? "0" : "1"); } catch (err) {}
@@ -665,6 +668,7 @@ const game = (() => {
     const cw = Math.floor(frameW * s), ch = Math.floor(frameH * s);
     canvas.style.width = cw + "px";
     canvas.style.height = ch + "px";
+    requestAnimationFrame(placePanel);
     if (fx) { // the shader draws at the screen's own pixels
       const dpr = window.devicePixelRatio || 1;
       canvas.width = Math.max(1, Math.round(cw * dpr));
@@ -719,6 +723,7 @@ const game = (() => {
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    if (m.startsWith("m ")) { battleMenu = +m.slice(2) || 0; battlePanel(); return; }
     if (m.startsWith("z ")) { try { window.capsuleZone(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("c ")) { try { showCoop(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("e ")) {
@@ -808,6 +813,9 @@ const game = (() => {
     $("playSpeed").hidden = true;
     $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = true;
     $("playOne").hidden = $("playSwap").hidden = true;
+    battleMenu = 0;
+    panelKey = "";
+    panel.hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
     held = padHeld = keyStick = 0;
@@ -953,7 +961,67 @@ const game = (() => {
 
   // the keys row under the game: each button's key as it is now
   const keyLabel = (action) => keyName(bindOf(action));
-  return { canvas, connect, disconnect, keyLabel };
+  // UN ÉCRAN, a Pokémon battle: its menu (the bottom screen's, "m <menu>" from the bridge) drawn over the top screen -
+  // the active creature's moves (the assistant's: type, PP, effect on the foe), the bag, Pokémon, run; the bridge taps
+  // the bottom screen for them ("b <action>")
+  const panel = el("div", "battlepanel");
+  panel.hidden = true;
+  let battleMenu = 0, panelKey = "";
+  const EFFECT = { 0: ["Aucun effet", "none"], 25: ["Pas très efficace", "low"], 50: ["Pas très efficace", "low"],
+    200: ["Super efficace", "high"], 400: ["Super efficace ×4", "high"] };
+  function battleAct(a) { send("b " + a); }
+  function battlePanel() {
+    const show = is3DS() && oneScreen() && (battleMenu === 1 || battleMenu === 2) && playing();
+    const team = (live.data && live.data.team) || [];
+    const mon = team.find((m) => !m.egg && m.hp > 0) || team[0];
+    const moves = (mon && mon.moves) || [];
+    const key = show + JSON.stringify(moves) + (mon && mon.name);
+    if (key === panelKey) return;
+    panelKey = key;
+    panel.hidden = !show;
+    if (!show) return;
+    const grid = el("div", "bp-moves");
+    for (let i = 0; i < 4; i++) {
+      const mv = moves[i];
+      const b = el("button", "bp-move");
+      b.type = "button";
+      if (!mv) { b.disabled = true; b.append(el("span", "bp-name", "—")); grid.append(b); continue; }
+      b.style.setProperty("--t", TYPE_COLOURS[mv.type] || "#777");
+      b.append(el("span", "bp-name", mv.name));
+      const meta = el("span", "bp-meta");
+      if (mv.type) meta.append(el("span", "bp-type", mv.type));
+      meta.append(el("span", "bp-pp" + (mv.pp === 0 ? " out" : ""), "PP " + mv.pp + (mv.maxPp ? "/" + mv.maxPp : "")));
+      b.append(meta);
+      const eff = mv.x !== undefined && EFFECT[mv.x];
+      if (eff) b.append(el("span", "bp-fx " + eff[1], eff[0]));
+      b.disabled = mv.pp === 0;
+      b.onclick = (e) => { battleAct(i); e.currentTarget.blur(); };
+      grid.append(b);
+    }
+    const row = el("div", "bp-row");
+    [["Sac", 4], ["Pokémon", 6], ["Fuite", 5]].forEach(([t, a]) => {
+      const b = el("button", "bp-small", t);
+      b.type = "button";
+      b.onclick = (e) => { battleAct(a); e.currentTarget.blur(); };
+      row.append(b);
+    });
+    panel.replaceChildren(grid, row);
+    placePanel();
+  }
+  // over the picture's lower part, its width
+  function placePanel() {
+    if (panel.hidden) return;
+    const box = $("playCenter").getBoundingClientRect(), r = canvas.getBoundingClientRect();
+    if (!r.width) return;
+    panel.style.left = r.left - box.left + "px";
+    panel.style.width = r.width + "px";
+    panel.style.top = r.top - box.top + r.height * 0.56 + "px";
+    panel.style.height = r.height * 0.44 + "px";
+    panel.style.fontSize = Math.max(10, r.height / 22) + "px";
+  }
+  new ResizeObserver(placePanel).observe($("playCenter"));
+
+  return { canvas, panel, connect, disconnect, keyLabel, battlePanel };
 })();
 
 // Two things apart:

@@ -6,6 +6,7 @@
  * place kept); in the save (Azahar's folder: data/00000001/main) they're at 0x14200 (X/Y, OR/AS). */
 #include "lr_3ds_assist.h"
 #include "lr_3ds_data.h"
+#include "lr_3ds_screen.h"
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -89,6 +90,9 @@ static const char* const CHART[18] = {"11111h10h111111111", "21hh12h021111h212h"
                                       "1h11111211111211hh", "121h1111hh11111221"};
 
 static int percent(char c) { return c == '0' ? 0 : c == 'h' ? 50 : c == '2' ? 200 : 100; }
+
+/* The foe's types while the team is written (its moves' effect on it), -1: none */
+static int foeT1 = -1, foeT2 = -1;
 
 /* ---- where the team is ---- */
 
@@ -357,7 +361,23 @@ static void mon_json_as(Buf* b, const uint8_t* m, bool stored) {
 		if (!move) continue;
 		raw(b, n++ ? ",{\"name\":" : "{\"name\":");
 		str(b, move < LR3DS_MOVES ? LR3DS_MOVE_FR[move] : "?");
-		fmt(b, ",\"pp\":%lld}", m[0x62 + i]);
+		fmt(b, ",\"pp\":%lld", m[0x62 + i]);
+		if (move < LR3DS_MOVES && LR3DS_MOVE_INFO[move][1]) {
+			const uint8_t* info = LR3DS_MOVE_INFO[move];
+			/* (the PP Ups: a fifth more each) */
+			fmt(b, ",\"maxPp\":%lld", info[1] * (5 + (m[0x66 + i] & 3)) / 5);
+			raw(b, ",\"type\":");
+			str(b, LR3DS_TYPE_FR[info[0]]);
+			fmt(b, ",\"typeId\":%lld", info[0]);
+			fmt(b, ",\"power\":%lld", info[2]);
+			fmt(b, ",\"cat\":%lld", info[3]);
+			if (foeT1 >= 0 && info[3] != 1) {
+				int x = percent(CHART[info[0]][foeT1]);
+				if (foeT2 != foeT1) x = x * percent(CHART[info[0]][foeT2]) / 100;
+				fmt(b, ",\"x\":%lld", x);
+			}
+		}
+		raw(b, "}");
 	}
 	raw(b, "]");
 	if (!egg) {
@@ -434,6 +454,14 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	const bool fighting = ram && partyAt >= 0 && foeFound;
 	raw(&b, ",\"place\":\"\",\"money\":-1");
 	raw(&b, fighting ? ",\"inBattle\":true" : ",\"inBattle\":false");
+	/* the bottom screen's menu (lr_3ds_screen.c): the apps' battle panel over the top one */
+	fmt(&b, ",\"menu\":%lld", lr3ds_screen.menu);
+	fmt(&b, ",\"oneScreen\":%lld", lr3ds_screen.single ? (lr3ds_screen.bottom ? 2 : 1) : 0);
+	foeT1 = foeT2 = -1;
+	if (fighting) {
+		const uint16_t fs = u16(foe + 0x08);
+		if (fs < LR3DS_SPECIES) foeT1 = LR3DS_TYPES[fs][0], foeT2 = LR3DS_TYPES[fs][1];
+	}
 	raw(&b, ",\"team\":[");
 	for (int i = 0; i < n; i++) {
 		if (i) raw(&b, ",");
@@ -444,6 +472,7 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 		/* a wild one carries the player's IDs (a trainer's: the trainer's) */
 		const bool wild = u16(foe + 0x0C) == u16(team[0] + 0x0C) && u16(foe + 0x0E) == u16(team[0] + 0x0E);
 		raw(&b, wild ? ",\"wildBattle\":true,\"foe\":" : ",\"wildBattle\":false,\"foe\":");
+		foeT1 = foeT2 = -1;
 		mon_json_as(&b, foe, true);
 	}
 	raw(&b, ",\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");

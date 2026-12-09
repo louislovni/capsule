@@ -41,6 +41,7 @@ type player struct {
 	frameNo uint64
 	analog  [2][2]atomic.Int32 // the sticks, from the page ("j")
 	single  atomic.Int32       // a 3DS game on one screen, from the page ("one"): 0 both, 1 one; -1 not said
+	battle  atomic.Int32       // a 3DS battle's action from the page's panel ("b"): 1 + the action, 0 none
 	pointer struct {
 		set     bool
 		down    bool
@@ -193,6 +194,8 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	zone := make([]byte, 64<<10)
 	var mapBuf []uint32
 	var mapSum uint64
+	is3DS := threeDSExts[strings.ToLower(filepath.Ext(file))]
+	menuSent := 0
 	period := time.Duration(float64(time.Second) / fps)
 	due := time.Now()
 	for n := 0; !p.stopped.Load(); n++ {
@@ -205,6 +208,15 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		}
 		if v := p.single.Swap(-1); v >= 0 {
 			core.setSingleScreen(v == 1)
+		}
+		if v := p.battle.Swap(0); v > 0 {
+			core.battleAction(int(v) - 1)
+		}
+		if n%4 == 0 && is3DS { // the battle's menu, to the page (its panel of moves over the top screen)
+			if m := core.battleMenu(); m != menuSent {
+				menuSent = m
+				p.note("m " + strconv.Itoa(m))
+			}
 		}
 		p.mu.Lock()
 		if p.pointer.pending {
@@ -434,7 +446,7 @@ func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32) {
 // note: a word for the page, sent before the next picture.
 func (p *player) note(s string) {
 	p.mu.Lock()
-	if len(s) > 1 && s[1] == ' ' && (s[0] == 'o' || s[0] == 'c' || s[0] == 'e') {
+	if len(s) > 1 && s[1] == ' ' && (s[0] == 'o' || s[0] == 'c' || s[0] == 'e' || s[0] == 'm') {
 		if p.sticky == nil {
 			p.sticky = map[byte]string{}
 		}
@@ -524,6 +536,10 @@ func (p *player) input(msg string) {
 			p.single.Store(1)
 		} else {
 			p.single.Store(0)
+		}
+	case "b": // a 3DS battle's panel: "b <0-6>" (a move, the bag, run, Pokémon)
+		if a := n(1); a >= 0 && a <= 6 {
+			p.battle.Store(int32(a) + 1)
 		}
 	case "j": // a stick: "j <0|1> <x> <y>" (-32767..32767)
 		if s := n(1); s == 0 || s == 1 {

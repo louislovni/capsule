@@ -17,6 +17,10 @@ type gameCore interface {
 	setAnalog(stick, x, y int)
 	// setSingleScreen: a 3DS game on one screen at a time (L3 swaps which) or both
 	setSingleScreen(single bool)
+	// battleAction: a Pokémon 3DS battle, from the page's panel over the top screen: 0-3 a move, 4 bag, 5 run, 6 Pokémon
+	battleAction(action int)
+	// battleMenu: the battle's menu on the bottom screen: 0 none, 1 the battle's, 2 its moves (+4: the bottom screen shown)
+	battleMenu() int
 	setPanel(panel string)
 	setLanguage(code string)
 	flushSave() bool

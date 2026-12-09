@@ -4,6 +4,7 @@
 #include "lr_vk.h"
 #include "lr_3ds_save.h"
 #include "lr_3ds_assist.h"
+#include "lr_3ds_screen.h"
 
 #include "libretro.h"
 
@@ -60,6 +61,8 @@ struct LRCore {
 	/* A core drawing with the GPU (the 3DS's): lr_gl's context, its callbacks, and whether a frame is to read back. */
 	bool hw;
 	bool vk; /* drawn with Vulkan (lr_vk.c): the 3DS core on iOS */
+	bool azahar; /* the 3DS core: one screen at a time, a battle's panel (lr_3ds_screen.c) */
+	uint32_t lastKeys;
 	struct retro_hw_render_callback hwRender;
 };
 
@@ -437,13 +440,12 @@ static bool prefer_vulkan(void) {
 }
 
 /* The 3DS core's options (Azahar's "citra_" keys) Capsule sets: no JIT where the system forbids it (iOS). */
-/* A 3DS game on one screen (Azahar's "single_screen" layout; its L3 swaps which), the apps' choice */
-static bool sSingleScreen;
 
 static const char* core_option(const char* key) {
 	if (prefer_vulkan() && !strcmp(key, "citra_graphics_api")) return "Vulkan";
-	if (!strcmp(key, "citra_layout_option")) return sSingleScreen ? "single_screen" : "default";
-	if (!strcmp(key, "citra_swap_screen_mode")) return "Toggle";
+	/* (both screens always: one at a time is the bridge's, lr_3ds_screen.c) */
+	if (!strcmp(key, "citra_layout_option")) return "default";
+	if (!strcmp(key, "citra_swap_screen")) return "Top";
 #if defined(__APPLE__)
 	if (!strcmp(key, "citra_use_cpu_jit")) return "disabled";
 	if (!strcmp(key, "citra_use_fastinterp")) return "enabled";
@@ -619,11 +621,13 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 			if (lr_vk_read(core->rgba, width, height)) {
 				core->width = width;
 				core->height = height;
+				if (core->azahar) lr3ds_screen_frame(core->rgba, width, height);
 			}
 		} else if (core->hw && !core->hideVideo) {
 			lr_gl_read(core->rgba, width, height);
 			core->width = width;
 			core->height = height;
+			if (core->azahar) lr3ds_screen_frame(core->rgba, width, height);
 			/* Now and then, how much of the picture isn't black (a black screen's cause: the core's or the read's). */
 			static unsigned frames;
 			if (frames++ % 600 == 0) {
@@ -725,6 +729,21 @@ static int16_t input_state(unsigned port, unsigned device, unsigned index, unsig
 	}
 	if (device == RETRO_DEVICE_ANALOG && index <= RETRO_DEVICE_INDEX_ANALOG_RIGHT && id <= RETRO_DEVICE_ID_ANALOG_Y) {
 		return (int16_t) atomic_load(&core->analog[index * 2 + id]);
+	}
+	if (device == RETRO_DEVICE_POINTER && core->azahar) {
+		/* one screen, a battle's taps: lr_3ds_screen.c's */
+		int x = 0, y = 0;
+		const bool down = atomic_load(&core->pointerDown) || atomic_load(&core->pointerLatch);
+		const bool pressed = lr3ds_screen_pointer(down, atomic_load(&core->pointerX), atomic_load(&core->pointerY), &x, &y);
+		switch (id) {
+		case RETRO_DEVICE_ID_POINTER_X: return (int16_t) x;
+		case RETRO_DEVICE_ID_POINTER_Y: return (int16_t) y;
+		case RETRO_DEVICE_ID_POINTER_PRESSED:
+		case RETRO_DEVICE_ID_POINTER_COUNT:
+			atomic_store(&core->pointerPolled, true);
+			return pressed ? 1 : 0;
+		default: return 0;
+		}
 	}
 	if (device == RETRO_DEVICE_POINTER) {
 		switch (id) {
@@ -885,6 +904,10 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	api.set_input_state(input_state);
 	api.init();
 
+	core->azahar = system.library_name && !strncmp(system.library_name, "Azahar", 6);
+	lr3ds_screen.bottom = false;
+	lr3ds_screen.action = -1;
+	lr3ds_screen.tapFrames = 0;
 	/* A 3DS game: its save (one file, the apps' sync) back into Azahar's folder before it starts */
 	if (system.library_name && !strncmp(system.library_name, "Azahar", 6) && core->savePath && core->dataDir &&
 	    lr3ds_title(romPath, &core->title3ds)) {
@@ -1002,15 +1025,31 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 }
 
 void lr_set_keys(LRCore* core, uint32_t keys) {
+	if (core && core->azahar) {
+		/* one screen: L3 shows the other one (the core never sees it) */
+		if ((keys & (1u << 14)) && !(core->lastKeys & (1u << 14)) && lr3ds_screen.single)
+			lr3ds_screen.bottom = !lr3ds_screen.bottom;
+		core->lastKeys = keys;
+		keys &= ~(1u << 14);
+	}
 	if (core) {
 		atomic_store_explicit(&core->keys, keys, memory_order_relaxed);
 	}
 }
 
 void lr_set_single_screen(LRCore* core, bool single) {
-	if (sSingleScreen == single) return;
-	sSingleScreen = single;
-	if (core) core->variablesChanged = true; /* (read again at the next frame: GET_VARIABLE_UPDATE) */
+	(void) core;
+	lr3ds_screen.single = single;
+	if (!single) lr3ds_screen.bottom = false;
+}
+
+void lr_battle_action(LRCore* core, int action) {
+	if (core && core->azahar) lr3ds_screen_action(action);
+}
+
+int lr_battle_menu(const LRCore* core) {
+	if (!core || !core->azahar) return 0;
+	return lr3ds_screen.menu + (lr3ds_screen.single && lr3ds_screen.bottom ? 4 : 0);
 }
 
 void lr_set_analog(LRCore* core, int stick, int x, int y) {
@@ -1051,14 +1090,22 @@ void lr_set_pointer(LRCore* core, bool pressed, int x, int y) {
 }
 
 const uint8_t* lr_video_buffer(const LRCore* core) {
+	if (core && core->azahar) {
+		unsigned w, h;
+		const uint8_t* v = lr3ds_screen_view(core->rgba, core->width, core->height, &w, &h);
+		if (v) return v;
+	}
 	return core ? core->rgba : NULL;
 }
 
 unsigned lr_video_width(const LRCore* core) {
+	if (core && core->azahar && lr3ds_screen.single && core->width == 400 && core->height == 480)
+		return lr3ds_screen.bottom ? 320 : 400;
 	return core ? core->width : 0;
 }
 
 unsigned lr_video_height(const LRCore* core) {
+	if (core && core->azahar && lr3ds_screen.single && core->width == 400 && core->height == 480) return 240;
 	return core ? core->height : 0;
 }
 

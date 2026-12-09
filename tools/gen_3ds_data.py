@@ -51,6 +51,13 @@ o.append('static const uint8_t LR3DS_TYPES[LR3DS_SPECIES][2] = {{0, 0}' + ''.joi
 o.append('/* base stats: HP, Atk, Def, Speed, Sp. Atk, Sp. Def */')
 o.append('static const uint8_t LR3DS_BASE[LR3DS_SPECIES][6] = {{0}' + ''.join(
     ', {%d, %d, %d, %d, %d, %d}' % (stats[i][1], stats[i][2], stats[i][3], stats[i][6], stats[i][4], stats[i][5]) for i in range(1, 722)) + '};')
+minfo = {int(r['id']): r for r in rows('moves')}
+def mi(i):
+    r = minfo.get(i)
+    if not r: return '{0, 0, 0, 0}'
+    return '{%d, %d, %d, %d}' % (int(r['type_id']) - 1, int(r['pp'] or 0), int(r['power'] or 0), int(r['damage_class_id']))
+o.append('/* each move\'s type (0-17), base PP, power, class (1 status, 2 physical, 3 special) */')
+o.append('static const uint8_t LR3DS_MOVE_INFO[LR3DS_MOVES][4] = {{0, 0, 0, 0}' + ''.join(', ' + mi(i) for i in range(1, 622)) + '};')
 o.append('static const char* const LR3DS_MOVE_FR[LR3DS_MOVES] = {""' + ''.join(', ' + c(moves.get(i, '')) for i in range(1, 622)) + '};')
 growth = {int(r['id']): int(r['growth_rate_id']) for r in rows('pokemon_species') if int(r['id']) <= 721}
 o.append('/* each species\' growth rate (1-6), and each rate\'s experience at levels 1-100 */')

@@ -75,6 +75,11 @@ void lr_set_keys(LRCore* core, uint32_t keys);
 void lr_set_analog(LRCore* core, int stick, int x, int y);
 /* A 3DS game on one screen at a time (true) or both; L3 (bit 14) swaps which one. Set before lr_create too. */
 void lr_set_single_screen(LRCore* core, bool single);
+/* A Pokémon 3DS battle, from the apps' panel over the top screen (one screen): 0-3 a move, 4 bag, 5 run, 6 Pokémon.
+   The bridge taps the bottom screen for it (lr_3ds_screen.c). */
+void lr_battle_action(LRCore* core, int action);
+/* The battle's menu on the bottom screen: 0 none, 1 the battle's, 2 its moves; + 4 when the bottom screen is the one shown */
+int lr_battle_menu(const LRCore* core);
 /* Touch on the frame, in libretro's -32767..32767 range on both axes. */
 void lr_set_pointer(LRCore* core, bool pressed, int x, int y);
 
