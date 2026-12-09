@@ -27,6 +27,7 @@ typedef struct {
 	int action;      /* a battle action going on (LR3DS_ACT_*): -1 none */
 	int step, wait;  /* its progress: frames since the last tap */
 	int cool, page, total;
+	int tapped, lastMenu, stable; /* the menu tapped on; the last frame's, for how many frames */
 	int tapX, tapY;  /* a tap going on (the bottom screen's pixels), tapFrames left of it */
 	int tapFrames;
 } LR3DSScreen;

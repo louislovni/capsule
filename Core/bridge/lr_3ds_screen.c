@@ -65,9 +65,12 @@ static const int SWITCH[2] = {160, 130};
 static void tap(const int p[2]) {
 	lr3ds_screen.tapX = p[0];
 	lr3ds_screen.tapY = p[1];
-	lr3ds_screen.tapFrames = 10; /* 6 down, 4 up */
+	lr3ds_screen.tapFrames = 8; /* 5 down, 3 up */
 	lr3ds_screen.wait = 0;
-	lr3ds_screen.cool = 25; /* (the next screen's coming in) */
+	/* (then the next screen awaited: acted on once it's there and still a few frames, the one tapped not again
+	   before 40 frames) */
+	lr3ds_screen.tapped = lr3ds_screen.menu;
+	lr3ds_screen.cool = 40;
 }
 
 void lr3ds_screen_action(int action) {
@@ -85,6 +88,8 @@ static void done(void) { lr3ds_screen.action = -1; }
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	LR3DSScreen* s = &lr3ds_screen;
 	s->menu = rgba ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
+	s->stable = s->menu == s->lastMenu ? s->stable + 1 : 0;
+	s->lastMenu = s->menu;
 	if (s->tapFrames > 0) {
 		s->tapFrames--;
 		return;
@@ -92,13 +97,17 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	if (s->action < 0) return;
 	if (s->cool > 0) {
 		s->cool--;
-		return;
+		s->total++;
+		/* another screen come and settled: no more waiting */
+		if (s->menu != s->tapped && s->stable >= 6) s->cool = 0;
+		else return;
 	}
 	/* (given up: 3 s without a screen awaited, 15 s in all) */
 	if (++s->wait > 180 || ++s->total > 900) {
 		done();
 		return;
 	}
+	if (s->stable < 3) return; /* (a screen coming in) */
 	const int a = s->action, m = s->menu;
 	if (a <= 3) { /* a move */
 		if (m == LR3DS_MENU_BATTLE) tap(ATTACK);
@@ -120,7 +129,7 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 		else if (m == LR3DS_MENU_MOVES) tap(BACK);
 		else if (m == LR3DS_MENU_BAG) tap(POCKET[pocket]);
 		else if (m == LR3DS_MENU_ITEMS) {
-			if (s->page < index / 6) tap(NEXT_PAGE), s->page++, s->cool = 40;
+			if (s->page < index / 6) tap(NEXT_PAGE), s->page++, s->cool = 30;
 			else tap(SLOT[index % 6]);
 		} else if (m == LR3DS_MENU_ITEM) {
 			tap(USE);
@@ -146,7 +155,7 @@ const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned h
 bool lr3ds_screen_pointer(bool appDown, int appX, int appY, int* x, int* y) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	/* the whole picture's place of a bottom screen pixel, as libretro's pointer (-0x7FFF..0x7FFF) */
-	if (s->tapFrames > 4) {
+	if (s->tapFrames > 3) {
 		*x = (int) ((BX + s->tapX + 0.5) * 65534.0 / 400.0) - 32767;
 		*y = (int) ((BY + s->tapY + 0.5) * 65534.0 / 480.0) - 32767;
 		return true;
