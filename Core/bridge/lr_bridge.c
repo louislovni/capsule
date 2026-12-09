@@ -928,10 +928,19 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	api.get_system_info(&system);
 	bool wantsPath = system.need_fullpath;
 	if (wantsPath) {
-		struct stat st;
-		if (stat(romPath, &st) == 0 && st.st_size > 0) {
-			core->romSize = (size_t) st.st_size;
-			core->rom = malloc(1); /* a placeholder: nothing is read */
+		/* (its size only: 64-bit, a 3DS ROM can be over 2 GB - Ultra Sun / Moon's 3.7) */
+		FILE* f = u8_fopen(romPath, "rb");
+		if (f) {
+#ifdef _WIN32
+			const long long size = _fseeki64(f, 0, SEEK_END) == 0 ? _ftelli64(f) : -1;
+#else
+			const long long size = fseeko(f, 0, SEEK_END) == 0 ? (long long) ftello(f) : -1;
+#endif
+			fclose(f);
+			if (size > 0) {
+				core->romSize = (size_t) size;
+				core->rom = malloc(1); /* a placeholder: nothing is read */
+			}
 		}
 	} else {
 		core->rom = read_file(romPath, &core->romSize, 0x4000000);
