@@ -16,7 +16,7 @@ const playSprite = (n, shiny) => (n > 649 ? "https://raw.githubusercontent.com/P
 function sprImg(n, shiny, cls) {
   const i = el("img", cls || "sprite");
   i.alt = "";
-  if (n > 0 && n <= 721) i.src = playSprite(n, shiny);
+  if (n > 0 && n <= 807) i.src = playSprite(n, shiny);
   else i.style.visibility = "hidden";
   return i;
 }

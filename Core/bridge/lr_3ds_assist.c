@@ -16,6 +16,30 @@
 #define PARTY_SIZE 0x104
 #define STORED_SIZE 0xE8
 
+static uint16_t u16(const uint8_t* p);
+
+/* A record's base stats and types: its species', or its Alola form's (form 1 in Sun / Moon / Ultra) */
+static int alola_of(const uint8_t* m) {
+	if ((m[0x1D] >> 3) != 1) return -1;
+	const uint16_t species = u16(m + 0x08);
+	for (int i = 0; i < (int) (sizeof LR3DS_ALOLA / sizeof LR3DS_ALOLA[0]); i++)
+		if (LR3DS_ALOLA[i].species == species) return i;
+	return -1;
+}
+static int base_stat(const uint8_t* m, int i) {
+	const uint16_t species = u16(m + 0x08);
+	const int a = alola_of(m);
+	if (a >= 0) return LR3DS_ALOLA[a].base[i];
+	return species < LR3DS_SPECIES ? LR3DS_BASE[species][i] : 0;
+}
+static void types_of(const uint8_t* m, int* t1, int* t2) {
+	const uint16_t species = u16(m + 0x08);
+	const int a = alola_of(m);
+	if (a >= 0) *t1 = LR3DS_ALOLA[a].types[0], *t2 = LR3DS_ALOLA[a].types[1];
+	else if (species < LR3DS_SPECIES) *t1 = LR3DS_TYPES[species][0], *t2 = LR3DS_TYPES[species][1];
+	else *t1 = *t2 = -1;
+}
+
 static uint16_t u16(const uint8_t* p) { return (uint16_t) (p[0] | p[1] << 8); }
 static uint32_t u32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
 
@@ -61,7 +85,7 @@ static bool decrypt_party(const uint8_t* in, uint8_t* out) {
 	   following bytes, taken for them, don't add up) */
 	if (species < LR3DS_SPECIES) {
 		const int iv = (int) (u32(out + 0x74) & 31), ev = out[0x1E];
-		const int want = species == 292 ? 1 : (2 * LR3DS_BASE[species][0] + iv + ev / 4) * level / 100 + level + 10;
+		const int want = species == 292 ? 1 : (2 * base_stat(out, 0) + iv + ev / 4) * level / 100 + level + 10;
 		if (maxHp != want) return false;
 	}
 	return true;
@@ -234,7 +258,7 @@ static void stats_of(const uint8_t* m, int level, int out[6]) {
 	const uint32_t iv = u32(m + 0x74);
 	const int nature = m[0x1C] < 25 ? m[0x1C] : 0;
 	for (int i = 0; i < 6; i++) {
-		const int b = species < LR3DS_SPECIES ? LR3DS_BASE[species][i] : 0;
+		const int b = base_stat(m, i);
 		const int core = (2 * b + (int) ((iv >> (5 * i)) & 31) + m[0x1E + i] / 4) * level / 100;
 		if (i == 0) {
 			out[0] = species == 292 ? 1 : core + level + 10;
@@ -396,8 +420,9 @@ static void mon_json_as(Buf* b, const uint8_t* m, bool stored) {
 			str(b, LR3DS_NATURE_FR[nature]);
 			if (nature / 5 != nature % 5) fmt(b, ",\"natureUp\":%lld", 1 + nature / 5), fmt(b, ",\"natureDown\":%lld", 1 + nature % 5);
 		}
-		if (species < LR3DS_SPECIES) {
-			const int t1 = LR3DS_TYPES[species][0], t2 = LR3DS_TYPES[species][1];
+		int t1, t2;
+		types_of(m, &t1, &t2);
+		if (t1 >= 0) {
 			raw(b, ",\"types\":[");
 			str(b, LR3DS_TYPE_FR[t1]);
 			if (t2 != t1) raw(b, ","), str(b, LR3DS_TYPE_FR[t2]);
@@ -429,12 +454,15 @@ static const char* game_name(uint64_t title) {
    medicine's (64), the berries' (64); each entry an item's index and its count (u16 each), the used ones first. Found
    in the memory once (a slice at a call), checked again at each call. */
 
-#define BAG_ITEMS 0x000
-#define BAG_KEY 0x640
-#define BAG_TM 0x7C0
-#define BAG_MED 0x968
-#define BAG_BERRY 0xA68
-#define BAG_END 0xB68
+/* Each pouch's place and entries: items, key items, TMs, medicine, berries (X / Y; Omega Ruby / Alpha Sapphire's a
+   little further: two more TMs) */
+static const int BAG_XY[5][2] = {{0x000, 400}, {0x640, 96}, {0x7C0, 106}, {0x968, 64}, {0xA68, 64}};
+static const int BAG_ORAS[5][2] = {{0x000, 400}, {0x640, 96}, {0x7C0, 108}, {0x970, 64}, {0xA70, 64}};
+static const int (*bagPouch)[2] = BAG_XY;
+#define BAG_ITEMS bagPouch[0][0]
+#define BAG_KEY bagPouch[1][0]
+#define BAG_MED bagPouch[3][0]
+#define BAG_END (bagPouch[4][0] + 4 * bagPouch[4][1])
 
 static long bagAt = -1;
 static size_t bagScan;
@@ -446,7 +474,7 @@ static bool entry_ok(uint32_t e) {
 }
 
 /* What each pouch holds (the Gen 6 games' indexes) */
-static bool tm_item(unsigned i) { return (i >= 328 && i <= 427) || (i >= 618 && i <= 620) || (i >= 690 && i <= 694); }
+static bool tm_item(unsigned i) { return (i >= 328 && i <= 427) || (i >= 618 && i <= 620) || (i >= 690 && i <= 694) || i == 737; }
 static bool berry_item(unsigned i) { return (i >= 149 && i <= 212) || (i >= 686 && i <= 688); }
 static bool med_item(unsigned i) {
 	return (i >= 17 && i <= 134) || i == 504 || (i >= 565 && i <= 571) || i == 591 || i == 708 || i == 709;
@@ -477,10 +505,9 @@ static int pouch_ok(int pouch, const uint8_t* p, int entries) {
 }
 
 static bool bag_ok(const uint8_t* p) {
-	static const int POUCH[5][2] = {{BAG_ITEMS, 400}, {BAG_KEY, 96}, {BAG_TM, 106}, {BAG_MED, 64}, {BAG_BERRY, 64}};
 	int used = 0;
 	for (int i = 0; i < 5; i++) {
-		const int n = pouch_ok(i, p + POUCH[i][0], POUCH[i][1]);
+		const int n = pouch_ok(i, p + bagPouch[i][0], bagPouch[i][1]);
 		if (n < 0) return false;
 		used += n;
 	}
@@ -489,7 +516,7 @@ static bool bag_ok(const uint8_t* p) {
 }
 
 static const uint8_t* bag_in_memory(const uint8_t* ram, size_t size) {
-	if (!ram || size < BAG_END) return NULL;
+	if (!ram || size < (size_t) BAG_END) return NULL;
 	if (bagBase != ram) bagBase = ram, bagAt = -1, bagScan = 0;
 	if (bagAt >= 0 && bag_ok(ram + bagAt)) return ram + bagAt;
 	bagAt = -1;
@@ -527,7 +554,7 @@ static void bag_json(Buf* b, const uint8_t* bag) {
 		raw(b, "]");
 		return;
 	}
-	static const int FROM[3][2] = {{BAG_ITEMS, 400}, {BAG_MED, 64}, {BAG_BERRY, 64}};
+	const int FROM[3][2] = {{bagPouch[0][0], bagPouch[0][1]}, {bagPouch[3][0], bagPouch[3][1]}, {bagPouch[4][0], bagPouch[4][1]}};
 	int count[5] = {0}, n = 0;
 	for (int s = 0; s < 3; s++)
 		for (int i = 0; i < FROM[s][1]; i++) {
@@ -580,8 +607,7 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	fmt(&b, ",\"oneScreen\":%lld", lr3ds_screen.single ? (lr3ds_screen.bottom ? 2 : 1) : 0);
 	foeT1 = foeT2 = -1;
 	if (fighting) {
-		const uint16_t fs = u16(foe + 0x08);
-		if (fs < LR3DS_SPECIES) foeT1 = LR3DS_TYPES[fs][0], foeT2 = LR3DS_TYPES[fs][1];
+		types_of(foe, &foeT1, &foeT2);
 	}
 	raw(&b, ",\"team\":[");
 	for (int i = 0; i < n; i++) {
@@ -596,7 +622,12 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 		foeT1 = foeT2 = -1;
 		mon_json_as(&b, foe, true);
 	}
-	bag_json(&b, ram ? bag_in_memory(ram, ramSize) : NULL);
+	/* (Omega Ruby / Alpha Sapphire's bag a little further on; Sun / Moon / Ultra's another: not yet read) */
+	const uint32_t game = (uint32_t) title;
+	const bool gen7 = game == 0x00164800 || game == 0x00175E00 || game == 0x001B5000 || game == 0x001B5100;
+	const int(*layout)[2] = game == 0x0011C400 || game == 0x0011C500 ? BAG_ORAS : BAG_XY;
+	if (layout != bagPouch) bagPouch = layout, bagAt = -1, bagScan = 0;
+	bag_json(&b, ram && !gen7 ? bag_in_memory(ram, ramSize) : NULL);
 	raw(&b, ",\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");
 	return b.len;
 }
