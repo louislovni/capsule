@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"image"
 	"image/png"
 	"math"
@@ -209,7 +210,19 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	period := time.Duration(float64(time.Second) / fps)
 	due := time.Now()
 	fpsSince, fpsFrames := time.Now(), 0
+	padSent := ""
 	for n := 0; !p.stopped.Load(); n++ {
+		// the pad as Windows reads it, to the page when it changes ("x <buttons> <LT> <RT> <LX> <LY> <RX> <RY>",
+		// XInput's), "x -" when it goes: the page takes it with its own (play.js)
+		if s, ok := readPad(); ok {
+			if m := fmt.Sprintf("x %d %d %d %d %d %d %d", s.buttons, s.lt, s.rt, s.lx, s.ly, s.rx, s.ry); m != padSent {
+				padSent = m
+				p.note(m)
+			}
+		} else if padSent != "" && padSent != "x -" {
+			padSent = "x -"
+			p.note(padSent)
+		}
 		// the emulator's frames a second, to the page ("v <fps>")
 		fpsFrames++
 		if d := time.Since(fpsSince); d >= time.Second {

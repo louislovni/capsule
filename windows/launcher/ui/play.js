@@ -622,6 +622,28 @@ const game = (() => {
     parts.push(go);
     settingsSheet.replaceChildren(...parts);
   }
+  // the pad / the keyboard on it: up / down a group, left / right its choice, A plays (none goes to the game)
+  let setRow = 0, setPrev = 0;
+  function settingsKeys(k) {
+    if (!settingsSheet) { setPrev = 0; return k; }
+    const v = k & (DIRS | KEY.A), edge = v & ~setPrev;
+    setPrev = v;
+    const groups = [...settingsSheet.querySelectorAll(".setgroup")];
+    const go = settingsSheet.querySelector(".primary");
+    const rows = groups.length + 1;
+    if (edge & KEY.DOWN) setRow = Math.min(rows - 1, setRow + 1);
+    if (edge & KEY.UP) setRow = Math.max(0, setRow - 1);
+    if (edge & (KEY.LEFT | KEY.RIGHT) && setRow < groups.length) {
+      const chips = [...groups[setRow].querySelectorAll(".chip")];
+      const at = Math.max(0, chips.findIndex((c) => c.classList.contains("on")));
+      const to = chips[Math.max(0, Math.min(chips.length - 1, at + (edge & KEY.RIGHT ? 1 : -1)))];
+      if (to) to.click();
+    }
+    if ((edge & KEY.A) && go) go.click();
+    groups.forEach((g, i) => g.classList.toggle("sel", i === setRow));
+    if (go) go.classList.toggle("sel", setRow === groups.length);
+    return k & ~(DIRS | KEY.A);
+  }
   function optsShown() { return !$("optSheet").hidden; }
   function openOpts() { $("optSheet").hidden = false; optSel = 0; listening = ""; send("o events"); drawOpts(); }
   // VOLUME: the slider over the game (sent as it moves, kept by the player's host.ini)
@@ -692,7 +714,7 @@ const game = (() => {
   let keyStick = 0; // the directions held on the letters (ZQSD): the circle pad on a 3DS, the cross elsewhere
   function sendKeys() {
     sendSticks();
-    const k = panelKeys(((held & ~keyStick) | padHeld | (panelActive ? held & keyStick : 0)) & 0xFFFF);
+    const k = settingsKeys(panelKeys(((held & ~keyStick) | padHeld | (panelActive ? held & keyStick : 0)) & 0xFFFF));
     if (k !== sent) { sent = k; send("k " + k); }
     if (speed !== sentSpeed) { sentSpeed = speed; send("f " + speed); }
   }
@@ -824,6 +846,12 @@ const game = (() => {
   // and that creature, 1 the wild ones, 2 the bag, 3 the map) - or "n <text>", a notice
   function word(m) {
     if (m.startsWith("n ")) { toast(m.slice(2)); return; }
+    if (m.startsWith("x ")) { // the pad as Windows reads it (player.go: XInput), "x -" gone
+      const f = m.slice(2).split(" ").map(Number);
+      nativePad = f.length === 7 ? f : null;
+      if (nativePad && !nativeSeen) { nativeSeen = true; plog("pad xinput " + m); }
+      return;
+    }
     if (m === "g ask") { askSettings = true; showSettings(); return; }
     if (m.startsWith("v ")) { emuFps = +m.slice(2) || 0; showFps(); return; }
     if (m.startsWith("m ")) { battleMenu = +m.slice(2) || 0; battlePanel(); return; }
@@ -1000,6 +1028,10 @@ const game = (() => {
 
   // the pad, read each frame while the game shows
   const padSeen = new Set();
+  // the pad as Windows reads it ("x ...": XInput's buttons, triggers and sticks), with the page's own
+  let nativePad = null, nativeSeen = false;
+  const XBTN = [[0x1, KEY.UP], [0x2, KEY.DOWN], [0x4, KEY.LEFT], [0x8, KEY.RIGHT], [0x10, KEY.START], [0x20, KEY.SELECT],
+    [0x100, KEY.L], [0x200, KEY.R], [0x1000, KEY.A], [0x2000, KEY.B], [0x4000, KEY.Y], [0x8000, KEY.X]];
   let padLogs = 0;
   function pads() {
     let k = 0;
@@ -1024,6 +1056,23 @@ const game = (() => {
         if (is3DS()) { // another controller: its first axes (often its cross) the circle pad, and the cross too
           sticks[0] = stronger(sticks[0], [dead(x), dead(y)]);
         }
+        if (x < -0.5) k |= KEY.LEFT;
+        if (x > 0.5) k |= KEY.RIGHT;
+        if (y < -0.5) k |= KEY.UP;
+        if (y > 0.5) k |= KEY.DOWN;
+      }
+    }
+    if (playing() && nativePad) {
+      const [btn, lt, rt, lx, ly, rx, ry] = nativePad;
+      for (const [bit, key] of XBTN) if (btn & bit) k |= key;
+      if (lt > 30) k |= KEY.L2;
+      if (rt > 30) k |= KEY.R2;
+      const stronger = (s, v) => (Math.hypot(v[0], v[1]) > Math.hypot(s[0], s[1]) ? v : s);
+      const x = dead(lx / 32767), y = dead(-ly / 32767);
+      if (is3DS()) {
+        sticks[0] = stronger(sticks[0], [x, y]);
+        sticks[1] = stronger(sticks[1], [dead(rx / 32767), dead(-ry / 32767)]);
+      } else {
         if (x < -0.5) k |= KEY.LEFT;
         if (x > 0.5) k |= KEY.RIGHT;
         if (y < -0.5) k |= KEY.UP;

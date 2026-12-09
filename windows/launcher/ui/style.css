@@ -536,3 +536,5 @@ body.biggame .fpsbox { top: 8px; left: 8px; }
 .setchoices { display: flex; flex-wrap: wrap; gap: 6px; }
 .setchoices .chip.on { background: var(--cream, #f4efe9); color: #1b1512; }
 .setsheet .primary { align-self: flex-end; background: #f2c230; color: #2a1d00; font-weight: 800; }
+.setgroup.sel .settitle::before { content: "▸ "; color: #f2c230; }
+.setsheet .primary.sel { outline: 2px solid #fff; outline-offset: 2px; }
