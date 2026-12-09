@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -465,27 +466,6 @@ static struct {
 } sMaps[64];
 static unsigned sMapCount;
 
-/* (diagnostics, the PC's with its core log: a 3DS game's memory (its FCRAM) now and then, for the assistant's
-   research: where its team lies) */
-static void dump_3ds_heap(void) {
-	char buf[1024];
-#ifdef _WIN32
-	const char* log = GetEnvironmentVariableA("CAPSULE_CORE_LOG", buf, sizeof buf) ? buf : NULL;
-#else
-	const char* log = getenv("CAPSULE_CORE_LOG");
-	(void) buf;
-#endif
-	if (!log || !*log) return;
-	char path[1100];
-	snprintf(path, sizeof path, "%s-ram.bin", log);
-	FILE* f = u8_fopen(path, "wb");
-	if (!f) return;
-	/* the 3DS's FCRAM (Capsule's Azahar patch exposes it as the system RAM): the game's heap is in it */
-	const uint8_t* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
-	const size_t size = api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
-	if (ram && size) fwrite(ram, 1, size, f);
-	fclose(f);
-}
 
 static bool environment(unsigned cmd, void* data) {
 	LRCore* core = sCore;
@@ -588,7 +568,7 @@ static bool environment(unsigned cmd, void* data) {
 	case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME:
 		return true;
 	case RETRO_ENVIRONMENT_SET_MEMORY_MAPS: {
-		/* The core's memory by its own addresses (kept; a 3DS game's heap isn't among them: see dump_3ds_heap) */
+		/* The core's memory by its own addresses (kept; a 3DS game's heap isn't among them: RETRO_MEMORY_SYSTEM_RAM) */
 		const struct retro_memory_map* map = data;
 		sMapCount = 0;
 		for (unsigned i = 0; map && i < map->num_descriptors && sMapCount < 64; i++) {
@@ -604,6 +584,42 @@ static bool environment(unsigned cmd, void* data) {
 	default:
 		return false;
 	}
+}
+
+/* ---- how fast a 3DS game goes: every 600 frames into the log (the real time, the core's, the picture's read, the
+   assistant's) ---- */
+static double now_ms(void) {
+#ifdef _WIN32
+	static LARGE_INTEGER f;
+	LARGE_INTEGER c;
+	if (!f.QuadPart) QueryPerformanceFrequency(&f);
+	QueryPerformanceCounter(&c);
+	return (double) c.QuadPart * 1000.0 / (double) f.QuadPart;
+#else
+	struct timespec ts;
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+#endif
+}
+
+static struct {
+	double start, run, runMax, read, assist, assistMax;
+	unsigned frames, slow, assists;
+} perf;
+
+static void perf_frame(double ms) {
+	if (!perf.frames) perf.start = now_ms() - ms;
+	perf.frames++;
+	perf.run += ms;
+	if (ms > perf.runMax) perf.runMax = ms;
+	if (ms > 1000.0 / 30) perf.slow++;
+	if (perf.frames < 600) return;
+	const double wall = now_ms() - perf.start;
+	bridge_log("perf: %.1f fps (600 frames in %.1f s); core %.1f ms/frame (max %.0f, %u over 33 ms), read %.1f ms; "
+	           "assistant %u calls %.1f ms (max %.0f)",
+	           600 * 1000.0 / wall, wall / 1000, perf.run / 600, perf.runMax, perf.slow, perf.read / 600, perf.assists,
+	           perf.assists ? perf.assist / perf.assists : 0.0, perf.assistMax);
+	memset(&perf, 0, sizeof perf);
 }
 
 static void video_refresh(const void* data, unsigned width, unsigned height, size_t pitch) {
@@ -624,7 +640,9 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 				if (core->azahar) lr3ds_screen_frame(core->rgba, width, height);
 			}
 		} else if (core->hw && !core->hideVideo) {
+			const double r0 = now_ms();
 			lr_gl_read(core->rgba, width, height);
+			perf.read += now_ms() - r0;
 			core->width = width;
 			core->height = height;
 			if (core->azahar) lr3ds_screen_frame(core->rgba, width, height);
@@ -1011,11 +1029,9 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	core->discardAudio = discardAudio;
 	core->hideVideo = hideVideo;
 	if (core->hw) lr_gl_make_current();
+	const double t0 = now_ms();
 	api.run();
-	if (core->user3ds) {
-		static unsigned frames;
-		if (++frames % 3600 == 1800) dump_3ds_heap(); /* half a minute in, then every minute */
-	}
+	if (core->azahar) perf_frame(now_ms() - t0);
 	core->discardAudio = false;
 	core->hideVideo = false;
 	if (core->hw) lr_gl_release(); /* the next frame, or the game's end, may come from another thread */
@@ -1341,8 +1357,14 @@ int lr_lights(const LRCore* core, float* out, int max) {
 
 int lr_assist(LRCore* core, char* out, int cap) {
 	if (core && core->user3ds) { /* a Pokémon 3DS game: the bridge's own (lr_3ds_assist.c) */
-		return lr3ds_assist(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM), api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM),
+		const double t0 = now_ms();
+		const int n = lr3ds_assist(api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM), api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM),
 		                    core->user3ds, core->title3ds, out, cap);
+		const double t = now_ms() - t0;
+		perf.assist += t;
+		if (t > perf.assistMax) perf.assistMax = t;
+		perf.assists++;
+		return n;
 	}
 	if (!core || !api.pd_assist)
 		return -1;

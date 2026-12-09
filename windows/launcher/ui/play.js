@@ -681,7 +681,7 @@ const game = (() => {
   }
   new ResizeObserver(fit).observe($("playCenter"));
 
-  let reported = 0;
+  let reported = 0, drawnCount = 0, drawnSince = performance.now(), drawnLogs = 0;
   const plog = (m) => { try { fetch("/api/pagelog", { method: "POST", body: m }); } catch (e) {} };
   window.addEventListener("error", (e) => plog("error " + e.message + " " + (e.filename || "") + ":" + (e.lineno || "")));
   window.addEventListener("unhandledrejection", (e) => plog("rejection " + (e.reason && e.reason.stack || e.reason)));
@@ -707,6 +707,14 @@ const game = (() => {
         waiting = 0;
         try {
           draw(b);
+          // (how many pictures the page shows a second, now and then: capsule/coeur.log-page.txt)
+          drawnCount++;
+          const t = performance.now();
+          if (t - drawnSince > 10000) {
+            if (drawnLogs++ < 40) plog("page " + (drawnCount * 1000 / (t - drawnSince)).toFixed(1) + " fps, " + n + " came at once");
+            drawnSince = t;
+            drawnCount = 0;
+          }
           if (reported < 3) {
             reported++;
             const r = canvas.getBoundingClientRect();
