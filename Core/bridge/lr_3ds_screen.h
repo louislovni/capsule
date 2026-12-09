@@ -10,7 +10,7 @@
    bag's pockets, a pocket's items, an item (Use), the team (to switch or for an item), one creature of it */
 enum {
 	LR3DS_MENU_NONE, LR3DS_MENU_BATTLE, LR3DS_MENU_MOVES, LR3DS_MENU_BAG, LR3DS_MENU_ITEMS, LR3DS_MENU_ITEM,
-	LR3DS_MENU_TEAM, LR3DS_MENU_MON
+	LR3DS_MENU_TEAM, LR3DS_MENU_MON, LR3DS_MENU_PICK /* (Sun / Moon / Ultra: the team for an item) */
 };
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
@@ -28,6 +28,9 @@ typedef struct {
 	int step, wait;  /* its progress: frames since the last tap */
 	int cool, page, total;
 	int tapped, lastMenu, stable; /* the menu tapped on; the last frame's, for how many frames */
+	bool gen7;                   /* Sun / Moon / Ultra: their own screens */
+	unsigned keys;               /* buttons held for an action (libretro's bits) */
+	int keyFrames, presses, pressCool;      /* a press going on (4 down, 4 up); how many made on this screen */
 	int tapX, tapY;  /* a tap going on (the bottom screen's pixels), tapFrames left of it */
 	int tapFrames;
 } LR3DSScreen;

@@ -66,6 +66,9 @@ static bool checksum_ok(const uint8_t* p) {
 }
 
 /* A party record as it lies (encrypted) into out, plain; false when it isn't one (checksum, species, level) */
+static int level_of(const uint8_t* m);
+static void stats_of(const uint8_t* m, int level, int out[6]);
+
 static bool decrypt_party(const uint8_t* in, uint8_t* out) {
 	const uint32_t ec = u32(in);
 	if (!ec || u16(in + 4) != 0) return false;
@@ -77,6 +80,22 @@ static bool decrypt_party(const uint8_t* in, uint8_t* out) {
 	memcpy(out, tmp, PARTY_SIZE);
 	for (int b = 0; b < 4; b++) memcpy(out + 8 + 56 * b, tmp + 8 + 56 * order[b], 56);
 	if (!checksum_ok(out)) return false;
+	/* Sun / Moon / Ultra keep the team's battle stats elsewhere (its records' last 28 bytes left at zero): worked out
+	   from the record (its level from its EXP, its stats; its HP taken as full) */
+	bool none = true;
+	for (int i = STORED_SIZE; i < PARTY_SIZE; i++) none &= !in[i];
+	if (none) {
+		const uint16_t sp = u16(out + 0x08);
+		if (!(sp >= 1 && sp < LR3DS_SPECIES && u32(out + 0x10) > 0)) return false;
+		memset(out + STORED_SIZE, 0, PARTY_SIZE - STORED_SIZE);
+		const int lv = level_of(out);
+		int st[6];
+		stats_of(out, lv, st);
+		out[0xEC] = (uint8_t) lv;
+		out[0xF0] = (uint8_t) st[0], out[0xF1] = (uint8_t) (st[0] >> 8);
+		for (int i = 0; i < 6; i++) out[0xF2 + 2 * i] = (uint8_t) st[i], out[0xF3 + 2 * i] = (uint8_t) (st[i] >> 8);
+		return true;
+	}
 	const uint16_t species = u16(out + 0x08);
 	const uint8_t level = out[0xEC];
 	const uint16_t hp = u16(out + 0xF0), maxHp = u16(out + 0xF2);
@@ -458,7 +477,14 @@ static const char* game_name(uint64_t title) {
    little further: two more TMs) */
 static const int BAG_XY[5][2] = {{0x000, 400}, {0x640, 96}, {0x7C0, 106}, {0x968, 64}, {0xA68, 64}};
 static const int BAG_ORAS[5][2] = {{0x000, 400}, {0x640, 96}, {0x7C0, 108}, {0x970, 64}, {0xA70, 64}};
+/* Sun / Moon / Ultra: items, key items, TMs, medicine, berries (then Z-Crystals...); each entry packed: the item's
+   index (10 bits), its count (10), its place in the free space (10), new (1) */
+static const int BAG_USUM[5][2] = {{0x000, 427}, {0x6AC, 197}, {0x9C4, 108}, {0xB74, 64}, {0xC74, 72}};
+static const int BAG_SM[5][2] = {{0x000, 430}, {0x6B8, 184}, {0x998, 108}, {0xB48, 64}, {0xC48, 72}};
 static const int (*bagPouch)[2] = BAG_XY;
+static bool bagPacked; /* (Gen 7's entries) */
+static unsigned ent_item(uint32_t e) { return bagPacked ? e & 0x3FF : e & 0xFFFF; }
+static unsigned ent_count(uint32_t e) { return bagPacked ? (e >> 10) & 0x3FF : e >> 16; }
 #define BAG_ITEMS bagPouch[0][0]
 #define BAG_KEY bagPouch[1][0]
 #define BAG_MED bagPouch[3][0]
@@ -469,18 +495,19 @@ static size_t bagScan;
 static const uint8_t* bagBase;
 
 static bool entry_ok(uint32_t e) {
-	const unsigned item = e & 0xFFFF, count = e >> 16;
-	return e == 0 || (item >= 1 && item <= 775 && count >= 1 && count <= 999);
+	const unsigned item = ent_item(e), count = ent_count(e);
+	if (bagPacked && e && ((e >> 31) || ((e >> 20) & 0x3FF) > 430)) return false;
+	return e == 0 || (item >= 1 && item <= (bagPacked ? 959u : 775u) && count >= 1 && count <= 999);
 }
 
 /* What each pouch holds (the Gen 6 games' indexes) */
 static bool tm_item(unsigned i) { return (i >= 328 && i <= 427) || (i >= 618 && i <= 620) || (i >= 690 && i <= 694) || i == 737; }
 static bool berry_item(unsigned i) { return (i >= 149 && i <= 212) || (i >= 686 && i <= 688); }
 static bool med_item(unsigned i) {
-	return (i >= 17 && i <= 134) || i == 504 || (i >= 565 && i <= 571) || i == 591 || i == 708 || i == 709;
+	return (i >= 17 && i <= 134) || i == 504 || (i >= 565 && i <= 571) || i == 591 || i == 708 || i == 709 || i == 842;
 }
 static bool in_pouch(int pouch, uint32_t e) {
-	const unsigned item = e & 0xFFFF, count = e >> 16;
+	const unsigned item = ent_item(e), count = ent_count(e);
 	switch (pouch) {
 	case 0: return !tm_item(item) && !berry_item(item);
 	case 1: return count == 1 && !tm_item(item) && !berry_item(item) && !med_item(item);
@@ -505,12 +532,15 @@ static int pouch_ok(int pouch, const uint8_t* p, int entries) {
 }
 
 static bool bag_ok(const uint8_t* p) {
-	int used = 0;
+	int used = 0, others = 0;
 	for (int i = 0; i < 5; i++) {
 		const int n = pouch_ok(i, p + bagPouch[i][0], bagPouch[i][1]);
 		if (n < 0) return false;
 		used += n;
+		if (i) others += n;
 	}
+	/* (Gen 7's: a run of entries alone in the first pouch isn't a bag) */
+	if (bagPacked && !others) return false;
 	/* (a run of zeros isn't a bag) */
 	return used >= 2;
 }
@@ -560,14 +590,14 @@ static void bag_json(Buf* b, const uint8_t* bag) {
 		for (int i = 0; i < FROM[s][1]; i++) {
 			const uint32_t e = u32(bag + FROM[s][0] + 4 * i);
 			if (!e) break;
-			const int pocket = item_pocket((uint16_t) (e & 0xFFFF));
+			const int pocket = item_pocket((uint16_t) ent_item(e));
 			if (!pocket) continue;
-			const char* name = item_name((uint16_t) (e & 0xFFFF));
+			const char* name = item_name((uint16_t) ent_item(e));
 			raw(b, n++ ? ",{\"pocket\":" : "{\"pocket\":");
 			fmt(b, "%lld", pocket);
 			fmt(b, ",\"index\":%lld,\"name\":", count[pocket]++);
 			str(b, name ? name : "?");
-			fmt(b, ",\"count\":%lld}", e >> 16);
+			fmt(b, ",\"count\":%lld}", ent_count(e));
 		}
 	raw(b, "]");
 }
@@ -622,12 +652,13 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 		foeT1 = foeT2 = -1;
 		mon_json_as(&b, foe, true);
 	}
-	/* (Omega Ruby / Alpha Sapphire's bag a little further on; Sun / Moon / Ultra's another: not yet read) */
+	/* (Omega Ruby / Alpha Sapphire's bag a little further on; Sun / Moon / Ultra's packed) */
 	const uint32_t game = (uint32_t) title;
 	const bool gen7 = game == 0x00164800 || game == 0x00175E00 || game == 0x001B5000 || game == 0x001B5100;
-	const int(*layout)[2] = game == 0x0011C400 || game == 0x0011C500 ? BAG_ORAS : BAG_XY;
-	if (layout != bagPouch) bagPouch = layout, bagAt = -1, bagScan = 0;
-	bag_json(&b, ram && !gen7 ? bag_in_memory(ram, ramSize) : NULL);
+	const bool ultra = game == 0x001B5000 || game == 0x001B5100;
+	const int(*layout)[2] = game == 0x0011C400 || game == 0x0011C500 ? BAG_ORAS : !gen7 ? BAG_XY : ultra ? BAG_USUM : BAG_SM;
+	if (layout != bagPouch) bagPouch = layout, bagPacked = gen7, bagAt = -1, bagScan = 0;
+	bag_json(&b, ram ? bag_in_memory(ram, ramSize) : NULL);
 	raw(&b, ",\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");
 	return b.len;
 }
