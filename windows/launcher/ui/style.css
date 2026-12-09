@@ -500,3 +500,5 @@ body.dark .glow::after { content: ""; position: absolute; inset: 0; pointer-even
 .bp-idle { font-size: 0.85em; color: rgba(244,239,233,0.4); }
 .battlepanel { border-radius: 0.8em; }
 body.biggame .keystoggle { display: none; }
+/* the creatures' sprites bigger in their places: their pictures' empty margin cut (the places stay as they are) */
+img[src*="/sprites/pokemon/"] { object-view-box: inset(14%); image-rendering: pixelated; }
