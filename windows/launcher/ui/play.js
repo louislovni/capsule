@@ -16,7 +16,7 @@ const playSprite = (n, shiny) => (n > 649 ? "https://raw.githubusercontent.com/P
 function sprImg(n, shiny, cls) {
   const i = el("img", cls || "sprite");
   i.alt = "";
-  if (n > 0 && n <= 649) i.src = playSprite(n, shiny);
+  if (n > 0 && n <= 721) i.src = playSprite(n, shiny);
   else i.style.visibility = "hidden";
   return i;
 }
@@ -475,7 +475,7 @@ const game = (() => {
   canvas.height = 160;
   const g = fx ? null : canvas.getContext("2d", { alpha: false });
   let frameW = 240, frameH = 160;
-  let ws = null, image = null, held = 0, padHeld = 0, sent = -1, speed = 1, sentSpeed = 0, lastFast = 2, mouseDown = false, pending = null, waiting = 0;
+  let ws = null, image = null, held = 0, padHeld = 0, sent = -1, speed = 1, sentSpeed = 0, lastFast = 2, mouseDown = false;
   // JOUER ENSEMBLE (GBA games): the game's co-op page, as the player sends it ("c <json>": offered, row, open, title, rows)
   let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
@@ -698,6 +698,45 @@ const game = (() => {
   const plog = (m) => { try { fetch("/api/pagelog", { method: "POST", body: m }); } catch (e) {} };
   window.addEventListener("error", (e) => plog("error " + e.message + " " + (e.filename || "") + ":" + (e.lineno || "")));
   window.addEventListener("unhandledrejection", (e) => plog("rejection " + (e.reason && e.reason.stack || e.reason)));
+  const frames = [];
+  let looping = false, dropped = 0, refreshes = 0, idle = 0;
+  function drawLoop() {
+    refreshes++;
+    const b = frames.shift();
+    if (!b) { // (nothing new: the last picture stays; after a while, the loop rests till the next comes)
+      if (++idle > 30) { looping = false; idle = 0; return; }
+      requestAnimationFrame(drawLoop);
+      return;
+    }
+    idle = 0;
+    // (a queue grown by a pause: back to one waiting)
+    while (frames.length > 1) { frames.shift(); dropped++; }
+    try {
+      draw(b);
+      // (how many pictures the page shows a second, now and then: capsule/coeur.log-page.txt)
+      drawnCount++;
+      const t = performance.now();
+      if (t - drawnSince > 10000) {
+        const sec = (t - drawnSince) / 1000;
+        if (drawnLogs++ < 40) plog("page " + (drawnCount / sec).toFixed(1) + " fps, screen " + (refreshes / sec).toFixed(0) + " Hz, dropped " + dropped);
+        drawnSince = t;
+        drawnCount = 0;
+        refreshes = 0;
+        dropped = 0;
+      }
+      if (reported < 3) {
+        reported++;
+        const r = canvas.getBoundingClientRect();
+        plog("drawn " + new DataView(b).getUint32(0, true) + "x" + new DataView(b).getUint32(4, true) + " bytes " + b.byteLength +
+          " canvas " + canvas.width + "x" + canvas.height + " shown " + Math.round(r.width) + "x" + Math.round(r.height) +
+          " fx " + !!fx + " hidden " + canvas.hidden + " display " + getComputedStyle(canvas).display +
+          (fx && fx.gl ? " glLost " + fx.gl.isContextLost() + " glErr " + fx.gl.getError() : ""));
+      }
+    } catch (err) {
+      if (reported < 20) { reported++; plog("draw error " + (err && err.stack || err)); }
+    }
+    requestAnimationFrame(drawLoop);
+  }
   function connect() {
     if (ws) return;
     reported = 0;
@@ -706,41 +745,16 @@ const game = (() => {
     ws.onerror = () => plog("ws error");
     ws.binaryType = "arraybuffer";
     ws.onopen = () => { sent = -1; sentSpeed = 0; sentStick = ["", ""]; sendKeys(); if (is3DS()) send("one " + (oneScreen() ? 1 : 0)); showOne(); };
-    // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
-    // lets two be on their way) - the pictures never come faster than they're drawn
+    // the pictures in a short queue, one drawn at each refresh of the screen (none skipped when two come within one
+    // refresh, as the game's clock and the screen's never tick together); "a" as each comes (app.go lets two be on
+    // their way), the queue kept to 3 (the oldest dropped: a page slower than the game)
     ws.onmessage = (e) => {
       if (typeof e.data === "string") { word(e.data); return; }
       if (!(e.data instanceof ArrayBuffer)) return;
-      const first = !pending;
-      pending = e.data;
-      waiting++;
-      if (first) requestAnimationFrame(() => {
-        const b = pending, n = waiting;
-        pending = null;
-        waiting = 0;
-        try {
-          draw(b);
-          // (how many pictures the page shows a second, now and then: capsule/coeur.log-page.txt)
-          drawnCount++;
-          const t = performance.now();
-          if (t - drawnSince > 10000) {
-            if (drawnLogs++ < 40) plog("page " + (drawnCount * 1000 / (t - drawnSince)).toFixed(1) + " fps, " + n + " came at once");
-            drawnSince = t;
-            drawnCount = 0;
-          }
-          if (reported < 3) {
-            reported++;
-            const r = canvas.getBoundingClientRect();
-            plog("drawn " + new DataView(b).getUint32(0, true) + "x" + new DataView(b).getUint32(4, true) + " bytes " + b.byteLength +
-              " canvas " + canvas.width + "x" + canvas.height + " shown " + Math.round(r.width) + "x" + Math.round(r.height) +
-              " fx " + !!fx + " hidden " + canvas.hidden + " display " + getComputedStyle(canvas).display +
-              (fx && fx.gl ? " glLost " + fx.gl.isContextLost() + " glErr " + fx.gl.getError() : ""));
-          }
-        } catch (err) {
-          if (reported < 20) { reported++; plog("draw error " + (err && err.stack || err)); }
-        }
-        for (let i = 0; i < n; i++) send("a");
-      });
+      frames.push(e.data);
+      if (frames.length > 3) { frames.shift(); dropped++; }
+      send("a");
+      if (!looping) { looping = true; requestAnimationFrame(drawLoop); }
     };
     ws.onclose = (e) => { plog("ws closed " + e.code + " " + e.reason); ws = null; };
   }
@@ -1106,8 +1120,10 @@ const game = (() => {
     panel.style.left = (box.width - w) / 2 + "px";
     panel.style.width = w + "px";
     panel.style.top = r.bottom - box.top + 8 + "px";
-    panel.style.height = Math.max(0, box.bottom - r.bottom - 16) + "px";
-    panel.style.fontSize = Math.max(11, Math.min(16, w / 34)) + "px";
+    const h = Math.max(0, box.bottom - r.bottom - 16);
+    panel.style.height = h + "px";
+    // (the text as big as the panel's room lets it be: two rows of moves and the buttons in about 10 lines)
+    panel.style.fontSize = Math.max(9, Math.min(16, w / 34, h / 10)) + "px";
   }
   new ResizeObserver(placePanel).observe($("playCenter"));
 
