@@ -72,6 +72,11 @@ JNIEXPORT void JNICALL FN(setKeys)(JNIEnv* env, jclass cls, jlong h, jint keys) 
 	lr_set_keys(CORE(h), (uint32_t)keys);
 }
 
+JNIEXPORT void JNICALL FN(setSingleScreen)(JNIEnv* env, jclass cls, jlong h, jboolean one) {
+	(void)env, (void)cls;
+	lr_set_single_screen(h ? CORE(h) : NULL, one);
+}
+
 JNIEXPORT void JNICALL FN(setAnalog)(JNIEnv* env, jclass cls, jlong h, jint stick, jint x, jint y) {
 	(void)env, (void)cls;
 	lr_set_analog(CORE(h), stick, x, y);

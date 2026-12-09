@@ -73,6 +73,8 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo);
 void lr_set_keys(LRCore* core, uint32_t keys);
 /* A stick (0: left, the 3DS's circle pad; 1: right, its C-stick), -32767..32767 each axis, y down. */
 void lr_set_analog(LRCore* core, int stick, int x, int y);
+/* A 3DS game on one screen at a time (true) or both; L3 (bit 14) swaps which one. Set before lr_create too. */
+void lr_set_single_screen(LRCore* core, bool single);
 /* Touch on the frame, in libretro's -32767..32767 range on both axes. */
 void lr_set_pointer(LRCore* core, bool pressed, int x, int y);
 

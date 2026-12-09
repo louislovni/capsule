@@ -10,6 +10,8 @@ class Settings(context: Context) {
 
     var ffSound by flag("ffSound", true)
     var ffSprites by flag("ffSprites", true)
+    /** A 3DS game on one screen at a time */
+    var oneScreen3DS by flag("oneScreen3DS", false)
     var battleSprites by flag("battleSprites", true)
     /** The assistant's team in small over the game (GBA). */
     var teamStrip by flag("teamStrip", true)

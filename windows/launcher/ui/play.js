@@ -579,6 +579,26 @@ const game = (() => {
   $("playZoomOut").onclick = () => zoomBy(-1);
   $("playZoomIn").onclick = () => zoomBy(1);
   $("playPC").addEventListener("click", (e) => { send("o pc"); e.currentTarget.blur(); });
+  // A 3DS game on one screen (kept between games), the other one on demand (its L3)
+  const oneScreen = () => { try { return localStorage.getItem("capsule3dsOne") === "1"; } catch (e) { return false; } };
+  function showOne() {
+    const three = is3DS();
+    $("playOne").hidden = !three;
+    $("playSwap").hidden = !three || !oneScreen();
+    $("playOne").textContent = oneScreen() ? "Deux écrans" : "Un écran";
+  }
+  $("playOne").addEventListener("click", (e) => {
+    try { localStorage.setItem("capsule3dsOne", oneScreen() ? "0" : "1"); } catch (err) {}
+    send("one " + (oneScreen() ? 1 : 0));
+    showOne();
+    e.currentTarget.blur();
+  });
+  $("playSwap").addEventListener("click", (e) => {
+    held |= 1 << 14; // L3: Azahar swaps the screens
+    sendKeys();
+    setTimeout(() => { held &= ~(1 << 14); sendKeys(); }, 120);
+    e.currentTarget.blur();
+  });
   $("playOpts").addEventListener("click", () => (optsShown() ? ($("optSheet").hidden = true) : openOpts()));
   $("optClose").addEventListener("click", () => { $("optSheet").hidden = true; });
 
@@ -664,7 +684,7 @@ const game = (() => {
     ws = new WebSocket("ws://" + location.host + "/ws/game");
     ws.onerror = () => plog("ws error");
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { sent = -1; sentSpeed = 0; sentStick = ["", ""]; sendKeys(); send("x open, fx " + !!fx); };
+    ws.onopen = () => { sent = -1; sentSpeed = 0; sentStick = ["", ""]; sendKeys(); if (is3DS()) send("one " + (oneScreen() ? 1 : 0)); showOne(); };
     // the newest picture drawn at the screen's next refresh, then one "a" for each that came: as many more come (app.go
     // lets two be on their way) - the pictures never come faster than they're drawn
     ws.onmessage = (e) => {
@@ -717,7 +737,9 @@ const game = (() => {
       }
       // the zoom is a GBA game's (its map)
       // (only once the game playing is known: a DS game's first options came before it and showed them a moment)
-      $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = !(state && state.playing && !/\.nds$/i.test(state.playing));
+      $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden =
+        !(state && state.playing && !/\.(nds|3ds|cci|cxi|3dsx)$/i.test(state.playing));
+      showOne();
       if (optsShown()) drawOpts();
       return;
     }
@@ -785,6 +807,7 @@ const game = (() => {
     $("playVol").hidden = true;
     $("playSpeed").hidden = true;
     $("playZoomOut").hidden = $("playZoomIn").hidden = $("playPC").hidden = true;
+    $("playOne").hidden = $("playSwap").hidden = true;
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
     held = padHeld = keyStick = 0;

@@ -437,8 +437,13 @@ static bool prefer_vulkan(void) {
 }
 
 /* The 3DS core's options (Azahar's "citra_" keys) Capsule sets: no JIT where the system forbids it (iOS). */
+/* A 3DS game on one screen (Azahar's "single_screen" layout; its L3 swaps which), the apps' choice */
+static bool sSingleScreen;
+
 static const char* core_option(const char* key) {
 	if (prefer_vulkan() && !strcmp(key, "citra_graphics_api")) return "Vulkan";
+	if (!strcmp(key, "citra_layout_option")) return sSingleScreen ? "single_screen" : "default";
+	if (!strcmp(key, "citra_swap_screen_mode")) return "Toggle";
 #if defined(__APPLE__)
 	if (!strcmp(key, "citra_use_cpu_jit")) return "disabled";
 	if (!strcmp(key, "citra_use_fastinterp")) return "enabled";
@@ -1000,6 +1005,12 @@ void lr_set_keys(LRCore* core, uint32_t keys) {
 	if (core) {
 		atomic_store_explicit(&core->keys, keys, memory_order_relaxed);
 	}
+}
+
+void lr_set_single_screen(LRCore* core, bool single) {
+	if (sSingleScreen == single) return;
+	sSingleScreen = single;
+	if (core) core->variablesChanged = true; /* (read again at the next frame: GET_VARIABLE_UPDATE) */
 }
 
 void lr_set_analog(LRCore* core, int stick, int x, int y) {

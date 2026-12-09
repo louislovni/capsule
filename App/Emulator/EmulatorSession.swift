@@ -34,6 +34,8 @@ enum PadKey {
     static let r: UInt32 = 1 << 11
     static let l2: UInt32 = 1 << 12
     static let r2: UInt32 = 1 << 13
+    /// L3: a 3DS game's screen swap (on one screen)
+    static let l3: UInt32 = 1 << 14
 }
 
 /// Owns the PokeDaisy core and the thread that runs it.
@@ -220,6 +222,7 @@ final class EmulatorSession: ObservableObject {
             return
         }
         let logMark = CoreLog.mark()
+        if game.is3DS { lr_set_single_screen(nil, UserDefaults.standard.bool(forKey: Self.oneScreenKey)) }
         guard let created = lr_create(coreURL.path, game.romURL.path, game.saveURL.path, Self.dataDirectory.path, panel) else {
             loadError = String(cString: lr_last_error())
             loadFailed = true
@@ -331,6 +334,13 @@ final class EmulatorSession: ObservableObject {
             self.pulseKeys = 0
             self.sendKeys()
         }
+    }
+
+    static let oneScreenKey = "threeDSOneScreen"
+
+    /// A 3DS game on one screen at a time (PadKey.l3 swaps which) or both.
+    func setSingleScreen(_ one: Bool) {
+        lr_set_single_screen(core, one)
     }
 
     private var controllerSticks: (Float, Float, Float, Float) = (0, 0, 0, 0)

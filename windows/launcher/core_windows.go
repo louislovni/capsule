@@ -83,8 +83,10 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		}
 		core.procs[name] = p
 	}
-	if p, err := bridgeDLL.FindProc("lr_set_analog"); err == nil { // (a newer bridge's)
-		core.procs["lr_set_analog"] = p
+	for _, name := range []string{"lr_set_analog", "lr_set_single_screen"} { // (a newer bridge's)
+		if p, err := bridgeDLL.FindProc(name); err == nil {
+			core.procs[name] = p
+		}
 	}
 	a, b, c, d, e := cstr(corePath), cstr(rom), cstr(sav), cstr(dataDir), cstr(panel)
 	h, _, _ := core.procs["lr_create"].Call(ptr(a), ptr(b), ptr(c), ptr(d), ptr(e))
@@ -153,6 +155,16 @@ func (k *dllCore) setKeys(keys uint32) { k.call("lr_set_keys", uintptr(keys)) }
 func (k *dllCore) setAnalog(stick, x, y int) {
 	if k.procs["lr_set_analog"] != nil {
 		k.call("lr_set_analog", uintptr(int32(stick)), uintptr(int32(x)), uintptr(int32(y)))
+	}
+}
+
+func (k *dllCore) setSingleScreen(single bool) {
+	if k.procs["lr_set_single_screen"] != nil {
+		v := uintptr(0)
+		if single {
+			v = 1
+		}
+		k.call("lr_set_single_screen", v)
 	}
 }
 

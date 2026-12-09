@@ -343,7 +343,7 @@ function draw() {
   for (const id of ["playZoomOut", "playZoomIn", "playPC"]) {
     const b = $(id);
     if (b && !state.playing) b.hidden = true;
-    else if (b && /\.nds$/i.test(state.playing)) b.hidden = true;
+    else if (b && /\.(nds|3ds|cci|cxi|3dsx)$/i.test(state.playing)) b.hidden = true;
     else if (b && !$("playOpts").hidden) b.hidden = false; // a GBA game whose options came first
   }
   if (window.capsuleView && window.capsuleView !== "games") return; // the dex or the bank is up (views.js)

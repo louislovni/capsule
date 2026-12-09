@@ -16,6 +16,8 @@ struct GameView: View {
     @AppStorage(ScreenLook.effectsKey) private var weatherEffects = true
     @AppStorage(BattleSprites.key) private var battleSprites = true
     @AppStorage(DSWeather.key) private var dsWeather = true
+    /// A 3DS game on one screen at a time (its L3 swaps which)
+    @AppStorage(EmulatorSession.oneScreenKey) private var threeDSOneScreen = false
     @AppStorage(Follower.key) private var follower = true
     @AppStorage(FFSound.key) private var ffSound = true
     @AppStorage(FFSprites.key) private var ffSprites = true
@@ -509,6 +511,16 @@ struct GameView: View {
                     .labelStyle(.iconOnly)
             }
 
+            if session.game.is3DS && threeDSOneScreen {
+                // A 3DS game on one screen: the other one
+                Button {
+                    session.pulse(PadKey.l3)
+                } label: {
+                    Label("Changer d'écran", systemImage: "rectangle.2.swap")
+                        .labelStyle(.iconOnly)
+                }
+            }
+
             if compact && session.game.isDS {
                 // Upright on a DS game the wheel is off the picture: the assistant here.
                 Button {
@@ -578,6 +590,12 @@ struct GameView: View {
                     } label: {
                         Label("Écran tactile", systemImage: "hand.point.up.left")
                     }
+                }
+                if session.game.is3DS {
+                    Toggle(isOn: $threeDSOneScreen) {
+                        Label("Un seul écran", systemImage: "rectangle")
+                    }
+                    .onChange(of: threeDSOneScreen) { _, one in session.setSingleScreen(one) }
                 }
                 Toggle(isOn: $teamStrip) {
                     Label("Équipe en petit à l'écran", systemImage: "person.3")

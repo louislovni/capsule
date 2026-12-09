@@ -49,6 +49,12 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         perform { Native.setPanel(it, p) }
     }
 
+    /** A 3DS game on one screen (or both). */
+    fun setSingleScreen(one: Boolean) {
+        val c = core
+        Native.setSingleScreen(c, one)
+    }
+
     fun setKeys(k: Int) {
         keys = k
         val c = core
@@ -171,6 +177,7 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
     private fun run() {
         Cloud.awaitIdle() // a save coming down from the account is written before the game opens it
         runCatching { library.prepareCompanionSettings() }
+        if (game.is3DS) Native.setSingleScreen(0L, Settings(context).oneScreen3DS)
         val made = Native.create(corePath(), game.file.path, library.saveFile(game).path, library.dataDir.path, panel)
         if (made == 0L) {
             val why = Native.lastError()

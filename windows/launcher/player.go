@@ -40,6 +40,7 @@ type player struct {
 	frame   []byte // the last frame for the page: w, h (uint32 LE each), then R, G, B, A
 	frameNo uint64
 	analog  [2][2]atomic.Int32 // the sticks, from the page ("j")
+	single  atomic.Int32       // a 3DS game on one screen, from the page ("one"): 0 both, 1 one; -1 not said
 	pointer struct {
 		set     bool
 		down    bool
@@ -71,6 +72,7 @@ type player struct {
 func newPlayer() *player {
 	p := &player{done: make(chan struct{}), coopCmds: make(chan string, 16), optCmds: make(chan string, 16), zoneCmds: make(chan [2]int, 4)}
 	p.cond = sync.NewCond(&p.mu)
+	p.single.Store(-1)
 	return p
 }
 
@@ -200,6 +202,9 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		core.setKeys(p.keys.Load())
 		for s := range p.analog {
 			core.setAnalog(s, int(p.analog[s][0].Load()), int(p.analog[s][1].Load()))
+		}
+		if v := p.single.Swap(-1); v >= 0 {
+			core.setSingleScreen(v == 1)
 		}
 		p.mu.Lock()
 		if p.pointer.pending {
@@ -513,6 +518,12 @@ func (p *player) input(msg string) {
 		select {
 		case p.coopCmds <- strings.TrimSpace(strings.TrimPrefix(msg, "c")):
 		default:
+		}
+	case "one": // a 3DS game on one screen ("one 1") or both ("one 0")
+		if n(1) == 1 {
+			p.single.Store(1)
+		} else {
+			p.single.Store(0)
 		}
 	case "j": // a stick: "j <0|1> <x> <y>" (-32767..32767)
 		if s := n(1); s == 0 || s == 1 {

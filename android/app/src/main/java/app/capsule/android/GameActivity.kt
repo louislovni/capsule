@@ -498,6 +498,18 @@ class GameActivity : ComponentActivity() {
                     run {
                         ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et monstres de la zone") },
                             trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
+                        if (game.is3DS) {
+                            Toggle("Un seul écran", "Un écran à la fois ; « Changer d'écran » montre l'autre",
+                                settings.oneScreen3DS, true) { settings.oneScreen3DS = it; session.setSingleScreen(it); tick++ }
+                            if (settings.oneScreen3DS) {
+                                ListItem(headlineContent = { Text("Changer d'écran") }, supportingContent = { Text("Le haut ou le bas") },
+                                    modifier = Modifier.clickableRow {
+                                        close()
+                                        session.setKeys(padKeys or gamepadKeys or Native.KEY_L3)
+                                        window.decorView.postDelayed({ session.setKeys(padKeys or gamepadKeys) }, 120)
+                                    })
+                            }
+                        }
                         Toggle("Équipe en petit à l'écran", "Les PV de ton équipe en haut de l'image ; touche-la pour l'assistant",
                             settings.teamStrip, true) { settings.teamStrip = it; teamStrip = it; tick++ }
                         Toggle("HUD de Capsule", "Coupé, le HUD d'origine du jeu revient",

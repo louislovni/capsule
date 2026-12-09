@@ -15,6 +15,8 @@ type gameCore interface {
 	setPointer(down bool, x, y int)
 	// setAnalog: a stick (0 left: a 3DS's circle pad, 1 right: its C-stick), -32767..32767 each axis, y down
 	setAnalog(stick, x, y int)
+	// setSingleScreen: a 3DS game on one screen at a time (L3 swaps which) or both
+	setSingleScreen(single bool)
 	setPanel(panel string)
 	setLanguage(code string)
 	flushSave() bool
