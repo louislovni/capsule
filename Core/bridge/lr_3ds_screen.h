@@ -6,15 +6,27 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* The menu on the bottom screen, from its colours: none, a battle's (Attack / Bag / Run / Pokémon), its moves */
-enum { LR3DS_MENU_NONE, LR3DS_MENU_BATTLE, LR3DS_MENU_MOVES };
+/* The menu on the bottom screen, from its colours: none, a battle's (Attack / Bag / Run / Pokémon), its moves, the
+   bag's pockets, a pocket's items, an item (Use), the team (to switch or for an item), one creature of it */
+enum {
+	LR3DS_MENU_NONE, LR3DS_MENU_BATTLE, LR3DS_MENU_MOVES, LR3DS_MENU_BAG, LR3DS_MENU_ITEMS, LR3DS_MENU_ITEM,
+	LR3DS_MENU_TEAM, LR3DS_MENU_MON
+};
+
+/* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
+   LR3DS_ACT_SWITCH + 0-5 that creature in, LR3DS_ACT_ITEM + pocket (0 HP/PP, 1 balls, 2 status, 3 battle) << 12 +
+   its place in the pocket << 3 + the creature it's for (0-5; 7 none) */
+#define LR3DS_ACT_BACK 7
+#define LR3DS_ACT_SWITCH 0x100
+#define LR3DS_ACT_ITEM 0x10000
 
 typedef struct {
 	bool single;     /* one screen */
 	bool bottom;     /* the one shown: the bottom one */
 	int menu;        /* LR3DS_MENU_* (of the last frame) */
-	int action;      /* a battle action going on: -1 none, 0-3 a move, 4 bag, 5 run, 6 Pokémon */
-	int step, wait;  /* its progress */
+	int action;      /* a battle action going on (LR3DS_ACT_*): -1 none */
+	int step, wait;  /* its progress: frames since the last tap */
+	int cool, page, total;
 	int tapX, tapY;  /* a tap going on (the bottom screen's pixels), tapFrames left of it */
 	int tapFrames;
 } LR3DSScreen;
@@ -27,5 +39,5 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height);
 const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned height, unsigned* w, unsigned* h);
 /* The pointer the core gets: the app's (over the picture shown), or the bridge's taps. True: pressed. */
 bool lr3ds_screen_pointer(bool appDown, int appX, int appY, int* x, int* y);
-/* An action from the apps' battle panel (0-3 a move, 4 bag, 5 run, 6 Pokémon) */
+/* An action from the apps' battle panel (LR3DS_ACT_*) */
 void lr3ds_screen_action(int action);

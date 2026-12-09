@@ -424,6 +424,127 @@ static const char* game_name(uint64_t title) {
 	}
 }
 
+/* ---- the bag ----
+   As the save lays it out (its 0x400 on): the items' pouch (400 entries), the key items' (96), the TMs' (106), the
+   medicine's (64), the berries' (64); each entry an item's index and its count (u16 each), the used ones first. Found
+   in the memory once (a slice at a call), checked again at each call. */
+
+#define BAG_ITEMS 0x000
+#define BAG_KEY 0x640
+#define BAG_TM 0x7C0
+#define BAG_MED 0x968
+#define BAG_BERRY 0xA68
+#define BAG_END 0xB68
+
+static long bagAt = -1;
+static size_t bagScan;
+static const uint8_t* bagBase;
+
+static bool entry_ok(uint32_t e) {
+	const unsigned item = e & 0xFFFF, count = e >> 16;
+	return e == 0 || (item >= 1 && item <= 775 && count >= 1 && count <= 999);
+}
+
+/* What each pouch holds (the Gen 6 games' indexes) */
+static bool tm_item(unsigned i) { return (i >= 328 && i <= 427) || (i >= 618 && i <= 620) || (i >= 690 && i <= 694); }
+static bool berry_item(unsigned i) { return (i >= 149 && i <= 212) || (i >= 686 && i <= 688); }
+static bool med_item(unsigned i) {
+	return (i >= 17 && i <= 134) || i == 504 || (i >= 565 && i <= 571) || i == 591 || i == 708 || i == 709;
+}
+static bool in_pouch(int pouch, uint32_t e) {
+	const unsigned item = e & 0xFFFF, count = e >> 16;
+	switch (pouch) {
+	case 0: return !tm_item(item) && !berry_item(item);
+	case 1: return count == 1 && !tm_item(item) && !berry_item(item) && !med_item(item);
+	case 2: return count == 1 && tm_item(item);
+	case 3: return med_item(item);
+	default: return berry_item(item);
+	}
+}
+
+/* A pouch: its entries good, the used ones first; how many used (-1: not a pouch) */
+static int pouch_ok(int pouch, const uint8_t* p, int entries) {
+	int used = 0;
+	bool ended = false;
+	for (int i = 0; i < entries; i++) {
+		const uint32_t e = u32(p + 4 * i);
+		if (!entry_ok(e) || (e && !in_pouch(pouch, e))) return -1;
+		if (!e) ended = true;
+		else if (ended) return -1;
+		else used++;
+	}
+	return used;
+}
+
+static bool bag_ok(const uint8_t* p) {
+	static const int POUCH[5][2] = {{BAG_ITEMS, 400}, {BAG_KEY, 96}, {BAG_TM, 106}, {BAG_MED, 64}, {BAG_BERRY, 64}};
+	int used = 0;
+	for (int i = 0; i < 5; i++) {
+		const int n = pouch_ok(i, p + POUCH[i][0], POUCH[i][1]);
+		if (n < 0) return false;
+		used += n;
+	}
+	/* (a run of zeros isn't a bag) */
+	return used >= 2;
+}
+
+static const uint8_t* bag_in_memory(const uint8_t* ram, size_t size) {
+	if (!ram || size < BAG_END) return NULL;
+	if (bagBase != ram) bagBase = ram, bagAt = -1, bagScan = 0;
+	if (bagAt >= 0 && bag_ok(ram + bagAt)) return ram + bagAt;
+	bagAt = -1;
+	const size_t last = size - BAG_END;
+	const size_t end = bagScan + (16u << 20) < last ? bagScan + (16u << 20) : last;
+	for (size_t at = bagScan; at < end; at += 4) {
+		const uint8_t* p = ram + at;
+		const uint32_t a = u32(p + BAG_ITEMS), k = u32(p + BAG_KEY), m = u32(p + BAG_MED);
+		if (!(a | k | m) || !entry_ok(a) || !entry_ok(k) || !entry_ok(m)) continue;
+		if (!bag_ok(p)) continue;
+		bagAt = (long) at;
+		bagScan = 0;
+		return p;
+	}
+	bagScan = end >= last ? 0 : end;
+	return NULL;
+}
+
+static int item_pocket(uint16_t index) {
+	int lo = 0, hi = (int) (sizeof LR3DS_ITEM_POCKETS / sizeof LR3DS_ITEM_POCKETS[0]) - 1;
+	while (lo <= hi) {
+		const int mid = (lo + hi) / 2;
+		if (LR3DS_ITEM_POCKETS[mid].index == index) return LR3DS_ITEM_POCKETS[mid].pocket;
+		if (LR3DS_ITEM_POCKETS[mid].index < index) lo = mid + 1;
+		else hi = mid - 1;
+	}
+	return 0;
+}
+
+/* The battle bag (its pockets as the game lists them: the items', the medicine's, the berries' entries in turn):
+   "bag":[{"pocket":1-4,"index":its place in the pocket,"name","count"}] */
+static void bag_json(Buf* b, const uint8_t* bag) {
+	raw(b, ",\"bag\":[");
+	if (!bag) {
+		raw(b, "]");
+		return;
+	}
+	static const int FROM[3][2] = {{BAG_ITEMS, 400}, {BAG_MED, 64}, {BAG_BERRY, 64}};
+	int count[5] = {0}, n = 0;
+	for (int s = 0; s < 3; s++)
+		for (int i = 0; i < FROM[s][1]; i++) {
+			const uint32_t e = u32(bag + FROM[s][0] + 4 * i);
+			if (!e) break;
+			const int pocket = item_pocket((uint16_t) (e & 0xFFFF));
+			if (!pocket) continue;
+			const char* name = item_name((uint16_t) (e & 0xFFFF));
+			raw(b, n++ ? ",{\"pocket\":" : "{\"pocket\":");
+			fmt(b, "%lld", pocket);
+			fmt(b, ",\"index\":%lld,\"name\":", count[pocket]++);
+			str(b, name ? name : "?");
+			fmt(b, ",\"count\":%lld}", e >> 16);
+		}
+	raw(b, "]");
+}
+
 int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64_t title, char* out, int cap) {
 	if (!out || cap < 64) return -1;
 	static uint8_t team[6][PARTY_SIZE];
@@ -475,6 +596,7 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 		foeT1 = foeT2 = -1;
 		mon_json_as(&b, foe, true);
 	}
+	bag_json(&b, ram ? bag_in_memory(ram, ramSize) : NULL);
 	raw(&b, ",\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");
 	return b.len;
 }

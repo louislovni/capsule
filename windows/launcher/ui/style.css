@@ -507,3 +507,24 @@ img[src*="/sprites/pokemon/"] { object-view-box: inset(14%); image-rendering: pi
   font-variant-numeric: tabular-nums; color: rgba(255,255,255,0.85); background: rgba(0,0,0,0.55); padding: 3px 8px; border-radius: 8px; }
 .fpsbox.slow { color: #ffb4a0; }
 body.biggame .fpsbox { top: 8px; left: 8px; }
+/* the panel's other pages: the bag's pockets and items, the team */
+.bp-tab { flex: 1; border: 0; border-radius: 0.6em; font: inherit; font-weight: 700; font-size: 0.75em; color: rgba(255,255,255,0.75); cursor: pointer;
+  background: rgba(255,255,255,0.08); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bp-tab.on { background: #f2c230; color: #2a1d00; }
+.bp-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4em; align-content: start; }
+.bp-item { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; padding: 0.45em 0.7em; border: 0; border-radius: 0.6em;
+  font: inherit; color: #2a1d00; cursor: pointer; background: linear-gradient(180deg, #ffd85a, #f0b21c); box-shadow: inset 0 -0.15em 0 rgba(0,0,0,0.2); }
+.bp-item .bp-name { color: #2a1d00; text-shadow: none; font-size: 1em; }
+.bp-count { font-weight: 800; font-size: 0.85em; }
+.bp-mon { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto auto; column-gap: 0.5em; align-items: center; text-align: left;
+  padding: 0.3em 0.6em; border: 0; border-radius: 0.6em; font: inherit; color: #fff; cursor: pointer;
+  background: linear-gradient(180deg, #4fbf56, #2f8f3a); box-shadow: inset 0 -0.15em 0 rgba(0,0,0,0.2); }
+.bp-mon:disabled { opacity: 0.45; cursor: default; }
+.bp-mon .bp-sprite { grid-row: 1 / 4; width: 2.6em; height: 2.6em; image-rendering: pixelated; }
+.bp-mon .bp-name { font-size: 1em; }
+.bp-mon .bp-meta { font-size: 0.75em; }
+.bp-hp { height: 0.35em; border-radius: 1em; background: rgba(0,0,0,0.35); overflow: hidden; }
+.bp-hp span { display: block; height: 100%; }
+.bp-title { font-weight: 800; font-size: 0.9em; color: #fff; }
+.bp-item.sel, .bp-mon.sel, .bp-tab.sel { outline: 0.18em solid #fff; outline-offset: 0.08em; }
+.battlepanel .bp-idle { text-align: center; margin: auto; }

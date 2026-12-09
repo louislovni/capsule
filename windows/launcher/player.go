@@ -551,8 +551,8 @@ func (p *player) input(msg string) {
 		}
 	case "d": // F9: the 3DS game's memory and screens (diagnostics)
 		p.dump.Store(true)
-	case "b": // a 3DS battle's panel: "b <0-6>" (a move, the bag, run, Pokémon)
-		if a := n(1); a >= 0 && a <= 6 {
+	case "b": // a 3DS battle's panel: "b <action>" (a move, an item, another creature in, back)
+		if a := n(1); a >= 0 && a < 0x20000 { // (lr_3ds_screen.h's LR3DS_ACT_*)
 			p.battle.Store(int32(a) + 1)
 		}
 	case "j": // a stick: "j <0|1> <x> <y>" (-32767..32767)

@@ -78,7 +78,8 @@ void lr_set_single_screen(LRCore* core, bool single);
 /* A Pokémon 3DS battle, from the apps' panel over the top screen (one screen): 0-3 a move, 4 bag, 5 run, 6 Pokémon.
    The bridge taps the bottom screen for it (lr_3ds_screen.c). */
 void lr_battle_action(LRCore* core, int action);
-/* The battle's menu on the bottom screen: 0 none, 1 the battle's, 2 its moves; + 4 when the bottom screen is the one shown */
+/* The battle's menu on the bottom screen (lr_3ds_screen.h's LR3DS_MENU_*): + 16 when the bottom screen is the one
+   shown, + 32 while an action of the panel's goes on */
 int lr_battle_menu(const LRCore* core);
 /* (diagnostics, a 3DS game on the PC: its memory and both screens next to the core log) */
 void lr_debug_dump(LRCore* core);

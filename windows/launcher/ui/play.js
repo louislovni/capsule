@@ -1018,24 +1018,28 @@ const game = (() => {
 
   // the keys row under the game: each button's key as it is now
   const keyLabel = (action) => keyName(bindOf(action));
-  // UN ÉCRAN, a Pokémon battle: its menu (the bottom screen's, "m <menu>" from the bridge) drawn over the top screen -
-  // the active creature's moves (the assistant's: type, PP, effect on the foe), the bag, Pokémon, run; the bridge taps
-  // the bottom screen for them ("b <action>")
+  // UN ÉCRAN, a Pokémon battle: its menus (the bottom screen's, "m <menu>" from the bridge) drawn under the top screen -
+  // the active creature's moves (the assistant's: type, PP, effect on the foe), the bag's pockets and items (the
+  // assistant's "bag"), the team; the bridge taps the bottom screen for them ("b <action>": lr_3ds_screen.h's LR3DS_ACT_*)
   const panel = el("div", "battlepanel");
   panel.hidden = true;
   let battleMenu = 0, panelKey = "", panelActive = false;
+  let view = "main", pocket = 1, pendingItem = null; // the panel's own pages: main, bag, target (an item's), team
   // its room under the picture: kept while a 3DS game is on one screen (the picture doesn't jump at each battle)
   function panelRoom() { return is3DS() && oneScreen() && playing() ? 1 : 0; }
   const EFFECT = { 0: ["Aucun effet", "none"], 25: ["Pas très efficace", "low"], 50: ["Pas très efficace", "low"],
     200: ["Super efficace", "high"], 400: ["Super efficace ×4", "high"] };
-  function battleAct(a) { send("b " + a); }
-  // the pad / the keyboard on the panel: the directions move the choice, A takes it (neither goes to the game);
-  // B and the rest go on. The rows: the moves 0 1 / 2 3, then Sac, Pokémon, Fuite.
-  const ROWS = [[0, 1], [2, 3], [4, 6, 5]];
-  let selRow = 0, selCol = 0, panelPrev = 0, suppress = 0, panelBtns = {}, fresh = false;
+  const POCKETS = [[1, "Soins PV/PP"], [2, "Balls"], [3, "Soins statut"], [4, "Objets combat"]];
+  const ACT_BACK = 7, ACT_SWITCH = 0x100, ACT_ITEM = 0x10000;
+  function battleAct(a) { send("b " + a); view = "main"; pendingItem = null; panelKey = ""; battlePanel(); }
+  function goView(v) { view = v; panelKey = ""; selRow = 0; selCol = 0; battlePanel(); }
+  // the pad / the keyboard on the panel: the directions move the choice, A takes it, B goes back a page (none of them
+  // goes to the game); the rest go on. rows: the panel's buttons, row by row.
+  let rows = [], selRow = 0, selCol = 0, panelPrev = 0, suppress = 0, fresh = false;
   function showSel() {
-    const a = ROWS[selRow][selCol];
-    for (const [k, b] of Object.entries(panelBtns)) b.classList.toggle("sel", +k === a);
+    rows.flat().forEach((b) => b.classList.remove("sel"));
+    const b = rows[selRow] && rows[selRow][selCol];
+    if (b) { b.classList.add("sel"); b.scrollIntoView({ block: "nearest" }); }
   }
   function panelKeys(k) {
     if (!panelActive) { // (what was held on the panel stays the panel's until let go)
@@ -1043,43 +1047,64 @@ const game = (() => {
       panelPrev = 0;
       return k & ~suppress;
     }
-    let v = k & (DIRS | KEY.A);
+    const OWN = DIRS | KEY.A | (view !== "main" ? KEY.B : 0);
+    let v = k & OWN;
     const [sx, sy] = padStick[0];
     if (sx < -0.5) v |= KEY.LEFT;
     if (sx > 0.5) v |= KEY.RIGHT;
     if (sy < -0.5) v |= KEY.UP;
     if (sy > 0.5) v |= KEY.DOWN;
-    if (fresh) v |= panelPrev = k & (DIRS | KEY.A), fresh = false; // (what was held as it came: not a choice)
+    if (fresh) v |= panelPrev = k & OWN, fresh = false; // (what was held as it came: not a choice)
     const edge = v & ~panelPrev;
     panelPrev = v;
     suppress = v;
-    if (edge & (KEY.UP | KEY.DOWN)) {
-      const r = Math.max(0, Math.min(2, selRow + (edge & KEY.DOWN ? 1 : -1)));
-      if (r !== selRow) {
-        // (between the 2 columns and the 3 buttons: the nearest)
-        selCol = r === 2 ? (selCol === 0 ? 0 : 2) : selRow === 2 ? (selCol === 0 ? 0 : selCol === 2 ? 1 : 0) : selCol;
+    if ((edge & (KEY.UP | KEY.DOWN)) && rows.length) {
+      const r = Math.max(0, Math.min(rows.length - 1, selRow + (edge & KEY.DOWN ? 1 : -1)));
+      if (r !== selRow) { // (the nearest in the other row)
+        const from = rows[selRow].length - 1, to = rows[r].length - 1;
+        selCol = from ? Math.round((selCol / from) * to) : Math.min(selCol, to);
         selRow = r;
       }
     }
     if (edge & KEY.LEFT) selCol = Math.max(0, selCol - 1);
-    if (edge & KEY.RIGHT) selCol = Math.min(ROWS[selRow].length - 1, selCol + 1);
+    if ((edge & KEY.RIGHT) && rows[selRow]) selCol = Math.min(rows[selRow].length - 1, selCol + 1);
     if (edge & DIRS) showSel();
     if (edge & KEY.A) {
-      const a = ROWS[selRow][selCol], b = panelBtns[a];
-      if (b && !b.disabled) {
-        b.classList.add("press");
-        battleAct(a);
-      }
+      const b = rows[selRow] && rows[selRow][selCol];
+      if (b && !b.disabled) { b.classList.add("press"); b.click(); }
     }
-    return k & ~(DIRS | KEY.A);
+    if ((edge & KEY.B) && view !== "main") goView(view === "target" ? "bag" : "main");
+    return k & ~OWN;
+  }
+  function button(cls, label, onClick, disabled) {
+    const b = el("button", cls);
+    b.type = "button";
+    if (typeof label === "string") b.textContent = label; else b.append(...label);
+    b.disabled = !!disabled;
+    b.onclick = (e) => { if (!b.disabled) onClick(); e.currentTarget.blur(); };
+    return b;
+  }
+  function monButton(m, i, onClick, disabled, note) {
+    const hp = m.maxHp ? m.hp / m.maxHp : 0;
+    const bar = el("span", "bp-hp");
+    const fill = el("span");
+    fill.style.width = Math.round(hp * 100) + "%";
+    fill.style.background = hpColor(hp);
+    bar.append(fill);
+    return button("bp-mon", [sprImg(m.national, m.shiny, "bp-sprite"), el("span", "bp-name", m.nickname || m.name),
+      el("span", "bp-meta", "N. " + m.level + " · " + m.hp + "/" + m.maxHp + " PV" + (note ? " · " + note : "")), bar], () => onClick(i), disabled);
   }
   function battlePanel() {
-    const show = is3DS() && oneScreen() && (battleMenu === 1 || battleMenu === 2) && playing();
-    const team = (live.data && live.data.team) || [];
-    const mon = team.find((m) => !m.egg && m.hp > 0) || team[0];
-    const moves = (mon && mon.moves) || [];
     const room = panelRoom();
-    const key = room + "" + show + JSON.stringify(moves) + (mon && mon.name);
+    const menu = battleMenu & 15, bottom = !!(battleMenu & 16), busy = !!(battleMenu & 32);
+    const show = !!room && !bottom && (busy || menu >= 1) && playing();
+    const team = (live.data && live.data.team) || [];
+    const active = Math.max(0, team.findIndex((m) => !m.egg && m.hp > 0));
+    const mon = team[active];
+    const moves = (mon && mon.moves) || [];
+    const bag = (live.data && live.data.bag) || [];
+    const page = busy ? "busy" : menu >= 3 ? "open" : view;
+    const key = room + "" + show + page + pocket + menu + JSON.stringify([moves, bag, team.map((m) => [m.name, m.hp, m.level])]);
     if (key === panelKey) return;
     const roomChanged = panelKey === "" || panelKey[0] !== String(room);
     panelKey = key;
@@ -1089,40 +1114,99 @@ const game = (() => {
     panel.classList.toggle("idle", !show);
     if (roomChanged) fit();
     if (!show) {
+      view = "main";
+      pendingItem = null;
+      rows = [];
       panel.replaceChildren(el("div", "bp-idle", room ? "Les attaques s'afficheront ici pendant les combats" : ""));
       placePanel();
       return;
     }
     if (!was) { selRow = 0; selCol = 0; fresh = true; } // (a new turn: the first move)
-    panelBtns = {};
-    const grid = el("div", "bp-moves");
-    for (let i = 0; i < 4; i++) {
-      const mv = moves[i];
-      const b = el("button", "bp-move");
-      b.type = "button";
-      if (!mv) { b.disabled = true; b.append(el("span", "bp-name", "—")); panelBtns[i] = b; grid.append(b); continue; }
-      b.style.setProperty("--t", TYPE_COLOURS[mv.type] || "#777");
-      b.append(el("span", "bp-name", mv.name));
-      const meta = el("span", "bp-meta");
-      if (mv.type) meta.append(el("span", "bp-type", mv.type));
-      meta.append(el("span", "bp-pp" + (mv.pp === 0 ? " out" : ""), "PP " + mv.pp + (mv.maxPp ? "/" + mv.maxPp : "")));
-      b.append(meta);
-      const eff = mv.x !== undefined && EFFECT[mv.x];
-      if (eff) b.append(el("span", "bp-fx " + eff[1], eff[0]));
-      b.disabled = mv.pp === 0;
-      b.onclick = (e) => { battleAct(i); e.currentTarget.blur(); };
-      panelBtns[i] = b;
-      grid.append(b);
+    const parts = [];
+    rows = [];
+    if (page === "busy" || page === "open") {
+      // the bridge at work on the bottom screen, or a menu of it opened otherwise: the way back
+      parts.push(el("div", "bp-idle", page === "busy" ? "Capsule s'en occupe…" : "Un menu est ouvert sur l'écran du bas"));
+      if (page === "open") {
+        const r = [button("bp-small", "Retour au combat", () => battleAct(ACT_BACK)),
+          button("bp-small", "Voir l'écran du bas", () => { held |= 1 << 14; sendKeys(); setTimeout(() => { held &= ~(1 << 14); sendKeys(); }, 120); })];
+        rows.push(r);
+        const row = el("div", "bp-row");
+        row.append(...r);
+        parts.push(row);
+      }
+    } else if (view === "main") {
+      const grid = el("div", "bp-moves");
+      const r1 = [], r2 = [];
+      for (let i = 0; i < 4; i++) {
+        const mv = moves[i];
+        if (!mv) { const b = button("bp-move", [el("span", "bp-name", "—")], () => {}, true); (i < 2 ? r1 : r2).push(b); grid.append(b); continue; }
+        const meta = el("span", "bp-meta");
+        if (mv.type) meta.append(el("span", "bp-type", mv.type));
+        meta.append(el("span", "bp-pp" + (mv.pp === 0 ? " out" : ""), "PP " + mv.pp + (mv.maxPp ? "/" + mv.maxPp : "")));
+        const label = [el("span", "bp-name", mv.name), meta];
+        const eff = mv.x !== undefined && EFFECT[mv.x];
+        if (eff) label.push(el("span", "bp-fx " + eff[1], eff[0]));
+        const b = button("bp-move", label, () => battleAct(i), mv.pp === 0);
+        b.style.setProperty("--t", TYPE_COLOURS[mv.type] || "#777");
+        (i < 2 ? r1 : r2).push(b);
+        grid.append(b);
+      }
+      const r3 = [button("bp-small", "Sac", () => goView("bag")), button("bp-small", "Pokémon", () => goView("team")),
+        button("bp-small", "Fuite", () => battleAct(5))];
+      const row = el("div", "bp-row");
+      row.append(...r3);
+      rows.push(r1, r2, r3);
+      parts.push(grid, row);
+    } else if (view === "bag") {
+      const tabs = POCKETS.map(([p, t]) => {
+        const b = button("bp-tab" + (p === pocket ? " on" : ""), t, () => { pocket = p; panelKey = ""; battlePanel(); });
+        return b;
+      });
+      const tabRow = el("div", "bp-row");
+      tabRow.append(...tabs);
+      const list = el("div", "bp-list");
+      const items = bag.filter((it) => it.pocket === pocket);
+      const itemRows = [];
+      items.forEach((it, n) => {
+        const b = button("bp-item", [el("span", "bp-name", it.name), el("span", "bp-count", "×" + it.count)], () => {
+          const act = ACT_ITEM + ((pocket - 1) << 12) + (it.index << 3);
+          if (pocket === 1 || pocket === 3) { pendingItem = { act, name: it.name }; goView("target"); }
+          else battleAct(act + 7);
+        });
+        if (n % 2 === 0) itemRows.push([]);
+        itemRows[itemRows.length - 1].push(b);
+        list.append(b);
+      });
+      if (!items.length) list.append(el("div", "bp-idle", live.data && live.data.bag ? "Rien dans cette poche" : "Le Sac se charge…"));
+      const back = button("bp-small", "Retour", () => goView("main"));
+      const backRow = el("div", "bp-row");
+      backRow.append(back);
+      rows.push(tabs, ...itemRows, [back]);
+      parts.push(tabRow, list, backRow);
+    } else { // target (an item's creature) or team (another one in)
+      const target = view === "target";
+      parts.push(el("div", "bp-title", target ? (pendingItem ? pendingItem.name : "") + " : sur quel Pokémon ?" : "Quel Pokémon envoyer ?"));
+      const list = el("div", "bp-list");
+      const monRows = [];
+      team.forEach((m, i) => {
+        if (m.egg) return;
+        const b = target
+          ? monButton(m, i, (j) => battleAct(pendingItem.act + j), false)
+          : monButton(m, i, (j) => battleAct(ACT_SWITCH + j), i === active || m.hp === 0, i === active ? "au combat" : m.hp === 0 ? "K.O." : "");
+        if (monRows.length === 0 || monRows[monRows.length - 1].length === 2) monRows.push([]);
+        monRows[monRows.length - 1].push(b);
+        list.append(b);
+      });
+      const back = button("bp-small", "Retour", () => goView(target ? "bag" : "main"));
+      const backRow = el("div", "bp-row");
+      backRow.append(back);
+      rows.push(...monRows, [back]);
+      parts.push(list, backRow);
     }
-    const row = el("div", "bp-row");
-    [["Sac", 4], ["Pokémon", 6], ["Fuite", 5]].forEach(([t, a]) => {
-      const b = el("button", "bp-small", t);
-      b.type = "button";
-      b.onclick = (e) => { battleAct(a); e.currentTarget.blur(); };
-      panelBtns[a] = b;
-      row.append(b);
-    });
-    panel.replaceChildren(grid, row);
+    panel.replaceChildren(...parts);
+    selRow = Math.min(selRow, Math.max(0, rows.length - 1));
+    selCol = rows[selRow] ? Math.min(selCol, rows[selRow].length - 1) : 0;
     showSel();
     placePanel();
   }

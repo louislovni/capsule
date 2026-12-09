@@ -1099,7 +1099,7 @@ void lr_battle_action(LRCore* core, int action) {
 
 int lr_battle_menu(const LRCore* core) {
 	if (!core || !core->azahar) return 0;
-	return lr3ds_screen.menu + (lr3ds_screen.single && lr3ds_screen.bottom ? 4 : 0);
+	return lr3ds_screen.menu + (lr3ds_screen.single && lr3ds_screen.bottom ? 16 : 0) + (lr3ds_screen.action >= 0 ? 32 : 0);
 }
 
 void lr_set_analog(LRCore* core, int stick, int x, int y) {

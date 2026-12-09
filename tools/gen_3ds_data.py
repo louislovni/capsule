@@ -73,4 +73,21 @@ items = sorted(items6)
 o.append('/* held items: the Gen 6 games\' index -> French name */')
 o.append('static const struct { uint16_t index; const char* name; } LR3DS_ITEMS[] = {' + ', '.join(
     '{%d, %s}' % (k, c(item_fr.get(items6[k], ''))) for k in items if item_fr.get(items6[k])) + '};')
+# the battle bag's pockets (Soins PV/PP 1, Balls 2, Soins statut 3, Objets combat 4), by the items' PokeAPI category
+cat = {int(r['id']): int(r['category_id']) for r in rows('items')}
+ident = {int(r['id']): r['identifier'] for r in rows('items')}
+HEAL_BERRIES = {'oran-berry', 'sitrus-berry', 'leppa-berry', 'berry-juice'}
+STATUS_BERRIES = {'cheri-berry', 'chesto-berry', 'pecha-berry', 'rawst-berry', 'aspear-berry', 'persim-berry', 'lum-berry'}
+def pocket(item):
+    c = cat.get(item); n = ident.get(item, '')
+    if n in HEAL_BERRIES: return 1
+    if n in STATUS_BERRIES: return 3
+    if c in (27, 28, 29): return 1
+    if c in (33, 34, 39): return 2
+    if c in (30,) or n in ('blue-flute', 'red-flute', 'yellow-flute'): return 3
+    if c in (1, 43) or n in ('poke-doll', 'fluffy-tail', 'poke-toy'): return 4
+    return 0
+bat = [(k, pocket(items6[k])) for k in sorted(items6) if pocket(items6[k])]
+o.append('/* the battle bag\'s pockets: the Gen 6 games\' index -> 1 Soins PV/PP, 2 Balls, 3 Soins statut, 4 Objets combat */')
+o.append('static const struct { uint16_t index; uint8_t pocket; } LR3DS_ITEM_POCKETS[] = {' + ', '.join('{%d, %d}' % kp for kp in bat) + '};')
 print('\n'.join(o))
