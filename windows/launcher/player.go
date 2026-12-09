@@ -41,6 +41,7 @@ type player struct {
 	frameNo uint64
 	analog  [2][2]atomic.Int32 // the sticks, from the page ("j")
 	single  atomic.Int32       // a 3DS game on one screen, from the page ("one"): 0 both, 1 one; -1 not said
+	dump    atomic.Bool        // F9 ("d"): the 3DS game's memory and screens into the log's folder
 	battle  atomic.Int32       // a 3DS battle's action from the page's panel ("b"): 1 + the action, 0 none
 	pointer struct {
 		set     bool
@@ -215,6 +216,10 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		}
 		if v := p.single.Swap(-1); v >= 0 {
 			core.setSingleScreen(v == 1)
+		}
+		if p.dump.Swap(false) {
+			core.debugDump()
+			p.note("n Capture enregistrée (mémoire + écrans)")
 		}
 		if v := p.battle.Swap(0); v > 0 {
 			core.battleAction(int(v) - 1)
@@ -544,6 +549,8 @@ func (p *player) input(msg string) {
 		} else {
 			p.single.Store(0)
 		}
+	case "d": // F9: the 3DS game's memory and screens (diagnostics)
+		p.dump.Store(true)
 	case "b": // a 3DS battle's panel: "b <0-6>" (a move, the bag, run, Pokémon)
 		if a := n(1); a >= 0 && a <= 6 {
 			p.battle.Store(int32(a) + 1)

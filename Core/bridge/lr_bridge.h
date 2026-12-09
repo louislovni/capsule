@@ -80,6 +80,8 @@ void lr_set_single_screen(LRCore* core, bool single);
 void lr_battle_action(LRCore* core, int action);
 /* The battle's menu on the bottom screen: 0 none, 1 the battle's, 2 its moves; + 4 when the bottom screen is the one shown */
 int lr_battle_menu(const LRCore* core);
+/* (diagnostics, a 3DS game on the PC: its memory and both screens next to the core log) */
+void lr_debug_dump(LRCore* core);
 /* Touch on the frame, in libretro's -32767..32767 range on both axes. */
 void lr_set_pointer(LRCore* core, bool pressed, int x, int y);
 

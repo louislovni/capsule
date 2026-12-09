@@ -59,7 +59,8 @@ func (k *cgoCore) setAnalog(stick, x, y int) {
 }
 
 func (k *cgoCore) battleAction(action int) { C.lr_battle_action(k.c, C.int(action)) }
-func (k *cgoCore) battleMenu() int        { return int(C.lr_battle_menu(k.c)) }
+func (k *cgoCore) debugDump()              { C.lr_debug_dump(k.c) }
+func (k *cgoCore) battleMenu() int         { return int(C.lr_battle_menu(k.c)) }
 
 func (k *cgoCore) setSingleScreen(single bool) {
 	C.lr_set_single_screen(k.c, C.bool(single))

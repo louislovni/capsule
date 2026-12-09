@@ -467,6 +467,40 @@ static struct {
 static unsigned sMapCount;
 
 
+/* (diagnostics, the PC's with its core log, F9 in a 3DS game: its memory (its FCRAM: the assistant's research, the
+   bag's place) into <log>-ram.bin, and both screens as they are into <log>-ecran-<n>.ppm) */
+static void debug_dump(const LRCore* core) {
+	char buf[1024];
+#ifdef _WIN32
+	const char* log = GetEnvironmentVariableA("CAPSULE_CORE_LOG", buf, sizeof buf) ? buf : NULL;
+#else
+	const char* log = getenv("CAPSULE_CORE_LOG");
+	(void) buf;
+#endif
+	if (!log || !*log) return;
+	static int n;
+	char path[1100];
+	snprintf(path, sizeof path, "%s-ecran-%d.ppm", log, ++n);
+	FILE* f = u8_fopen(path, "wb");
+	if (f) {
+		fprintf(f, "P6\n%u %u\n255\n", core->width, core->height);
+		for (size_t i = 0; i < (size_t) core->width * core->height; i++) fwrite(core->rgba + i * 4, 1, 3, f);
+		fclose(f);
+	}
+	snprintf(path, sizeof path, "%s-ram.bin", log);
+	f = u8_fopen(path, "wb");
+	if (!f) return;
+	const uint8_t* ram = api.get_memory_data(RETRO_MEMORY_SYSTEM_RAM);
+	const size_t size = api.get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
+	if (ram && size) fwrite(ram, 1, size, f);
+	fclose(f);
+	bridge_log("dump %d: %s", n, path);
+}
+
+void lr_debug_dump(LRCore* core) {
+	if (core && core->azahar) debug_dump(core);
+}
+
 static bool environment(unsigned cmd, void* data) {
 	LRCore* core = sCore;
 	switch (cmd) {

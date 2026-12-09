@@ -21,6 +21,8 @@ type gameCore interface {
 	battleAction(action int)
 	// battleMenu: the battle's menu on the bottom screen: 0 none, 1 the battle's, 2 its moves (+4: the bottom screen shown)
 	battleMenu() int
+	// debugDump: F9 in a 3DS game: its memory and screens next to the core log (diagnostics)
+	debugDump()
 	setPanel(panel string)
 	setLanguage(code string)
 	flushSave() bool

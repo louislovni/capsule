@@ -923,6 +923,7 @@ const game = (() => {
     if (e.key === "-" || e.code === "NumpadSubtract") { e.preventDefault(); if (!e.repeat) zoomBy(-1); return; }
     if (e.key === "+" || e.key === "=" || e.code === "NumpadAdd") { e.preventDefault(); if (!e.repeat) zoomBy(1); return; }
     if (e.code === "Space") { e.preventDefault(); if (!e.repeat) setSpeed(speed > 1 ? 1 : lastFast); return; } // x1 <-> the last faster
+    if (e.code === "F9" && is3DS()) { e.preventDefault(); if (!e.repeat) send("d"); return; } // (diagnostics: memory + screens)
     if (e.code === "F2" || e.code === "F4") { e.preventDefault(); if (!e.repeat) send(e.code === "F2" ? "s" : "l"); return; }
     const k = keyOf(e);
     if (!k) return;
