@@ -491,3 +491,12 @@ body.dark .glow::after { content: ""; position: absolute; inset: 0; pointer-even
 .bp-move.sel, .bp-small.sel { outline: 0.18em solid #fff; outline-offset: 0.08em; box-shadow: 0 0 0.8em rgba(255,255,255,0.55); }
 .bp-small.sel { background: rgba(255,255,255,0.3); }
 .bp-move.press, .bp-small.press { transform: translateY(1px); filter: brightness(1.2); }
+/* the keys, behind their button */
+.keystoggle { align-self: center; font-size: 12px; padding: 5px 14px; opacity: 0.8; }
+.keys[hidden] { display: none; }
+/* the battle panel's room, out of a battle */
+.battlepanel.idle { background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.1); border-radius: 0.8em; backdrop-filter: none;
+  align-items: center; justify-content: center; }
+.bp-idle { font-size: 0.85em; color: rgba(244,239,233,0.4); }
+.battlepanel { border-radius: 0.8em; }
+body.biggame .keystoggle { display: none; }

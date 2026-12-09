@@ -117,6 +117,16 @@ function drawPlay() {
     }
   }
   const keys = $("playKeys");
+  // the keys: behind "Touches" (shown or not, kept)
+  const keysShown = (() => { try { return localStorage.getItem("capsuleKeys") === "1"; } catch (e) { return false; } })();
+  keys.hidden = !keysShown;
+  $("playKeysBtn").textContent = keysShown ? "Masquer les touches" : "Touches";
+  $("playKeysBtn").setAttribute("aria-expanded", String(keysShown));
+  $("playKeysBtn").onclick = (e) => {
+    try { localStorage.setItem("capsuleKeys", keysShown ? "0" : "1"); } catch (err) {}
+    e.currentTarget.blur();
+    drawPlay();
+  };
   const K = game.keyLabel;
   const three = inPage && /\.(3ds|cci|cxi|3dsx)$/i.test((state && state.playing) || "");
   const keyRow = three
@@ -613,7 +623,7 @@ const game = (() => {
   const DIRS = KEY.UP | KEY.DOWN | KEY.LEFT | KEY.RIGHT;
   let padStick = [[0, 0], [0, 0]], sentStick = ["", ""];
   function sendSticks() {
-    if (!panel.hidden) { // (the battle's panel takes the directions: the game gets none)
+    if (panelActive) { // (the battle's panel takes the directions: the game gets none)
       for (let s = 0; s < 2; s++) if (sentStick[s] !== "0 0") { sentStick[s] = "0 0"; send("j " + s + " 0 0"); }
       return;
     }
@@ -632,7 +642,7 @@ const game = (() => {
   let keyStick = 0; // the directions held on the letters (ZQSD): the circle pad on a 3DS, the cross elsewhere
   function sendKeys() {
     sendSticks();
-    const k = panelKeys(((held & ~keyStick) | padHeld | (panel.hidden ? 0 : held & keyStick)) & 0xFFFF);
+    const k = panelKeys(((held & ~keyStick) | padHeld | (panelActive ? held & keyStick : 0)) & 0xFFFF);
     if (k !== sent) { sent = k; send("k " + k); }
     if (speed !== sentSpeed) { sentSpeed = speed; send("f " + speed); }
   }
@@ -668,10 +678,13 @@ const game = (() => {
   function fit() {
     const box = $("playCenter").getBoundingClientRect();
     if (!box.width || !frameW) return;
-    const s = Math.min(box.width / frameW, box.height / frameH);
+    // (a 3DS game on one screen: the battle panel's room under the picture)
+    const room = panelRoom() ? Math.max(130, Math.min(230, box.height * 0.32)) : 0;
+    const s = Math.min(box.width / frameW, (box.height - room) / frameH);
     const cw = Math.floor(frameW * s), ch = Math.floor(frameH * s);
     canvas.style.width = cw + "px";
     canvas.style.height = ch + "px";
+    canvas.style.marginBottom = room + "px";
     requestAnimationFrame(placePanel);
     if (fx) { // the shader draws at the screen's own pixels
       const dpr = window.devicePixelRatio || 1;
@@ -827,7 +840,9 @@ const game = (() => {
     $("playOne").hidden = $("playSwap").hidden = true;
     battleMenu = 0;
     panelKey = "";
+    panelActive = false;
     panel.hidden = true;
+    fit();
     $("optSheet").hidden = true;
     $("coopSheet").hidden = true;
     held = padHeld = keyStick = 0;
@@ -979,7 +994,9 @@ const game = (() => {
   // the bottom screen for them ("b <action>")
   const panel = el("div", "battlepanel");
   panel.hidden = true;
-  let battleMenu = 0, panelKey = "";
+  let battleMenu = 0, panelKey = "", panelActive = false;
+  // its room under the picture: kept while a 3DS game is on one screen (the picture doesn't jump at each battle)
+  function panelRoom() { return is3DS() && oneScreen() && playing() ? 1 : 0; }
   const EFFECT = { 0: ["Aucun effet", "none"], 25: ["Pas très efficace", "low"], 50: ["Pas très efficace", "low"],
     200: ["Super efficace", "high"], 400: ["Super efficace ×4", "high"] };
   function battleAct(a) { send("b " + a); }
@@ -992,7 +1009,7 @@ const game = (() => {
     for (const [k, b] of Object.entries(panelBtns)) b.classList.toggle("sel", +k === a);
   }
   function panelKeys(k) {
-    if (panel.hidden) { // (what was held on the panel stays the panel's until let go)
+    if (!panelActive) { // (what was held on the panel stays the panel's until let go)
       suppress &= k;
       panelPrev = 0;
       return k & ~suppress;
@@ -1032,12 +1049,21 @@ const game = (() => {
     const team = (live.data && live.data.team) || [];
     const mon = team.find((m) => !m.egg && m.hp > 0) || team[0];
     const moves = (mon && mon.moves) || [];
-    const key = show + JSON.stringify(moves) + (mon && mon.name);
+    const room = panelRoom();
+    const key = room + "" + show + JSON.stringify(moves) + (mon && mon.name);
     if (key === panelKey) return;
+    const roomChanged = panelKey === "" || panelKey[0] !== String(room);
     panelKey = key;
-    const was = !panel.hidden;
-    panel.hidden = !show;
-    if (!show) return;
+    const was = panelActive;
+    panelActive = show;
+    panel.hidden = !room;
+    panel.classList.toggle("idle", !show);
+    if (roomChanged) fit();
+    if (!show) {
+      panel.replaceChildren(el("div", "bp-idle", room ? "Les attaques s'afficheront ici pendant les combats" : ""));
+      placePanel();
+      return;
+    }
     if (!was) { selRow = 0; selCol = 0; fresh = true; } // (a new turn: the first move)
     panelBtns = {};
     const grid = el("div", "bp-moves");
@@ -1071,16 +1097,17 @@ const game = (() => {
     showSel();
     placePanel();
   }
-  // over the picture's lower part, its width
+  // under the picture (its room kept by fit), as wide as the top screen
   function placePanel() {
     if (panel.hidden) return;
     const box = $("playCenter").getBoundingClientRect(), r = canvas.getBoundingClientRect();
     if (!r.width) return;
-    panel.style.left = r.left - box.left + "px";
-    panel.style.width = r.width + "px";
-    panel.style.top = r.top - box.top + r.height * 0.56 + "px";
-    panel.style.height = r.height * 0.44 + "px";
-    panel.style.fontSize = Math.max(10, r.height / 25) + "px";
+    const w = Math.max(r.width, Math.min(box.width - 16, r.height * 400 / 240));
+    panel.style.left = (box.width - w) / 2 + "px";
+    panel.style.width = w + "px";
+    panel.style.top = r.bottom - box.top + 8 + "px";
+    panel.style.height = Math.max(0, box.bottom - r.bottom - 16) + "px";
+    panel.style.fontSize = Math.max(11, Math.min(16, w / 34)) + "px";
   }
   new ResizeObserver(placePanel).observe($("playCenter"));
 
