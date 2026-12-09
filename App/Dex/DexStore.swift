@@ -1,12 +1,12 @@
 import Foundation
 
-/// The National dex (1-649) as Capsule sees it: every species in the bank or in a PC box
+/// The National dex (1-721: to the 3DS's Gen 6) as Capsule sees it: every species in the bank or in a PC box
 /// of one of the games. Shared with the web page through the account (users/UID/meta/pokedex).
 @MainActor
 final class DexStore: ObservableObject {
-    static let maxDex = 649
+    static let maxDex = 721
     static let regions: [(name: String, range: ClosedRange<Int>)] = [
-        ("Kanto", 1...151), ("Johto", 152...251), ("Hoenn", 252...386), ("Sinnoh", 387...493), ("Unys", 494...649),
+        ("Kanto", 1...151), ("Johto", 152...251), ("Hoenn", 252...386), ("Sinnoh", 387...493), ("Unys", 494...649), ("Kalos", 650...721),
     ]
 
     struct Record: Equatable {
@@ -174,6 +174,10 @@ final class DexStore: ObservableObject {
     }
 
     static func sprite(_ dex: Int, shiny: Bool = false, animated: Bool = false) -> URL {
+        // (from 650, the 3DS's species: the PokeAPI sprites' own pixel art, in Black / White's style; no animated one)
+        if dex > 649 {
+            return URL(string: "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/" + (shiny ? "shiny/" : "") + "\(dex).png")!
+        }
         let base = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/"
         let path = (animated ? "animated/" : "") + (shiny ? "shiny/" : "") + "\(dex)" + (animated ? ".gif" : ".png")
         return URL(string: base + path)!

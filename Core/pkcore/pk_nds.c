@@ -224,16 +224,18 @@ bool pk_nds_mon_decode(int generation, const uint8_t* raw, size_t size, PKNDSMon
 
 /* ---------- Names and stats ---------- */
 
-const char* pk_nds_species_name(unsigned dex) { return dex < 650 ? pk_nds_species_names[dex] : NULL; }
+const char* pk_nds_species_name(unsigned dex) {
+	return dex < 650 ? pk_nds_species_names[dex] : dex < 722 ? pk_gen6_species_names[dex - 650] : NULL;
+}
 const char* pk_nds_move_name(unsigned move) { return move < 560 ? pk_nds_move_names[move] : NULL; }
 const char* pk_nds_ability_name(unsigned ability) { return ability < 165 ? pk_nds_ability_names[ability] : NULL; }
 const char* pk_nds_item_name(unsigned item) { return item < 639 ? pk_nds_item_names[item] : NULL; }
 
-const char* pk_nds_type_name(unsigned type) { return type < 17 ? pk_nds_type_names[type] : NULL; }
+const char* pk_nds_type_name(unsigned type) { return type < 17 ? pk_nds_type_names[type] : type == 17 ? "Fée" : NULL; }
 
 bool pk_nds_base_stats(unsigned dex, PKNDSBase* out) {
-	if (dex == 0 || dex >= 650) return false;
-	*out = pk_nds_base[dex];
+	if (dex == 0 || dex >= 722) return false;
+	*out = dex < 650 ? pk_nds_base[dex] : pk_gen6_base[dex - 650];
 	return true;
 }
 

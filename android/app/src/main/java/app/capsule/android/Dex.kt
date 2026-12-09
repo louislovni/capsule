@@ -4,7 +4,7 @@ import android.content.Context
 
 /** The dex of everything caught: the bank and every game's save (boxes, team, the game's own dex). */
 object Dex {
-    const val MAX = 649
+    const val MAX = 721
 
     class Record {
         var bank = 0

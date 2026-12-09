@@ -437,8 +437,9 @@ class BankActivity : ComponentActivity() {
         const val SCREEN_BANK = "bank"
         const val SCREEN_TRANSFER = "transfer"
         const val SCREEN_DEX = "dex"
-        const val MAX_DEX = 649
-        val REGIONS = listOf("Kanto" to 1..151, "Johto" to 152..251, "Hoenn" to 252..386, "Sinnoh" to 387..493, "Unys" to 494..649)
+        const val MAX_DEX = 721
+        val REGIONS = listOf("Kanto" to 1..151, "Johto" to 152..251, "Hoenn" to 252..386, "Sinnoh" to 387..493, "Unys" to 494..649,
+            "Kalos" to 650..721)
 
         fun open(context: Context, screen: String) =
             context.startActivity(Intent(context, BankActivity::class.java).putExtra(EXTRA_SCREEN, screen))

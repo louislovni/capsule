@@ -5,12 +5,15 @@
 
 const DEX = window.CAPSULE_DEX || [null];
 const TYPES = window.CAPSULE_TYPES || [];
-const MAX = Math.min(649, DEX.length - 1);
+const MAX = Math.min(721, DEX.length - 1);
 const TYPE_COLORS = ["#9fa19f", "#ff8000", "#81b9ef", "#9141cb", "#915121", "#afa981", "#91a119", "#704170", "#60a1b8", "#e62829",
-  "#2980ef", "#3fa129", "#fac000", "#ef4179", "#3dcef3", "#5060e1", "#624d4e"];
-const REGIONS = [["Kanto", 1, 151], ["Johto", 152, 251], ["Hoenn", 252, 386], ["Sinnoh", 387, 493], ["Unys", 494, 649]];
+  "#2980ef", "#3fa129", "#fac000", "#ef4179", "#3dcef3", "#5060e1", "#624d4e", "#ef70ef"];
+const REGIONS = [["Kanto", 1, 151], ["Johto", 152, 251], ["Hoenn", 252, 386], ["Sinnoh", 387, 493], ["Unys", 494, 649], ["Kalos", 650, 721]];
 const SPRITES = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/";
-const spriteURL = (n, shiny, animated) => SPRITES + (animated ? "animated/" : "") + (shiny ? "shiny/" : "") + n + (animated ? ".gif" : ".png");
+// (from 650, the 3DS's species: the PokeAPI sprites' own pixel art, no animated one)
+const spriteURL = (n, shiny, animated) => n > 649
+  ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/" + (shiny ? "shiny/" : "") + n + ".png"
+  : SPRITES + (animated ? "animated/" : "") + (shiny ? "shiny/" : "") + n + (animated ? ".gif" : ".png");
 const pad = (n) => "N° " + String(n).padStart(3, "0");
 const norm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 

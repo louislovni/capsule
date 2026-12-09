@@ -21,7 +21,7 @@ struct DexView: View {
 
     static let typeColors: [Color] = [
         "9fa19f", "ff8000", "81b9ef", "9141cb", "915121", "afa981", "91a119", "704170", "60a1b8",
-        "e62829", "2980ef", "3fa129", "fac000", "ef4179", "3dcef3", "5060e1", "624d4e",
+        "e62829", "2980ef", "3fa129", "fac000", "ef4179", "3dcef3", "5060e1", "624d4e", "ef70ef",
     ].map { Color(hex: $0) }
 
     private var ranges: [(name: String, range: ClosedRange<Int>)] {
@@ -273,7 +273,7 @@ private struct DexDetail: View {
                         Text(DexStore.typeName(type))
                             .font(.subheadline.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 12).padding(.vertical, 4)
-                            .background(DexView.typeColors[Int(type) % 17], in: Capsule())
+                            .background(DexView.typeColors[Int(type) % 18], in: Capsule())
                     }
                 }
             }

@@ -95,6 +95,7 @@ static int percent(char c) { return c == '0' ? 0 : c == 'h' ? 50 : c == '2' ? 20
 static long partyAt = -1;     /* its offset in the memory, once found */
 static size_t scanAt;         /* where the search goes on */
 static const uint8_t* scanBase;
+static int fullPasses;        /* whole searches without the team */
 
 /* How many party records follow from p (up to 6), decrypted into out */
 static int party_from(const uint8_t* p, size_t room, uint8_t out[6][PARTY_SIZE]) {
@@ -125,7 +126,8 @@ static int team_in_memory(const uint8_t* ram, size_t size, uint8_t out[6][PARTY_
 		scanAt = 0;
 		return party_from(p, size - at, out);
 	}
-	scanAt = end >= size - PARTY_SIZE * 6 ? 0 : end;
+	if (end >= size - PARTY_SIZE * 6) scanAt = 0, fullPasses++;
+	else scanAt = end;
 	return 0;
 }
 
@@ -406,9 +408,23 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	if (!out || cap < 64) return -1;
 	static uint8_t team[6][PARTY_SIZE];
 	int n = team_in_memory(ram, ramSize, team);
+	if (n > 0) fullPasses = 0;
+	const int passes = fullPasses;
 	if (n == 0 && userDir) n = team_in_save(userDir, title, team);
-	if (n == 0) return -1;
 	Buf b = {out, cap, 0};
+	if (n == 0) {
+		/* nothing yet: said where it stands (the assistant shows it) */
+		char status[160];
+		if (!ram || !ramSize) snprintf(status, sizeof status, "Mémoire du jeu inaccessible (cœur 3DS sans le correctif de Capsule)");
+		else if (passes > 0) snprintf(status, sizeof status, "Équipe introuvable (mémoire de %u Mo fouillée %d fois) : sauvegarde dans le jeu", (unsigned) (ramSize >> 20), passes);
+		else snprintf(status, sizeof status, "Recherche de l'équipe… %u %%", (unsigned) (scanAt * 100 / ramSize));
+		raw(&b, "{\"game\":");
+		str(&b, game_name(title));
+		raw(&b, ",\"place\":");
+		str(&b, status);
+		raw(&b, ",\"money\":-1,\"team\":[],\"wild\":[]}");
+		return b.len;
+	}
 	raw(&b, "{\"game\":");
 	str(&b, game_name(title));
 	/* the foe (from the memory only): searched on while the team is where it was found */

@@ -8,7 +8,9 @@ const PLAY_TABS = ["Équipe", "Zone", "Objets", "Sac", "Carte"];
 const ORDER6 = [0, 1, 2, 4, 5, 3]; // the JSON's HP, Atk, Def, Spe, SpA, SpD shown as the summary has them
 const LABELS6 = ["PV", "Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé."];
 const METHODS = { 0: "Herbes / grotte", 1: "Surf", 2: "Éclate-Roc", 3: "Canne", 4: "Super Canne", 5: "Méga Canne", 6: "Coup d'Boule", 7: "Arbres rares" };
-const playSprite = (n, shiny) => "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/" +
+// (Black / White's pixel art to 649; from 650 - the 3DS's - the PokeAPI sprites' own, drawn in the same style)
+const playSprite = (n, shiny) => (n > 649 ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"
+  : "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/") +
   (shiny ? "shiny/" : "") + n + ".png";
 
 function sprImg(n, shiny, cls) {

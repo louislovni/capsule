@@ -47,7 +47,9 @@ object Sprites {
             withContext(Dispatchers.IO) {
                 val file = File(context.cacheDir, "sprites/" + key.replace('/', '_') + ".png")
                 val bytes = file.takeIf { it.length() > 0 }?.readBytes() ?: runCatching {
-                    val conn = (URL("$BASE$key.png").openConnection() as HttpURLConnection).apply {
+                    // (from 650, the 3DS's species: the PokeAPI sprites' own pixel art, in Black / White's style)
+                    val base = if (dex > 649) "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/" else BASE
+                    val conn = (URL("$base$key.png").openConnection() as HttpURLConnection).apply {
                         connectTimeout = 10_000
                         readTimeout = 20_000
                     }

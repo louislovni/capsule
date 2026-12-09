@@ -46,6 +46,7 @@ add_library(pkcore OBJECT
 	pkcore/pk_nds.c
 	pkcore/pk_patch.c
 	pkcore/pk_ndsdata_gen.c
+	pkcore/pk_gen6_gen.c
 	pkcore/pk_profiles_gen.c)
 target_include_directories(pkcore PUBLIC pkcore)
 target_compile_options(pkcore PRIVATE -Wall -Wextra)

@@ -140,7 +140,9 @@ function drawHero() {
     for (const [n, shiny] of team) {
       const i = el("img", "sprite");
       i.alt = "";
-      i.src = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/" + (shiny ? "shiny/" : "") + n + ".png";
+      i.src = (n > 649 ? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/"
+        : "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/versions/generation-v/black-white/") +
+        (shiny ? "shiny/" : "") + n + ".png";
       row.append(i);
     }
     row.append(el("small", null, "ton équipe, à la dernière synchro du téléphone"));

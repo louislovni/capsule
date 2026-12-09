@@ -439,11 +439,14 @@ extern const char* const pk_nds_move_names[560];
 extern const char* const pk_nds_ability_names[165];
 extern const char* const pk_nds_item_names[639];
 extern const char* const pk_nds_type_names[17];
+/* Species 650-721 (Gen 6, the 3DS's): the dex's names and base data (types: 17 Fairy) - pk_gen6_gen.c */
+extern const char* const pk_gen6_species_names[72];
+extern const PKNDSBase pk_gen6_base[72];
 extern const uint16_t pk_nds_charset[];
 extern const size_t pk_nds_charset_count;
 /* Name of a met or egg location, NULL when unknown. */
 const char* pk_nds_location_name(int generation, unsigned location);
-/* Range-checked lookups, NULL when unknown. */
+/* Range-checked lookups, NULL when unknown (species to 721, types to 17 Fairy: the Gen 6 dex's). */
 const char* pk_nds_species_name(unsigned dex);
 const char* pk_nds_move_name(unsigned move);
 const char* pk_nds_ability_name(unsigned ability);

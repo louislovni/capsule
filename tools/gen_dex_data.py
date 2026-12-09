@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Builds the Pokédex data of species 1-649 (French names where PokeAPI has them):
+"""Builds the Pokédex data of species 1-721 (French names where PokeAPI has them):
 height, weight, category, abilities, evolutions and where to catch them in the
-generation 1-5 games. Source: PokeAPI's CSV files (BSD 3-Clause), https://github.com/PokeAPI/pokeapi
+generation 1-6 games. Source: PokeAPI's CSV files (BSD 3-Clause), https://github.com/PokeAPI/pokeapi
 
     python3 tools/gen_dex_data.py /path/to/pokeapi/data/v2/csv
 
@@ -13,9 +13,9 @@ import os
 import sys
 from collections import defaultdict
 
-MAX = 649
+MAX = 721
 FR, EN = 5, 9
-VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22]
+VERSIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26]
 METHODS = {
     "walk": "Herbes ou grotte", "old-rod": "Canne", "good-rod": "Super Canne", "super-rod": "Méga Canne",
     "surf": "Surf", "rock-smash": "Éclate-Roc", "headbutt": "Coup d'Boule", "headbutt-low": "Coup d'Boule",
@@ -127,9 +127,9 @@ def main(base):
         if sid > MAX:
             continue
         vg = r["version_group_id"]
-        if vg and int(vg) > 14:  # games after Black 2 / White 2
+        if vg and int(vg) > 16:  # games after Omega Ruby / Alpha Sapphire
             continue
-        if r["trigger_item_id"] and int(r["trigger_item_id"]) > 600:
+        if r["trigger_item_id"] and int(r["trigger_item_id"]) > 800:
             continue
         text = method(r)
         if text and text not in how[sid]:

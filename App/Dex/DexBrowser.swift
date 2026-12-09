@@ -132,7 +132,7 @@ struct DexBrowser: View {
         }
         func pastel(_ type: UInt8, _ light: CGFloat, _ shift: CGFloat = 0) -> Color {
             var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
-            UIColor(DexView.typeColors[Int(type) % 17]).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
+            UIColor(DexView.typeColors[Int(type) % 18]).getHue(&h, saturation: &s, brightness: &v, alpha: &a)
             var hue = h + shift + (shiny ? 0.12 : 0)
             if hue > 1 { hue -= 1 }
             if hue < 0 { hue += 1 }
@@ -147,7 +147,7 @@ struct DexBrowser: View {
             return
         }
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(DexView.typeColors[Int(base.type1) % 17]).getRed(&r, green: &g, blue: &b, alpha: &a)
+        UIColor(DexView.typeColors[Int(base.type1) % 18]).getRed(&r, green: &g, blue: &b, alpha: &a)
         withAnimation(.easeInOut(duration: 0.5)) {
             wheelTint.value = Tint(r: r, g: g, b: b)
         }
