@@ -475,7 +475,7 @@ body.dark .glow::after { content: ""; position: absolute; inset: 0; pointer-even
 .bp-move:hover:not(:disabled) { filter: brightness(1.1); }
 .bp-move:active:not(:disabled) { transform: translateY(1px); }
 .bp-move:disabled { opacity: 0.45; cursor: default; }
-.bp-name { font-weight: 800; font-size: 1.1em; line-height: 1.3; text-shadow: 0 1px 2px rgba(0,0,0,0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.bp-name { font-weight: 800; font-size: 1.1em; line-height: 1.3; padding-bottom: 0.08em; text-shadow: 0 1px 2px rgba(0,0,0,0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .bp-meta { display: flex; gap: 0.6em; font-size: 0.8em; opacity: 0.95; }
 .bp-type { text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
 .bp-pp.out { color: #ffd0d0; font-weight: 800; }
@@ -487,3 +487,7 @@ body.dark .glow::after { content: ""; position: absolute; inset: 0; pointer-even
 .bp-small { flex: 1; border: 0; border-radius: 0.6em; font: inherit; font-weight: 700; font-size: 0.85em; color: #fff; cursor: pointer;
   background: rgba(255,255,255,0.16); }
 .bp-small:hover { background: rgba(255,255,255,0.26); }
+/* the pad's / the keyboard's choice on the panel */
+.bp-move.sel, .bp-small.sel { outline: 0.18em solid #fff; outline-offset: 0.08em; box-shadow: 0 0 0.8em rgba(255,255,255,0.55); }
+.bp-small.sel { background: rgba(255,255,255,0.3); }
+.bp-move.press, .bp-small.press { transform: translateY(1px); filter: brightness(1.2); }

@@ -613,6 +613,10 @@ const game = (() => {
   const DIRS = KEY.UP | KEY.DOWN | KEY.LEFT | KEY.RIGHT;
   let padStick = [[0, 0], [0, 0]], sentStick = ["", ""];
   function sendSticks() {
+    if (!panel.hidden) { // (the battle's panel takes the directions: the game gets none)
+      for (let s = 0; s < 2; s++) if (sentStick[s] !== "0 0") { sentStick[s] = "0 0"; send("j " + s + " 0 0"); }
+      return;
+    }
     const kb = held & DIRS & keyStick;
     for (let s = 0; s < 2; s++) {
       let [x, y] = padStick[s];
@@ -628,7 +632,7 @@ const game = (() => {
   let keyStick = 0; // the directions held on the letters (ZQSD): the circle pad on a 3DS, the cross elsewhere
   function sendKeys() {
     sendSticks();
-    const k = ((held & ~keyStick) | padHeld) & 0xFFFF;
+    const k = panelKeys(((held & ~keyStick) | padHeld | (panel.hidden ? 0 : held & keyStick)) & 0xFFFF);
     if (k !== sent) { sent = k; send("k " + k); }
     if (speed !== sentSpeed) { sentSpeed = speed; send("f " + speed); }
   }
@@ -921,7 +925,8 @@ const game = (() => {
     }
     padStick = sticks;
     if (k !== padHeld && padLogs < 30) { padLogs++; plog("pad keys " + k + " sticks " + JSON.stringify(sticks)); }
-    if (k !== padHeld) { padHeld = k; sendKeys(); } else sendSticks();
+    padHeld = k;
+    sendKeys();
     requestAnimationFrame(pads);
   }
   requestAnimationFrame(pads);
@@ -970,6 +975,50 @@ const game = (() => {
   const EFFECT = { 0: ["Aucun effet", "none"], 25: ["Pas très efficace", "low"], 50: ["Pas très efficace", "low"],
     200: ["Super efficace", "high"], 400: ["Super efficace ×4", "high"] };
   function battleAct(a) { send("b " + a); }
+  // the pad / the keyboard on the panel: the directions move the choice, A takes it (neither goes to the game);
+  // B and the rest go on. The rows: the moves 0 1 / 2 3, then Sac, Pokémon, Fuite.
+  const ROWS = [[0, 1], [2, 3], [4, 6, 5]];
+  let selRow = 0, selCol = 0, panelPrev = 0, suppress = 0, panelBtns = {}, fresh = false;
+  function showSel() {
+    const a = ROWS[selRow][selCol];
+    for (const [k, b] of Object.entries(panelBtns)) b.classList.toggle("sel", +k === a);
+  }
+  function panelKeys(k) {
+    if (panel.hidden) { // (what was held on the panel stays the panel's until let go)
+      suppress &= k;
+      panelPrev = 0;
+      return k & ~suppress;
+    }
+    let v = k & (DIRS | KEY.A);
+    const [sx, sy] = padStick[0];
+    if (sx < -0.5) v |= KEY.LEFT;
+    if (sx > 0.5) v |= KEY.RIGHT;
+    if (sy < -0.5) v |= KEY.UP;
+    if (sy > 0.5) v |= KEY.DOWN;
+    if (fresh) v |= panelPrev = k & (DIRS | KEY.A), fresh = false; // (what was held as it came: not a choice)
+    const edge = v & ~panelPrev;
+    panelPrev = v;
+    suppress = v;
+    if (edge & (KEY.UP | KEY.DOWN)) {
+      const r = Math.max(0, Math.min(2, selRow + (edge & KEY.DOWN ? 1 : -1)));
+      if (r !== selRow) {
+        // (between the 2 columns and the 3 buttons: the nearest)
+        selCol = r === 2 ? (selCol === 0 ? 0 : 2) : selRow === 2 ? (selCol === 0 ? 0 : selCol === 2 ? 1 : 0) : selCol;
+        selRow = r;
+      }
+    }
+    if (edge & KEY.LEFT) selCol = Math.max(0, selCol - 1);
+    if (edge & KEY.RIGHT) selCol = Math.min(ROWS[selRow].length - 1, selCol + 1);
+    if (edge & DIRS) showSel();
+    if (edge & KEY.A) {
+      const a = ROWS[selRow][selCol], b = panelBtns[a];
+      if (b && !b.disabled) {
+        b.classList.add("press");
+        battleAct(a);
+      }
+    }
+    return k & ~(DIRS | KEY.A);
+  }
   function battlePanel() {
     const show = is3DS() && oneScreen() && (battleMenu === 1 || battleMenu === 2) && playing();
     const team = (live.data && live.data.team) || [];
@@ -978,14 +1027,17 @@ const game = (() => {
     const key = show + JSON.stringify(moves) + (mon && mon.name);
     if (key === panelKey) return;
     panelKey = key;
+    const was = !panel.hidden;
     panel.hidden = !show;
     if (!show) return;
+    if (!was) { selRow = 0; selCol = 0; fresh = true; } // (a new turn: the first move)
+    panelBtns = {};
     const grid = el("div", "bp-moves");
     for (let i = 0; i < 4; i++) {
       const mv = moves[i];
       const b = el("button", "bp-move");
       b.type = "button";
-      if (!mv) { b.disabled = true; b.append(el("span", "bp-name", "—")); grid.append(b); continue; }
+      if (!mv) { b.disabled = true; b.append(el("span", "bp-name", "—")); panelBtns[i] = b; grid.append(b); continue; }
       b.style.setProperty("--t", TYPE_COLOURS[mv.type] || "#777");
       b.append(el("span", "bp-name", mv.name));
       const meta = el("span", "bp-meta");
@@ -996,6 +1048,7 @@ const game = (() => {
       if (eff) b.append(el("span", "bp-fx " + eff[1], eff[0]));
       b.disabled = mv.pp === 0;
       b.onclick = (e) => { battleAct(i); e.currentTarget.blur(); };
+      panelBtns[i] = b;
       grid.append(b);
     }
     const row = el("div", "bp-row");
@@ -1003,9 +1056,11 @@ const game = (() => {
       const b = el("button", "bp-small", t);
       b.type = "button";
       b.onclick = (e) => { battleAct(a); e.currentTarget.blur(); };
+      panelBtns[a] = b;
       row.append(b);
     });
     panel.replaceChildren(grid, row);
+    showSel();
     placePanel();
   }
   // over the picture's lower part, its width
@@ -1017,7 +1072,7 @@ const game = (() => {
     panel.style.width = r.width + "px";
     panel.style.top = r.top - box.top + r.height * 0.56 + "px";
     panel.style.height = r.height * 0.44 + "px";
-    panel.style.fontSize = Math.max(10, r.height / 22) + "px";
+    panel.style.fontSize = Math.max(10, r.height / 25) + "px";
   }
   new ResizeObserver(placePanel).observe($("playCenter"));
 
