@@ -3,6 +3,9 @@ package main
 // gameCore: a game running on PokeDaisy's libretro core through Capsule's bridge (Core/bridge/lr_bridge.h), as the
 // iPhone and Android apps run it. Capsule.exe loads capsule_bridge.dll itself (core_windows.go); the tests load the
 // host's build with cgo (core_cgo.go, -tags lrcgo). Every call but setKeys / setPointer from one OS thread (player.go).
+// scale3DS: a 3DS game's 3D at 1x, 2x or 3x (lr_set_3ds_scale), given to the bridge before it starts the game
+var scale3DS = 1
+
 type gameCore interface {
 	runFrame(discardAudio bool)
 	// video: the last frame, w x h pixels of R, G, B, unused (valid until the next frame).

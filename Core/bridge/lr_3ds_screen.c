@@ -7,14 +7,22 @@
 
 LR3DSScreen lr3ds_screen = {.action = -1};
 
-static uint8_t view[400 * 240 * 4];
+static uint8_t* view;
+static size_t viewSize;
+
+/* The picture's scale: Azahar draws both screens at 1x-3x (its resolution factor: 400k x 480k); 0: not that picture */
+int lr3ds_screen_scale(unsigned width, unsigned height) {
+	if (!width || width % 400 || height != width / 400 * 480) return 0;
+	return (int) (width / 400);
+}
 
 /* The bottom screen in the whole picture */
 #define BX 40
 #define BY 240
 
 static const uint8_t* at(const uint8_t* rgba, unsigned width, int x, int y) {
-	return rgba + ((size_t) (BY + y) * width + (size_t) (BX + x)) * 4;
+	const unsigned k = width / 400; /* (a bottom screen pixel's place at any scale) */
+	return rgba + ((size_t) (BY + y) * k * width + (size_t) (BX + x) * k) * 4;
 }
 
 static bool red(const uint8_t* p) { return p[0] > 130 && p[1] < 90 && p[2] < 90 && p[0] > p[1] + 70; }
@@ -27,7 +35,7 @@ static bool near(const uint8_t* p, uint32_t rgb) {
 }
 
 static int menu_of(const uint8_t* rgba, unsigned width, unsigned height) {
-	if (width < 400 || height < 480) return LR3DS_MENU_NONE;
+	if (!lr3ds_screen_scale(width, height)) return LR3DS_MENU_NONE;
 #define AT(x, y) at(rgba, width, x, y)
 	/* the battle's: the big red Attack button, Run's blue, Pokémon's green */
 	if (red(AT(100, 100)) && red(AT(200, 115)) && blue(AT(159, 205)) && green(AT(300, 200))) return LR3DS_MENU_BATTLE;
@@ -139,16 +147,25 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 }
 
 const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned height, unsigned* w, unsigned* h) {
-	if (!lr3ds_screen.single || !rgba || width != 400 || height != 480) return NULL;
+	const int k = lr3ds_screen_scale(width, height);
+	if (!lr3ds_screen.single || !rgba || !k) return NULL;
 	if (!lr3ds_screen.bottom) {
-		/* the top screen: the first 240 rows */
-		*w = 400;
-		*h = 240;
+		/* the top screen: the first 240 (x k) rows */
+		*w = 400 * k;
+		*h = 240 * k;
 		return rgba;
 	}
-	for (int y = 0; y < 240; y++) memcpy(view + (size_t) y * 320 * 4, at(rgba, width, 0, y), 320 * 4);
-	*w = 320;
-	*h = 240;
+	const size_t need = (size_t) 320 * k * 240 * k * 4;
+	if (viewSize < need) {
+		uint8_t* v = realloc(view, need);
+		if (!v) return NULL;
+		view = v, viewSize = need;
+	}
+	const size_t row = (size_t) 320 * k * 4;
+	for (int y = 0; y < 240 * k; y++)
+		memcpy(view + (size_t) y * row, rgba + ((size_t) (BY * k + y) * width + (size_t) BX * k) * 4, row);
+	*w = 320 * k;
+	*h = 240 * k;
 	return view;
 }
 

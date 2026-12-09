@@ -442,11 +442,20 @@ static bool prefer_vulkan(void) {
 
 /* The 3DS core's options (Azahar's "citra_" keys) Capsule sets: no JIT where the system forbids it (iOS). */
 
+static int sScale3ds = 1;
+
+void lr_set_3ds_scale(int scale) { sScale3ds = scale >= 1 && scale <= 3 ? scale : 1; }
+
 static const char* core_option(const char* key) {
 	if (prefer_vulkan() && !strcmp(key, "citra_graphics_api")) return "Vulkan";
 	/* (both screens always: one at a time is the bridge's, lr_3ds_screen.c) */
 	if (!strcmp(key, "citra_layout_option")) return "default";
 	if (!strcmp(key, "citra_swap_screen")) return "Top";
+	/* HD: the 3D drawn at 2x or 3x (the apps' choice, lr_set_3ds_scale) */
+	if (!strcmp(key, "citra_resolution_factor")) {
+		static const char* const SCALE[4] = {"1", "1", "2", "3"};
+		return SCALE[sScale3ds];
+	}
 #if defined(__APPLE__)
 	if (!strcmp(key, "citra_use_cpu_jit")) return "disabled";
 	if (!strcmp(key, "citra_use_fastinterp")) return "enabled";
@@ -1149,13 +1158,14 @@ const uint8_t* lr_video_buffer(const LRCore* core) {
 }
 
 unsigned lr_video_width(const LRCore* core) {
-	if (core && core->azahar && lr3ds_screen.single && core->width == 400 && core->height == 480)
-		return lr3ds_screen.bottom ? 320 : 400;
+	if (core && core->azahar && lr3ds_screen.single && lr3ds_screen_scale(core->width, core->height))
+		return (lr3ds_screen.bottom ? 320 : 400) * (unsigned) lr3ds_screen_scale(core->width, core->height);
 	return core ? core->width : 0;
 }
 
 unsigned lr_video_height(const LRCore* core) {
-	if (core && core->azahar && lr3ds_screen.single && core->width == 400 && core->height == 480) return 240;
+	if (core && core->azahar && lr3ds_screen.single && lr3ds_screen_scale(core->width, core->height))
+		return 240 * (unsigned) lr3ds_screen_scale(core->width, core->height);
 	return core ? core->height : 0;
 }
 

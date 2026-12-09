@@ -33,16 +33,18 @@ type gameOptions struct {
 	FFSprites bool `json:"ffSprites"`
 	// ÉCRAN TACTILE EN PETIT (a DS game): the touch screen small in the bottom right corner, not one screen
 	DSSmall bool `json:"dsSmall"`
+	// QUALITÉ 3D (a 3DS game): its 3D drawn at 1x (its own), 2x or 3x; from the game's next start
+	Res3DS int `json:"res3ds"`
 	// the carts found in roms/ (read only)
 	HaveBW   bool `json:"haveBW"`
 	HaveHGSS bool `json:"haveHGSS"`
 }
 
-var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume", "ff_sound", "ff_sprites", "ds_small"}
+var optionKeys = []string{"battle_sprites", "ds_weather", "dyn_weather", "nature", "follower", "seasons", "look", "weather_fx", "zoom", "difficulty", "volume", "ff_sound", "ff_sprites", "ds_small", "res3ds"}
 
 // loadOptions: host.ini's values (main.c's defaults for those missing).
 func loadOptions(dir string) gameOptions {
-	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true, Volume: 100, FFSound: true, FFSprites: true}
+	o := gameOptions{BattleSprites: true, DSWeather: true, DynWeather: true, Nature: true, Follower: true, Seasons: 1, WeatherFx: true, Volume: 100, FFSound: true, FFSprites: true, Res3DS: 1}
 	d, _ := os.ReadFile(filepath.Join(dir, "host.ini"))
 	for _, line := range strings.Split(string(d), "\n") {
 		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -92,6 +94,10 @@ func loadOptions(dir string) gameOptions {
 			o.FFSprites = n != 0
 		case "ds_small":
 			o.DSSmall = n != 0
+		case "res3ds":
+			if n >= 1 && n <= 3 {
+				o.Res3DS = n
+			}
 		}
 	}
 	return o
@@ -106,7 +112,7 @@ func (o gameOptions) save(dir string) {
 	vals := map[string]string{"battle_sprites": b2s(o.BattleSprites), "ds_weather": b2s(o.DSWeather), "dyn_weather": b2s(o.DynWeather),
 		"nature": b2s(o.Nature), "follower": b2s(o.Follower), "seasons": strconv.Itoa(o.Seasons), "look": strconv.Itoa(o.Look),
 		"weather_fx": b2s(o.WeatherFx), "zoom": strconv.Itoa(o.Zoom), "difficulty": strconv.Itoa(o.Difficulty), "volume": strconv.Itoa(o.Volume),
-		"ff_sound": b2s(o.FFSound), "ff_sprites": b2s(o.FFSprites), "ds_small": b2s(o.DSSmall)}
+		"ff_sound": b2s(o.FFSound), "ff_sprites": b2s(o.FFSprites), "ds_small": b2s(o.DSSmall), "res3ds": strconv.Itoa(o.Res3DS)}
 	var out []string
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimRight(string(d), "\n"), "\n") {
@@ -174,6 +180,11 @@ func (o *gameOptions) set(key string, v int) bool {
 		o.FFSprites = v != 0
 	case "dsSmall":
 		o.DSSmall = v != 0
+	case "res3ds":
+		if v < 1 || v > 3 {
+			return false
+		}
+		o.Res3DS = v
 	case "preset":
 		// PRÉRÉGLAGE GRAPHIQUE (the phones' same three): the look and every effect at once
 		switch v {

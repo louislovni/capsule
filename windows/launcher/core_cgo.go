@@ -25,6 +25,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 			C.free(unsafe.Pointer(s))
 		}
 	}()
+	C.lr_set_3ds_scale(C.int(scale3DS))
 	c := C.lr_create(cs[0], cs[1], cs[2], cs[3], cs[4])
 	if c == nil {
 		return nil, fmt.Errorf("%s", C.GoString(C.lr_last_error()))

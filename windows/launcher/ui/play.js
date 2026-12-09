@@ -498,6 +498,7 @@ const game = (() => {
     ["Graphismes et effets", [0, true, true, true, true, true, 1, true]],
   ];
   let resetArmed = false;
+  const RES3DS = ["Normale", "HD ×2", "HD ×3"];
   function optItems() {
     if (!opts) return [];
     const bw = opts.haveBW ? "" : "Mets une cartouche DS de 5e génération dans « roms »";
@@ -506,6 +507,8 @@ const game = (() => {
     const now = [opts.look, opts.weatherFx, opts.battleSprites, opts.dsWeather, opts.dynWeather, opts.nature, opts.seasons, opts.follower].join();
     const preset = PRESETS.findIndex((p) => p[1].join() === now);
     return [
+      ...(is3DS() ? [{ key: "res3ds", name: "Qualité 3D", value: RES3DS[(opts.res3ds || 1) - 1],
+        hint: "La 3D calculée en plus de détails · au prochain lancement du jeu (Quitter le jeu, puis le relancer) · plus lourd pour le PC" }] : []),
       { key: "preset", name: "Préréglage graphique", value: preset < 0 ? "Personnalisé" : PRESETS[preset][0],
         hint: "Le rendu, la météo, les sprites animés et le monstre qui suit d'un coup" },
       { key: "look", name: "Rendu de l'image", value: (LOOKS.find((l) => l[0] === opts.look) || LOOKS[0])[1], hint: fx ? "" : "Demande WebGL 2" },
@@ -568,6 +571,7 @@ const game = (() => {
     if (it.key === "seasons") send("o seasons " + ((opts.seasons + 1) % SEASONS.length));
     else if (it.key === "difficulty") send("o difficulty " + (((opts.difficulty || 0) + 1) % 3));
     else if (it.key === "volume") send("o volume " + ((opts.volume ?? 100) <= 0 ? 100 : Math.max(0, Math.round(((opts.volume ?? 100) - 25) / 25) * 25)));
+    else if (it.key === "res3ds") { send("o res3ds " + (((opts.res3ds || 1) % 3) + 1)); toast("Au prochain lancement du jeu"); }
     else if (it.key === "zoom") send("o zoom " + ((opts.zoom || 0) >= 1 ? -2 : (opts.zoom || 0) + 1));
     else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));

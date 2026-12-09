@@ -75,6 +75,8 @@ void lr_set_keys(LRCore* core, uint32_t keys);
 void lr_set_analog(LRCore* core, int stick, int x, int y);
 /* A 3DS game on one screen at a time (true) or both; L3 (bit 14) swaps which one. Set before lr_create too. */
 void lr_set_single_screen(LRCore* core, bool single);
+/* A 3DS game's 3D drawn at 1x (its own), 2x or 3x: set before lr_create */
+void lr_set_3ds_scale(int scale);
 /* A Pokémon 3DS battle, from the apps' panel over the top screen (one screen): 0-3 a move, 4 bag, 5 run, 6 Pokémon.
    The bridge taps the bottom screen for it (lr_3ds_screen.c). */
 void lr_battle_action(LRCore* core, int action);

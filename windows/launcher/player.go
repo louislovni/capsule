@@ -147,6 +147,7 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		panel = *s
 	}
 	expandSettings(filepath.Join(dir, "saves"))
+	scale3DS = loadOptions(dir).Res3DS
 	core, err := openCore(dir, coreFor(dir, file), filepath.Join(dir, "roms", file), sav, filepath.Join(dir, "saves"), panel)
 	if err != nil {
 		return err

@@ -88,6 +88,9 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 			core.procs[name] = p
 		}
 	}
+	if p, err := bridgeDLL.FindProc("lr_set_3ds_scale"); err == nil {
+		p.Call(uintptr(scale3DS))
+	}
 	a, b, c, d, e := cstr(corePath), cstr(rom), cstr(sav), cstr(dataDir), cstr(panel)
 	h, _, _ := core.procs["lr_create"].Call(ptr(a), ptr(b), ptr(c), ptr(d), ptr(e))
 	runtime.KeepAlive([]*byte{a, b, c, d, e})

@@ -34,6 +34,8 @@ typedef struct {
 
 extern LR3DSScreen lr3ds_screen;
 
+/* The picture's scale (1-3: both screens, 400k x 480k), 0: not one of the 3DS core's */
+int lr3ds_screen_scale(unsigned width, unsigned height);
 /* Each frame, the whole picture (width x height, R G B A): the menu seen, the action's next step */
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height);
 /* The picture shown: the whole one, or one screen copied into view (its size into *w, *h); NULL: the whole */
