@@ -595,7 +595,7 @@ struct GameView: View {
                     Toggle(isOn: $threeDSOneScreen) {
                         Label("Un seul écran", systemImage: "rectangle")
                     }
-                    .onChange(of: threeDSOneScreen) { _, one in session.setSingleScreen(one) }
+                    .onChange(of: threeDSOneScreen) { one in session.setSingleScreen(one) }
                 }
                 Toggle(isOn: $teamStrip) {
                     Label("Équipe en petit à l'écran", systemImage: "person.3")
