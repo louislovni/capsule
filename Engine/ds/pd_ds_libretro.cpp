@@ -187,7 +187,7 @@ int screen_override=0, cursor_x=128, cursor_y=96;
 int layout=0; // 0 top, 1 bottom, 2 side by side, 3 stacked
 // The frame as the frontend takes it: XRGB8888 as drawn, or (rgb565) converted into pixels.
 bool rgb565=false;
-uint16_t pixels[(512+4*248)*384];   // the wide frame too (EXPAND: wide::OUT_MAX)
+uint16_t pixels[(512+4*248)*(384+4*184)];   // the wide frame too (EXPAND: wide::OUT_MAX)
 uint32_t ui_pixels[341*256],quick_stage[512*384];
 // The frontend's video callback, its time kept out of the frame's work (it may wait for the screen).
 void show(const void* px,unsigned w,unsigned h,size_t pitch){
@@ -235,10 +235,11 @@ std::string panel;
 // ZOOM OUT (Capsule, retro_pd_zoom < 0: the right stick's click): the frame this much bigger each way than the panel
 // asks, the margins grown to fill it (up to the slices' reach) - more of the world round the screen, all smaller.
 double zoom=1,zoomShown=1;   // (set from any thread: read by the frame's read_panel)
-constexpr unsigned OUT_MAX=(512+4*MAX_X)*384>(512*(384+4*MAX_Y))?(512+4*MAX_X)*384:512*(384+4*MAX_Y);
+// (margins both across and up and down: ZOOM OUT's)
+constexpr unsigned OUT_MAX=(512+4*MAX_X)*(384+4*MAX_Y);
 uint32_t out[OUT_MAX];
 // The HUD over the whole wide frame (DS pixels, 2x on the frame): drawn by present, laid on by emit; 0 = none.
-uint32_t hud[(256+2*MAX_X)*192];
+uint32_t hud[(256+2*MAX_X)*(192+2*MAX_Y)];
 int hudW=0,hudH=0;   // its size in DS pixels; from the frame's top left
 
 void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool facing,void*){
@@ -270,17 +271,20 @@ void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool faci
     slices[k]->wide_add(g,cv,n,facing);
   }
 }
-void swap(ds::gpu::Gpu3D& g,void*){for(auto& s:slices)if(s)s->wide_swap(g);}
+// A slice is drawn once it has had a swap (one started mid-game - the phone turned, ZOOM - has no lists before)
+bool swapped[4];
+void swap(ds::gpu::Gpu3D& g,void*){for(int k=0;k<4;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}}
 // A frame DSperate won't draw (frame skip, FF's frames between two shown) draws no slices either.
-void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(auto& s:slices)if(s)s->wide_render(g);}
+void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(int k=0;k<4;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);}
 
 void stop(){
   if(nds){auto& g=nds->gpu3d;const auto w=g.wide.watch;void* wu=g.wide.watch_user;g.wide=ds::gpu::Gpu3D::WideHooks{};g.wide.watch=w;g.wide.watch_user=wu;}
-  for(auto& s:slices)s.reset();
+  if(nds)nds->gpu3d.sync_raster();
+  for(auto& s:slices)if(s){s->sync_raster();s.reset();}   // (its raster threads done first)
 }
 void start(){
   if(!nds||(mx<=0&&my<=0))return;
-  for(int k=0;k<4;++k)if((k<2?mx:k==2?myT:myB)>0)slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);
+  for(int k=0;k<4;++k){swapped[k]=false;if((k<2?mx:k==2?myT:myB)>0)slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);}
   auto& g=nds->gpu3d;
   g.wide.submit=on_submit;g.wide.swap=swap;g.wide.latched=latched;g.wide.user=nullptr;
   g.wide.box[0]=g.wide.box[1]=mx?mx+4:0;
@@ -388,7 +392,8 @@ void emit(const uint32_t* px,bool field3D){
   if(mx<=0&&my<=0){geometry(512,384);submit(px,512,384);return;}
   const unsigned W=outW,H=outH,X0=2*mx,Y0=2*myT;
   geometry(W,H);
-  field3D=field3D&&(mx?ready(0)&&ready(1):(!myT||ready(2))&&(!myB||ready(3)));
+  // (ZOOM OUT: margins both across and up and down - all their slices)
+  field3D=field3D&&(!mx||(ready(0)&&ready(1)))&&(!myT||ready(2))&&(!myB||ready(3));
   uint16_t mb=0;
   bool engineA=true;
   for(int e=0;e<2;++e)if(nds->gpu.engine[e].screen()==0){mb=nds->gpu.engine[e].master_bright();engineA=e==0;}
@@ -429,8 +434,9 @@ void emit(const uint32_t* px,bool field3D){
   constexpr int FOG=28;
   static int16_t topEdge[(256+2*MAX_X)];   // the topmost drawn DS row reached from the screen without a gap, per column
   static uint32_t topColour[(256+2*MAX_X)];
-  const int columns=int(W/2);
-  if(field3D&&!mx&&myT>0&&columns<=int(std::size(topEdge))){
+  // (columns of the screen's own width when there are margins across too: the corners have no slice)
+  const int columns=mx?256:int(W/2);
+  if(field3D&&myT>0&&columns<=int(std::size(topEdge))){
     for(int x=0;x<columns;++x){
       int y=-1;
       while(y>=-myT&&drawn(at(2,x,y)))--y;
@@ -459,7 +465,7 @@ void emit(const uint32_t* px,bool field3D){
       if(X0){ambientRow(thumb,W,H,Y,X0,Y0,row,0,X0);ambientRow(thumb,W,H,Y,X0,Y0,row,X0+512,W);}
       continue;
     }
-    if(mx){
+    if(mx&&sy>=0&&sy<384){
       const int y=sy/2;
       for(unsigned X=0;X<X0;++X){
         const uint32_t c=at(0,int(X/2)-mx,y);
@@ -484,12 +490,14 @@ void emit(const uint32_t* px,bool field3D){
       const unsigned ramp=std::max(1u,span*2/5);
       const unsigned f=from>=ramp?256:256*from/ramp;
       for(unsigned X=0;X<W;++X){
-        const uint32_t c=at(k,int(X/2),y);
+        const int x=int(X/2)-mx;   // the screen's column (ZOOM OUT: past it, a corner no slice draws: dark)
+        if(x<0||x>=256){row[X]=0;continue;}
+        const uint32_t c=at(k,x,y);
         uint32_t o=drawn(c)?shade(c,mb):0;
-        if(k==2&&!drawn(c)&&int(X/2)<columns&&y<topEdge[X/2]&&topColour[X/2]){
-          const int gone=topEdge[X/2]-y;   // rows past the last drawn one
+        if(k==2&&!drawn(c)&&x<columns&&y<topEdge[x]&&topColour[x]){
+          const int gone=topEdge[x]-y;   // rows past the last drawn one
           if(gone<FOG){
-            const uint32_t e=topColour[X/2];
+            const uint32_t e=topColour[x];
             const unsigned g=256*(FOG-gone)/FOG;
             o=((((e>>16)&255)*g>>8)<<16)|((((e>>8)&255)*g>>8)<<8)|((e&255)*g>>8);
           }
@@ -503,7 +511,7 @@ void emit(const uint32_t* px,bool field3D){
     // The screen's top and bottom rows, the same outline fix.
     for(int side=0;side<2;++side){
       const int k=side?3:2,ey=side?191:0,ny=side?190:1;
-      uint32_t* r0=out+(Y0+ey*2)*W+X0;
+      uint32_t* r0=out+(Y0+ey*2)*W+X0;   // (X0: the screen's left, with margins across too)
       uint32_t* r1=r0+W;
       for(int x=0;x<256;++x){
         const uint32_t in=at(k,x,ny),edge=at(k,x,ey);
