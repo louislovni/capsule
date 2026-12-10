@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+void (*lr3ds_log)(const char* fmt, ...);
+#define LOG(...) (lr3ds_log ? lr3ds_log(__VA_ARGS__) : (void) 0)
+
 LR3DSScreen lr3ds_screen = {.action = -1, .battleAgo = 0x7FFFFFFF};
 
 static uint8_t* view;
@@ -109,6 +112,7 @@ static const Places ORAS = {{160, 113}, {{73, 67}, {247, 67}, {73, 127}, {247, 1
 #define P (lr3ds_screen.oras ? &ORAS : &XY)
 
 static void tap(const int p[2]) {
+	LOG("battle panel: tap %d,%d on menu %d (action %d)", p[0], p[1], lr3ds_screen.menu, lr3ds_screen.action);
 	lr3ds_screen.tapX = p[0];
 	lr3ds_screen.tapY = p[1];
 	lr3ds_screen.tapFrames = 8; /* 5 down, 3 up */
@@ -121,6 +125,8 @@ static void tap(const int p[2]) {
 
 void lr3ds_screen_action(int action) {
 	if (action < 0) return;
+	LOG("battle panel: action %d (menu %d, one screen %d, bottom %d)", action, lr3ds_screen.menu, lr3ds_screen.single,
+	    lr3ds_screen.bottom);
 	lr3ds_screen.action = action;
 	lr3ds_screen.step = 0;
 	lr3ds_screen.wait = 0;
@@ -216,6 +222,7 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	/* (given up: 3 s without a screen awaited, 15 s in all) */
 	if (++s->wait > 180 || ++s->total > 900) {
 		s->failFrames = 180, s->failMenu = s->menu;
+		LOG("battle panel: action %d given up on menu %d (stable %d)", s->action, s->menu, s->stable);
 		done();
 		return;
 	}

@@ -362,6 +362,9 @@ static FILE* log_file(void) {
 		const char* path = getenv("CAPSULE_CORE_LOG");
 #endif
 		if (path && *path) file = u8_fopen(path, "w");
+#ifdef __APPLE__
+		else file = stderr; /* (iOS: the app's journal, Documents/PokeDaisy/journal.txt) */
+#endif
 	}
 	return file;
 }
@@ -797,6 +800,12 @@ static int16_t input_state(unsigned port, unsigned device, unsigned index, unsig
 		int x = 0, y = 0;
 		const bool down = atomic_load(&core->pointerDown) || atomic_load(&core->pointerLatch);
 		const bool pressed = lr3ds_screen_pointer(down, atomic_load(&core->pointerX), atomic_load(&core->pointerY), &x, &y);
+		static int loggedTap;
+		if (lr3ds_screen.tapFrames > 3 && id == RETRO_DEVICE_ID_POINTER_PRESSED && loggedTap != lr3ds_screen.tapX * 1000 + lr3ds_screen.tapY) {
+			loggedTap = lr3ds_screen.tapX * 1000 + lr3ds_screen.tapY;
+			bridge_log("battle panel: the core reads the tap (%d, %d), pressed %d", x, y, pressed);
+		}
+		if (lr3ds_screen.tapFrames == 0) loggedTap = 0;
 		switch (id) {
 		case RETRO_DEVICE_ID_POINTER_X: return (int16_t) x;
 		case RETRO_DEVICE_ID_POINTER_Y: return (int16_t) y;
@@ -976,6 +985,7 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	api.init();
 
 	core->azahar = system.library_name && !strncmp(system.library_name, "Azahar", 6);
+	lr3ds_log = bridge_log;
 	lr3ds_screen.bottom = false;
 	lr3ds_screen.action = -1;
 	lr3ds_screen.tapFrames = 0;
@@ -1118,7 +1128,10 @@ void lr_set_single_screen(LRCore* core, bool single) {
 }
 
 void lr_battle_action(LRCore* core, int action) {
-	if (core && core->azahar) lr3ds_screen_action(action);
+	if (core && core->azahar) {
+		bridge_log("battle panel: picture %ux%u, vk %d", core->width, core->height, core->vk);
+		lr3ds_screen_action(action);
+	}
 }
 
 int lr_battle_menu(const LRCore* core) {

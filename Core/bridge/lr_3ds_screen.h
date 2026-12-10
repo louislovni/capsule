@@ -38,6 +38,8 @@ typedef struct {
 } LR3DSScreen;
 
 extern LR3DSScreen lr3ds_screen;
+/* (the bridge's log: the actions' taps and presses, what they were given up on) */
+extern void (*lr3ds_log)(const char* fmt, ...);
 
 /* The picture's scale (1-3: both screens, 400k x 480k), 0: not one of the 3DS core's */
 int lr3ds_screen_scale(unsigned width, unsigned height);
