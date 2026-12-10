@@ -442,7 +442,8 @@ const game = (() => {
   // letter as it reads (an AZERTY's Z is where a QWERTY has W), else its code.
   const BINDS = [["UP", "Haut", "z"], ["DOWN", "Bas", "s"], ["LEFT", "Gauche", "q"], ["RIGHT", "Droite", "d"],
     ["A", "A", "r"], ["B", "B", "t"], ["L", "L", "a"], ["R", "R", "e"], ["START", "Start", "Enter"],
-    ["SELECT", "Select", "Backspace"], ["Y", "Menu rapide", "f"], ["X", "Assistant", "Tab"]];
+    ["SELECT", "Select", "Backspace"], ["Y", "Menu rapide", "f"], ["X", "Assistant", "Tab"],
+    ["R3", "Dézoomer (stick droit)", "c"]];
   const RESERVED = ["Escape", "Space", "F2", "F4", "F11", "-", "+", "=", "1", "2", "&", "é"];
   let binds = {};
   try { binds = JSON.parse(localStorage.getItem("capsuleKeys") || "{}") || {}; } catch (e) { binds = {}; }
@@ -521,7 +522,7 @@ const game = (() => {
       ...(state && /\.nds$/i.test(state.playing || "") ? [{ key: "dsSmall", name: "Écran tactile en petit", on: opts.dsSmall,
         hint: "Le 2e écran toujours visible, en petit en bas à droite (au lieu d'un seul écran) · clique dessus" }] : []),
       { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },
-      { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA · touches - et +" },
+      { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA et DS · touches - et + · C ou clic du stick droit : dézoomer d'un coup" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
       { key: "follower", name: "Monstre qui suit", on: opts.follower, hint: hg },
