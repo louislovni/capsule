@@ -73,6 +73,7 @@ struct GameView: View {
             .onChange(of: isLandscape) { session.setLandscape($0) }
             .onChange(of: geometry.size) { _ in updatePictureArea(geometry) }
             .onChange(of: skinName) { _ in updatePictureArea(geometry) }
+            .onChange(of: gamepad.controllerName) { _ in updatePictureArea(geometry) }
         }
         .background(Color.black.ignoresSafeArea())
         .overlay(alignment: .topLeading) {
@@ -189,6 +190,12 @@ struct GameView: View {
         min(max(screenHeight * 0.51, 400), 440)
     }
 
+    /// A game controller connected: no buttons on the screen, their room the picture's (the card's top row only, the
+    /// plain skin's toolbar).
+    private var padHidden: Bool { gamepad.controllerName != nil }
+    private func cardHeightNow(_ screenHeight: CGFloat) -> CGFloat { padHidden ? 92 : Self.cardHeight(screenHeight) }
+    private func controlZoneNow(_ height: CGFloat) -> CGFloat { padHidden ? 64 : Self.controlZoneHeight(height) }
+
     /// Black between the picture and the card, and around the card.
     private static let cardGap: CGFloat = 5
 
@@ -196,10 +203,10 @@ struct GameView: View {
     /// Dynamic Island too) down to the controls (the plain skin) or the card (Capsule's).
     private func portraitPictureArea(_ size: CGSize, topInset: CGFloat, screenHeight: CGFloat) -> CGSize {
         if skin == .capsule {
-            let height = screenHeight - Self.cardHeight(screenHeight) - 2 * Self.cardGap
+            let height = screenHeight - cardHeightNow(screenHeight) - 2 * Self.cardGap
             return CGSize(width: size.width, height: max(height, 100))
         }
-        return CGSize(width: size.width, height: max(size.height + topInset - Self.controlZoneHeight(size.height), 100))
+        return CGSize(width: size.width, height: max(size.height + topInset - controlZoneNow(size.height), 100))
     }
 
     private func updatePictureArea(_ geometry: GeometryProxy) {
@@ -234,7 +241,7 @@ struct GameView: View {
                         tools: wheelTools,
                         onQuit: { dismiss() },
                         menu: { moreMenu })
-                .frame(height: Self.cardHeight(screenHeight))
+                .frame(height: cardHeightNow(screenHeight))
                 .overlay { dockOverlay(handleOffset: -(Self.cardGap + 8)) }
                 .padding(.horizontal, Self.cardGap)
         }

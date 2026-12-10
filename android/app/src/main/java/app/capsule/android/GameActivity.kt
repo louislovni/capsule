@@ -106,6 +106,23 @@ class GameActivity : ComponentActivity() {
     private var gamepadKeys = 0
     private var is3DS = false
 
+    /** A game controller connected (Bluetooth / USB): no buttons on the screen, their room the picture's. */
+    private var padConnected by mutableStateOf(false)
+    private val inputManager by lazy { getSystemService(android.content.Context.INPUT_SERVICE) as android.hardware.input.InputManager }
+    private val deviceListener = object : android.hardware.input.InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = checkPads()
+        override fun onInputDeviceRemoved(deviceId: Int) = checkPads()
+        override fun onInputDeviceChanged(deviceId: Int) = checkPads()
+    }
+
+    private fun checkPads() {
+        padConnected = InputDevice.getDeviceIds().any { id ->
+            val d = InputDevice.getDevice(id) ?: return@any false
+            !d.isVirtual && ((d.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                (d.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK)
+        }
+    }
+
     private fun gamepadKey(code: Int): Int = when (code) {
         KeyEvent.KEYCODE_BUTTON_A -> Native.KEY_A
         KeyEvent.KEYCODE_BUTTON_B -> Native.KEY_B
@@ -172,6 +189,8 @@ class GameActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inputManager.registerInputDeviceListener(deviceListener, null)
+        checkPads()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -269,13 +288,13 @@ class GameActivity : ComponentActivity() {
                 screen.align = 0
                 panel = "${wPx}x$hPx"
                 AndroidView({ screen }, Modifier.fillMaxSize())
-                AndroidView({ pad }, Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp))
+                if (!padConnected) AndroidView({ pad }, Modifier.fillMaxSize().navigationBarsPadding().padding(8.dp))
                 SmallButtons(Modifier.align(Alignment.TopEnd).padding(12.dp), speed, { speed = next(speed) }, { menu = true })
             } else if (plain) {
                 // Upright, the iPhone's plain look (GameView.portraitLayout): the picture from the top of the screen, the
                 // controls in their zone below over a shade; PokeDaisy is told the part clear of them, and a GBA / Game Boy
                 // canvas runs on under them to the bottom edge (EmulatorSession.tallCanvas).
-                val zone = ((hPx / d) * 0.42f).coerceIn(300f, 380f) * d
+                val zone = if (padConnected) 64f * d else ((hPx / d) * 0.42f).coerceIn(300f, 380f) * d
                 val areaH = (hPx - zone - bottomInset).coerceAtLeast(100f * d)
                 panel = if (game.hasTouch) {
                     screen.align = 2
@@ -300,13 +319,13 @@ class GameActivity : ComponentActivity() {
                     Box(Modifier.fillMaxWidth().weight(1f)
                         .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.25f), 0.3f to Color.Black.copy(alpha = 0.45f),
                             1f to Color.Black.copy(alpha = 0.65f)))) {
-                        AndroidView({ pad }, Modifier.fillMaxSize().padding(top = 10.dp, bottom = 14.dp + with(density) { bottomInset.toDp() }))
+                        if (!padConnected) AndroidView({ pad }, Modifier.fillMaxSize().padding(top = 10.dp, bottom = 14.dp + with(density) { bottomInset.toDp() }))
                         PlainToolbar(Modifier.align(Alignment.TopCenter).padding(top = 10.dp), speed, { speed = next(speed) }, { menu = true })
                     }
                 }
             } else {
                 // Upright, the Capsule card (GameView.capsuleLayout): the picture centred in the black above, the card below.
-                val cardH = ((hPx / d) * 0.51f).coerceIn(400f, 440f)
+                val cardH = if (padConnected) 96f else ((hPx / d) * 0.51f).coerceIn(400f, 440f)
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.fillMaxWidth().weight(1f).padding(top = with(density) { topInset.toDp() })
                         .onSizeChanged { screen.align = 0; panel = "${it.width}x${it.height}" }) {
@@ -325,7 +344,7 @@ class GameActivity : ComponentActivity() {
                                 }
                                 SmallButtons(Modifier, speed, { speed = next(speed) }, { menu = true })
                             }
-                            AndroidView({ pad }, Modifier.fillMaxWidth().weight(1f).padding(bottom = 16.dp, top = 8.dp))
+                            if (!padConnected) AndroidView({ pad }, Modifier.fillMaxWidth().weight(1f).padding(bottom = 16.dp, top = 8.dp))
                         }
                     }
                     Spacer(Modifier.height(5.dp))
@@ -630,6 +649,7 @@ class GameActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        inputManager.unregisterInputDeviceListener(deviceListener)
         if (!::session.isInitialized) { super.onDestroy(); return }
         session.stop()
         super.onDestroy()
