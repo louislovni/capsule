@@ -232,6 +232,9 @@ unsigned outW=512,outH=384;     // the frame
 constexpr int SX[4]={-1,1,0,0},SY[4]={0,0,-1,1};
 std::unique_ptr<ds::gpu::Gpu3D> slices[4];
 std::string panel;
+// ZOOM OUT (Capsule, retro_pd_zoom < 0: the right stick's click): the frame this much bigger each way than the panel
+// asks, the margins grown to fill it (up to the slices' reach) - more of the world round the screen, all smaller.
+double zoom=1,zoomShown=1;   // (set from any thread: read by the frame's read_panel)
 constexpr unsigned OUT_MAX=(512+4*MAX_X)*384>(512*(384+4*MAX_Y))?(512+4*MAX_X)*384:512*(384+4*MAX_Y);
 uint32_t out[OUT_MAX];
 // The HUD over the whole wide frame (DS pixels, 2x on the frame): drawn by present, laid on by emit; 0 = none.
@@ -290,8 +293,9 @@ void read_panel(bool force){
   const std::string value=environment(RETRO_ENVIRONMENT_GET_VARIABLE,&var)&&var.value?var.value:"";
   static bool lastGen5=false;
   const bool gen5=game&&game->gen==5;
-  if(!force&&value==panel&&gen5==lastGen5)return;
-  panel=value;lastGen5=gen5;
+  const double z=zoom;
+  if(!force&&value==panel&&gen5==lastGen5&&z==zoomShown)return;
+  panel=value;lastGen5=gen5;zoomShown=z;
   int w=0,h=0,v=0,t=0,nx=0,ny=0,nT=0,nB=0,nClear=0,nTop=0;
   // "WxH", or "WxH:V:T": the controls cover all below V, the phone's status bar all above T.
   const int got=std::sscanf(value.c_str(),"%dx%d:%d:%d",&w,&h,&v,&t);
@@ -312,6 +316,16 @@ void read_panel(bool force){
       // Most of the height above: what's ahead, faded out where nothing is drawn.
       nT=std::min(ny*3/2,MAX_Y);nB=2*ny-nT;
     }
+  }
+  if(z>1&&got>=2&&w>0&&h>0){
+    // ZOOM OUT: the whole frame [z] times as big, the margins grown (as they were shared, most above)
+    const double W=(512+4*nx)*z,H=(384+2*(nT+nB))*z;
+    nx=std::clamp(int((W-512)/4),0,MAX_X);
+    const int extra=std::max(0,int((H-384)/2));
+    const double above=nT+nB>0?double(nT)/(nT+nB):0.75;
+    nT=std::min(int(extra*above),MAX_Y);
+    nB=std::min(extra-nT,2*MAX_Y);
+    ny=(nT+nB+1)/2;
   }
   if(nx==mx&&ny==my&&nT==myT&&nB==myB&&nClear==clearBelow&&nTop==hudTop&&!force)return;
   mx=nx;my=ny;myT=nT;myB=nB;clearBelow=nClear;hudTop=nTop;
@@ -2423,6 +2437,11 @@ RETRO_API void retro_pd_ds_layout(int small){
   const int want=small?DS_PIP:DS_ONE;
   if(pd_ds::shell.layout!=want){pd_ds::shell.layout=want;++pd_ds::shell.displayRevision;}
 }
+/* Capsule's ZOOM: below 0, the frame zoomed out (wide::zoom: 1.25 a step, to 1.75); 0 and up, as the panel asks */
+RETRO_API void retro_pd_zoom(int step){
+  const double z=step<0?std::min(1.0+0.25*(-step),1.75):1.0;
+  pd_ds::wide::zoom=z;   // (the next frame's read_panel)
+}
 RETRO_API void retro_pd_hud_hidden(int hidden){pd_ds::hudHidden=hidden!=0;if(hidden)pd_ds::wide::hudW=pd_ds::wide::hudH=0;}
 // The app's own HUD buttons: 1 = the game's PC. 1 = started, 0 = not here.
 RETRO_API int retro_pd_action(int action){
@@ -2669,7 +2688,7 @@ RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;
 RETRO_API void retro_run(){
   if(!nds)return;
   input_poll_cb();
-  if(pd_ds::tick%30==0)pd_ds::wide::read_panel(false);   // the phone turned
+  if(pd_ds::tick%30==0||pd_ds::wide::zoom!=pd_ds::wide::zoomShown)pd_ds::wide::read_panel(false);   // the phone turned, ZOOM
   const unsigned previous=pd_ds::old_buttons;
   const bool menuWasOpen=pd_ds::companion || pd_ds::quickOpen || pd_ds::hudCursor>=0;
   pd_ds::controls();
