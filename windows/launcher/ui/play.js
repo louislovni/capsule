@@ -854,7 +854,13 @@ const game = (() => {
     }
     if (m === "g ask") { askSettings = true; showSettings(); return; }
     if (m.startsWith("v ")) { emuFps = +m.slice(2) || 0; showFps(); return; }
-    if (m.startsWith("m ")) { battleMenu = +m.slice(2) || 0; battlePanel(); return; }
+    if (m.startsWith("m ")) {
+      const was = battleMenu;
+      battleMenu = +m.slice(2) || 0;
+      if ((battleMenu & 64) && !(was & 64)) toast("Capsule n'a pas reconnu l'écran du bas (étape " + ((battleMenu >> 8) & 15) + ")");
+      battlePanel();
+      return;
+    }
     if (m.startsWith("z ")) { try { window.capsuleZone(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("c ")) { try { showCoop(JSON.parse(m.slice(2))); } catch (e) { /* a torn word */ } return; }
     if (m.startsWith("e ")) {

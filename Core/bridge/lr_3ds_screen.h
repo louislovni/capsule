@@ -31,7 +31,8 @@ typedef struct {
 	bool gen7, oras;             /* Sun / Moon / Ultra, Omega Ruby / Alpha Sapphire: their own screens */
 	unsigned keys;               /* buttons held for an action (libretro's bits) */
 	int keyFrames, presses, pressCool;
-	unsigned battleAgo;          /* frames since a battle's menu was seen */      /* a press going on (4 down, 4 up); how many made on this screen */
+	unsigned battleAgo;          /* frames since a battle's menu was seen */
+	int failFrames, failMenu;    /* an action given up (shown 3 s): the menu it was on */      /* a press going on (4 down, 4 up); how many made on this screen */
 	int tapX, tapY;  /* a tap going on (the bottom screen's pixels), tapFrames left of it */
 	int tapFrames;
 } LR3DSScreen;

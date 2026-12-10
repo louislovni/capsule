@@ -81,7 +81,7 @@ void lr_set_3ds_scale(int scale);
    The bridge taps the bottom screen for it (lr_3ds_screen.c). */
 void lr_battle_action(LRCore* core, int action);
 /* The battle's menu on the bottom screen (lr_3ds_screen.h's LR3DS_MENU_*): + 16 when the bottom screen is the one
-   shown, + 32 while an action of the panel's goes on */
+   shown, + 32 while an action of the panel's goes on, + 64 (and the menu it was on << 8) an action given up (3 s) */
 int lr_battle_menu(const LRCore* core);
 /* (diagnostics, a 3DS game on the PC: its memory and both screens next to the core log) */
 void lr_debug_dump(LRCore* core);

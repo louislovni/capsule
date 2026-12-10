@@ -170,6 +170,7 @@ final class EmulatorSession: ObservableObject {
         guard value != landscape else { return }
         landscape = value
         sendPanel()
+        applyOneScreen()
     }
 
     /// Upright, the room the picture has above the controls (points): EXPAND fills it, and
@@ -222,7 +223,10 @@ final class EmulatorSession: ObservableObject {
             return
         }
         let logMark = CoreLog.mark()
-        if game.is3DS { lr_set_single_screen(nil, UserDefaults.standard.bool(forKey: Self.oneScreenKey)) }
+        if game.is3DS {
+            oneScreenOn = oneScreenWanted && landscape
+            lr_set_single_screen(nil, oneScreenOn)
+        }
         guard let created = lr_create(coreURL.path, game.romURL.path, game.saveURL.path, Self.dataDirectory.path, panel) else {
             loadError = String(cString: lr_last_error())
             loadFailed = true
@@ -347,9 +351,20 @@ final class EmulatorSession: ObservableObject {
         perform { core in lr_battle_action(core, action) }
     }
 
-    /// A 3DS game on one screen at a time (PadKey.l3 swaps which) or both.
+    /// A 3DS game on one screen at a time (PadKey.l3 swaps which) or both: the choice, sideways only (upright the
+    /// picture is as wide as the phone with both screens, the bottom one touched as it is).
+    private var oneScreenWanted = UserDefaults.standard.bool(forKey: EmulatorSession.oneScreenKey)
+    @Published private(set) var oneScreenOn = false
+
     func setSingleScreen(_ one: Bool) {
-        lr_set_single_screen(core, one)
+        oneScreenWanted = one
+        applyOneScreen()
+    }
+
+    private func applyOneScreen() {
+        let on = game.is3DS && oneScreenWanted && landscape
+        if on != oneScreenOn { oneScreenOn = on }
+        lr_set_single_screen(core, on)
     }
 
     private var battleMenuOnThread: Int32 = 0

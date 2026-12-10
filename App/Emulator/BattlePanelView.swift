@@ -21,6 +21,9 @@ struct BattlePanelView: View {
 
     var body: some View {
         VStack(spacing: 8) {
+            if session.battleMenu & 64 != 0 {
+                idle("Capsule n'a pas reconnu l'écran du bas (étape \((session.battleMenu >> 8) & 15)) : réessaie, ou touche-le en mode deux écrans")
+            }
             if busy {
                 idle("Capsule s'en occupe…")
             } else if menu >= 3 {

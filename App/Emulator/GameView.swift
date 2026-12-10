@@ -389,6 +389,16 @@ struct GameView: View {
                     }, onStick: { [weak session] x, y in session?.setTouchStick(x, y) })
                     .ignoresSafeArea(edges: bandsBeside ? .all : .vertical)
                 }
+                if battlePanelShown {
+                    // sideways, one screen: the battle panel over the picture's lower part, as wide as it
+                    GeometryReader { g in
+                        let width = min(g.size.width, g.size.height * 400 / 240)
+                        BattlePanelView(session: session)
+                            .frame(width: width, height: g.size.height * 0.46)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .ignoresSafeArea()
+                }
             }
             // The wheel comes down from the top edge, the tools in glass to its left: clear of R and of PokeDaisy's
             // minimap (top right), each in its own frame (an overlay pushed out of the wheel's frame only took a
@@ -468,7 +478,7 @@ struct GameView: View {
     /// A 3DS game on one screen in a battle: the battle panel (BattlePanelView) under the top screen, the room of the
     /// picture's area below it.
     private var battlePanelShown: Bool {
-        guard session.game.is3DS, threeDSOneScreen else { return false }
+        guard session.game.is3DS, session.oneScreenOn else { return false }
         let m = session.battleMenu
         return m & 16 == 0 && (m & 32 != 0 || m & 15 >= 1)
     }
@@ -536,7 +546,7 @@ struct GameView: View {
                     .labelStyle(.iconOnly)
             }
 
-            if session.game.is3DS && threeDSOneScreen {
+            if session.game.is3DS && session.oneScreenOn {
                 // A 3DS game on one screen: the other one
                 Button {
                     session.pulse(PadKey.l3)
@@ -618,7 +628,7 @@ struct GameView: View {
                 }
                 if session.game.is3DS {
                     Toggle(isOn: $threeDSOneScreen) {
-                        Label("Un seul écran", systemImage: "rectangle")
+                        Label("Un seul écran (en paysage)", systemImage: "rectangle")
                     }
                     .onChange(of: threeDSOneScreen) { one in session.setSingleScreen(one) }
                 }

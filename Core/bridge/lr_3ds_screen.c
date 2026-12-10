@@ -192,6 +192,7 @@ static void frame7(LR3DSScreen* s) {
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	LR3DSScreen* s = &lr3ds_screen;
 	s->menu = rgba ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
+	if (s->failFrames > 0) s->failFrames--;
 	s->battleAgo = s->menu != LR3DS_MENU_NONE ? 0 : s->battleAgo < 0x7FFFFFFF ? s->battleAgo + 1 : s->battleAgo;
 	s->stable = s->menu == s->lastMenu ? s->stable + 1 : 0;
 	s->lastMenu = s->menu;
@@ -214,6 +215,7 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	}
 	/* (given up: 3 s without a screen awaited, 15 s in all) */
 	if (++s->wait > 180 || ++s->total > 900) {
+		s->failFrames = 180, s->failMenu = s->menu;
 		done();
 		return;
 	}
