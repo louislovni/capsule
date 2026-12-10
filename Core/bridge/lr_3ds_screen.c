@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-LR3DSScreen lr3ds_screen = {.action = -1};
+LR3DSScreen lr3ds_screen = {.action = -1, .battleAgo = 0x7FFFFFFF};
 
 static uint8_t* view;
 static size_t viewSize;
@@ -50,9 +50,26 @@ static int menu_of7(const uint8_t* rgba, unsigned width) {
 	return LR3DS_MENU_NONE;
 }
 
+/* Omega Ruby / Alpha Sapphire's (F9's captures, Omega Ruby) */
+static int menu_of_oras(const uint8_t* rgba, unsigned width) {
+#define AT(x, y) at(rgba, width, x, y)
+	if (near(AT(160, 113), 0xEC0001) && near(AT(160, 90), 0xEA2200) && near(AT(287, 224), 0x7BF686) && near(AT(31, 209), 0xF1CA51))
+		return LR3DS_MENU_BATTLE;
+	if (!near(AT(287, 224), 0x3ED2D9)) return LR3DS_MENU_NONE;
+	if (near(AT(160, 30), 0xAC8F8F) && near(AT(160, 129), 0xEF2110)) return LR3DS_MENU_MOVES;
+	if (near(AT(73, 67), 0xFDE548) && near(AT(247, 67), 0xFFD83B) && near(AT(310, 130), 0xFFDA56)) return LR3DS_MENU_BAG;
+	if (near(AT(160, 113), 0x4CE25C) && near(AT(73, 67), 0x3BE487) && near(AT(31, 209), 0x63F0F0)) return LR3DS_MENU_MON;
+	if (near(AT(31, 209), 0x6BEFEF) && near(AT(73, 67), 0xEDE8E1) && near(AT(247, 67), 0xF0EBE4)) return LR3DS_MENU_ITEM;
+	if (near(AT(80, 22), 0x5CE493) && near(AT(127, 213), 0xFFFFFF) && near(AT(10, 130), 0x83BB8D)) return LR3DS_MENU_TEAM;
+	if (near(AT(10, 130), 0xA0A0A0) && near(AT(10, 60), 0xC6C6C6) && near(AT(160, 113), 0xA80D0D)) return LR3DS_MENU_ITEMS;
+#undef AT
+	return LR3DS_MENU_NONE;
+}
+
 static int menu_of(const uint8_t* rgba, unsigned width, unsigned height) {
 	if (!lr3ds_screen_scale(width, height)) return LR3DS_MENU_NONE;
 	if (lr3ds_screen.gen7) return menu_of7(rgba, width);
+	if (lr3ds_screen.oras) return menu_of_oras(rgba, width);
 #define AT(x, y) at(rgba, width, x, y)
 	/* the battle's: the big red Attack button, Run's blue, Pokémon's green */
 	if (red(AT(100, 100)) && red(AT(200, 115)) && blue(AT(159, 205)) && green(AT(300, 200))) return LR3DS_MENU_BATTLE;
@@ -76,16 +93,20 @@ static int menu_of(const uint8_t* rgba, unsigned width, unsigned height) {
 	return LR3DS_MENU_NONE;
 }
 
-/* The places to tap */
-static const int ATTACK[2] = {159, 100};
-static const int MOVE[4][2] = {{78, 70}, {240, 70}, {78, 130}, {240, 130}};
-static const int MAIN[3][2] = {{43, 217}, {159, 221}, {283, 217}}; /* bag, run, Pokémon */
-static const int BACK[2] = {291, 221};
-static const int POCKET[4][2] = {{84, 50}, {244, 50}, {84, 136}, {244, 136}}; /* HP/PP, balls, status, battle */
-static const int SLOT[6][2] = {{80, 28}, {240, 28}, {80, 88}, {240, 88}, {80, 148}, {240, 148}}; /* items, the team */
-static const int NEXT_PAGE[2] = {95, 210};
-static const int USE[2] = {130, 215};
-static const int SWITCH[2] = {160, 130};
+/* The places to tap: X / Y's, Omega Ruby / Alpha Sapphire's (Attack in the middle, the bag, run, Pokémon along the bottom) */
+typedef struct {
+	int attack[2], move[4][2], main[3][2] /* bag, run, Pokémon */, back[2], pocket[4][2] /* HP/PP, balls, status, battle */;
+	int slot[6][2] /* a pocket's items */, team[6][2], next[2], use[2], sw[2];
+} Places;
+static const Places XY = {{159, 100}, {{78, 70}, {240, 70}, {78, 130}, {240, 130}}, {{43, 217}, {159, 221}, {283, 217}},
+                          {291, 221}, {{84, 50}, {244, 50}, {84, 136}, {244, 136}},
+                          {{80, 28}, {240, 28}, {80, 88}, {240, 88}, {80, 148}, {240, 148}},
+                          {{80, 28}, {240, 28}, {80, 88}, {240, 88}, {80, 148}, {240, 148}}, {95, 210}, {130, 215}, {160, 130}};
+static const Places ORAS = {{160, 113}, {{73, 67}, {247, 67}, {73, 127}, {247, 127}}, {{33, 220}, {160, 220}, {287, 220}},
+                            {293, 222}, {{73, 53}, {247, 67}, {73, 123}, {247, 137}},
+                            {{80, 33}, {233, 33}, {80, 93}, {233, 93}, {80, 147}, {233, 147}},
+                            {{80, 22}, {240, 27}, {80, 90}, {240, 95}, {80, 152}, {240, 157}}, {93, 209}, {127, 213}, {160, 129}};
+#define P (lr3ds_screen.oras ? &ORAS : &XY)
 
 static void tap(const int p[2]) {
 	lr3ds_screen.tapX = p[0];
@@ -171,6 +192,7 @@ static void frame7(LR3DSScreen* s) {
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	LR3DSScreen* s = &lr3ds_screen;
 	s->menu = rgba ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
+	s->battleAgo = s->menu != LR3DS_MENU_NONE ? 0 : s->battleAgo < 0x7FFFFFFF ? s->battleAgo + 1 : s->battleAgo;
 	s->stable = s->menu == s->lastMenu ? s->stable + 1 : 0;
 	s->lastMenu = s->menu;
 	if (s->tapFrames > 0) {
@@ -202,31 +224,31 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	}
 	const int a = s->action, m = s->menu;
 	if (a <= 3) { /* a move */
-		if (m == LR3DS_MENU_BATTLE) tap(ATTACK);
-		else if (m == LR3DS_MENU_MOVES) tap(MOVE[a]), done();
+		if (m == LR3DS_MENU_BATTLE) tap(P->attack);
+		else if (m == LR3DS_MENU_MOVES) tap(P->move[a]), done();
 	} else if (a <= 6) { /* the bag's, run's, Pokémon's button */
-		if (m == LR3DS_MENU_BATTLE) tap(MAIN[a - 4]), done();
-		else if (m == LR3DS_MENU_MOVES) tap(BACK);
+		if (m == LR3DS_MENU_BATTLE) tap(P->main[a - 4]), done();
+		else if (m == LR3DS_MENU_MOVES) tap(P->back);
 	} else if (a == LR3DS_ACT_BACK) {
-		if (m >= LR3DS_MENU_MOVES) tap(BACK);
+		if (m >= LR3DS_MENU_MOVES) tap(P->back);
 		done();
 	} else if (a >= LR3DS_ACT_SWITCH && a < LR3DS_ACT_SWITCH + 6) { /* another creature in */
-		if (m == LR3DS_MENU_BATTLE) tap(MAIN[2]);
-		else if (m == LR3DS_MENU_MOVES) tap(BACK);
-		else if (m == LR3DS_MENU_TEAM) tap(SLOT[a - LR3DS_ACT_SWITCH]);
-		else if (m == LR3DS_MENU_MON) tap(SWITCH), done();
+		if (m == LR3DS_MENU_BATTLE) tap(P->main[2]);
+		else if (m == LR3DS_MENU_MOVES) tap(P->back);
+		else if (m == LR3DS_MENU_TEAM) tap(P->team[a - LR3DS_ACT_SWITCH]);
+		else if (m == LR3DS_MENU_MON) tap(P->sw), done();
 	} else if (a >= LR3DS_ACT_ITEM) { /* an item: its pocket, its place in it, on which creature */
 		const int pocket = (a >> 12) & 3, index = (a >> 3) & 0x1FF, target = a & 7;
-		if (m == LR3DS_MENU_BATTLE) tap(MAIN[0]);
-		else if (m == LR3DS_MENU_MOVES) tap(BACK);
-		else if (m == LR3DS_MENU_BAG) tap(POCKET[pocket]);
+		if (m == LR3DS_MENU_BATTLE) tap(P->main[0]);
+		else if (m == LR3DS_MENU_MOVES) tap(P->back);
+		else if (m == LR3DS_MENU_BAG) tap(P->pocket[pocket]);
 		else if (m == LR3DS_MENU_ITEMS) {
-			if (s->page < index / 6) tap(NEXT_PAGE), s->page++, s->cool = 30;
-			else tap(SLOT[index % 6]);
+			if (s->page < index / 6) tap(P->next), s->page++, s->cool = 30;
+			else tap(P->slot[index % 6]);
 		} else if (m == LR3DS_MENU_ITEM) {
-			tap(USE);
+			tap(P->use);
 			if (target == 7) done();
-		} else if (m == LR3DS_MENU_TEAM && target < 6) tap(SLOT[target]), done();
+		} else if (m == LR3DS_MENU_TEAM && target < 6) tap(P->team[target]), done();
 	}
 }
 

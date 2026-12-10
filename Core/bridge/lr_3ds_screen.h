@@ -28,9 +28,10 @@ typedef struct {
 	int step, wait;  /* its progress: frames since the last tap */
 	int cool, page, total;
 	int tapped, lastMenu, stable; /* the menu tapped on; the last frame's, for how many frames */
-	bool gen7;                   /* Sun / Moon / Ultra: their own screens */
+	bool gen7, oras;             /* Sun / Moon / Ultra, Omega Ruby / Alpha Sapphire: their own screens */
 	unsigned keys;               /* buttons held for an action (libretro's bits) */
-	int keyFrames, presses, pressCool;      /* a press going on (4 down, 4 up); how many made on this screen */
+	int keyFrames, presses, pressCool;
+	unsigned battleAgo;          /* frames since a battle's menu was seen */      /* a press going on (4 down, 4 up); how many made on this screen */
 	int tapX, tapY;  /* a tap going on (the bottom screen's pixels), tapFrames left of it */
 	int tapFrames;
 } LR3DSScreen;

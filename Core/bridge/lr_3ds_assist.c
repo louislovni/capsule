@@ -210,8 +210,43 @@ static size_t foeScanAt;
 static bool foeFound;
 static uint8_t foe[STORED_SIZE];
 
+/* When each record (by its encryption constant) was first seen: a battle's foe is the newest one (an older battle's
+   copies stay in the memory a while) */
+#define SEEN 256
+static struct {
+	uint32_t ec;
+	int pass;
+} seen[SEEN];
+static int seenCount, passNo;
+static int first_seen(uint32_t ec) {
+	for (int i = 0; i < seenCount; i++)
+		if (seen[i].ec == ec) return seen[i].pass;
+	if (seenCount == SEEN) { /* (the oldest out) */
+		memmove(seen, seen + 1, (SEEN - 1) * sizeof seen[0]);
+		seenCount--;
+	}
+	seen[seenCount].ec = ec, seen[seenCount].pass = passNo;
+	return seen[seenCount++].pass;
+}
+
+/* The team as it is now: each member's newest copy (the most EXP; the party records found first can be the save's
+   own, Omega Ruby's / Ultra Sun's, updated at a save only), and those caught since, beside copies of it */
+static uint8_t fresh[6][STORED_SIZE];
+static bool freshHas[6];
+static struct {
+	uint32_t ec;
+	int copies;
+	uint8_t record[STORED_SIZE];
+} added[6];
+static int addedCount;
+static uint8_t freshTeam[6][STORED_SIZE];
+static int freshN = -1;
+static uint32_t freshOf[6];
+static int freshOfN;
+
 static void foe_pass(const uint8_t* ram, size_t size, const uint32_t* teamEc, int teamN) {
-	const size_t end = foeScanAt + (16u << 20) < size - STORED_SIZE ? foeScanAt + (16u << 20) : size - STORED_SIZE;
+	/* (32 MB a call: a pass in 4 s) */
+	const size_t end = foeScanAt + (32u << 20) < size - STORED_SIZE ? foeScanAt + (32u << 20) : size - STORED_SIZE;
 	uint8_t rec[STORED_SIZE];
 	for (size_t at = foeScanAt; at < end; at += 4) {
 		const uint8_t* p = ram + at;
@@ -223,6 +258,26 @@ static void foe_pass(const uint8_t* ram, size_t size, const uint32_t* teamEc, in
 		for (int i = 0; i < teamN; i++) mine |= teamEc[i] == ec;
 		if (mine) {
 			if (teamCopyCount < CANDIDATES) teamCopies[teamCopyCount++] = at;
+			for (int i = 0; i < teamN; i++)
+				if (teamEc[i] == ec && (!freshHas[i] || u32(rec + 0x10) >= u32(fresh[i] + 0x10)))
+					memcpy(fresh[i], rec, STORED_SIZE), freshHas[i] = true;
+			/* the next record beside it (the games' blocks of 0x1E4, the party's of 0x104): one of the team too? */
+			static const size_t NEXT[2] = {0x1E4, PARTY_SIZE};
+			for (int k = 0; k < 2; k++) {
+				uint8_t nx[STORED_SIZE];
+				if (at + NEXT[k] + STORED_SIZE > size || !decrypt_stored(ram + at + NEXT[k], nx)) continue;
+				const uint32_t e2 = u32(nx);
+				bool known = false;
+				for (int i = 0; i < teamN; i++) known |= teamEc[i] == e2;
+				if (known) continue;
+				int j = 0;
+				while (j < addedCount && added[j].ec != e2) j++;
+				if (j == addedCount && addedCount < 6) added[addedCount].ec = e2, added[addedCount].copies = 0, addedCount++;
+				if (j < addedCount) {
+					added[j].copies++;
+					if (u32(nx + 0x10) >= u32(added[j].record + 0x10)) memcpy(added[j].record, nx, STORED_SIZE);
+				}
+			}
 			continue;
 		}
 		int i = 0;
@@ -243,17 +298,34 @@ static void foe_pass(const uint8_t* ram, size_t size, const uint32_t* teamEc, in
 		foeScanAt = end;
 		return;
 	}
-	/* the pass is over: the foe, copied twice or more within 16 KB of a copy of the team's, the most copied */
-	int best = -1;
+	/* the pass is over: the foe, copied twice or more within 16 KB of a copy of the team's, the newest (then the most
+	   copied) */
+	passNo++;
+	int best = -1, bestSeen = 0;
 	for (int i = 0; i < candCount; i++) {
+		const int when = first_seen(cand[i].ec);
 		if (cand[i].copies < 2) continue;
 		bool near = false;
 		for (int k = 0; k < teamCopyCount && !near; k++) {
 			const size_t a = cand[i].at, b = teamCopies[k];
 			near = (a > b ? a - b : b - a) < 0x4000;
 		}
-		if (near && (best < 0 || cand[i].copies > cand[best].copies)) best = i;
+		if (!near) continue;
+		bool ours = false; /* (one caught since, beside the team's copies: not a foe) */
+		for (int j = 0; j < addedCount; j++) ours |= added[j].ec == cand[i].ec && added[j].copies >= 2;
+		if (ours) continue;
+		if (best < 0 || when > bestSeen || (when == bestSeen && cand[i].copies > cand[best].copies)) best = i, bestSeen = when;
 	}
+	/* the team as it is: the members' newest copies, those beside them twice or more (caught since) after */
+	freshN = 0;
+	for (int i = 0; i < teamN; i++)
+		if (freshHas[i]) memcpy(freshTeam[freshN], fresh[i], STORED_SIZE), freshOf[freshN++] = teamEc[i];
+	for (int j = 0; j < addedCount && freshN < 6; j++)
+		if (added[j].copies >= 2 && (best < 0 || added[j].ec != cand[best].ec))
+			memcpy(freshTeam[freshN], added[j].record, STORED_SIZE), freshOf[freshN++] = added[j].ec;
+	freshOfN = freshN;
+	memset(freshHas, 0, sizeof freshHas);
+	addedCount = 0;
 	foeFound = best >= 0;
 	if (foeFound) memcpy(foe, cand[best].record, STORED_SIZE);
 	candCount = 0;
@@ -628,8 +700,38 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	/* the foe (from the memory only): searched on while the team is where it was found */
 	uint32_t teamEc[6];
 	for (int i = 0; i < n; i++) teamEc[i] = u32(team[i]);
-	if (ram && partyAt >= 0) foe_pass(ram, ramSize, teamEc, n);
-	const bool fighting = ram && partyAt >= 0 && foeFound;
+	if (ram && partyAt >= 0) {
+		/* (the members known: the fresh team's once there is one) */
+		if (freshOfN > 0) {
+			for (int i = 0; i < freshOfN; i++) teamEc[i] = freshOf[i];
+			foe_pass(ram, ramSize, teamEc, freshOfN);
+		} else foe_pass(ram, ramSize, teamEc, n);
+	}
+	/* the team as it is now (each member's newest copy; its battle stats the party record's when that's as new) */
+	if (freshN > 0) {
+		uint8_t now[6][PARTY_SIZE];
+		for (int i = 0; i < freshN; i++) {
+			int same = -1;
+			for (int j = 0; j < n; j++)
+				if (u32(team[j]) == u32(freshTeam[i]) && u32(team[j] + 0x10) == u32(freshTeam[i] + 0x10) && team[j][0xEC]) same = j;
+			if (same >= 0) memcpy(now[i], team[same], PARTY_SIZE);
+			else {
+				memcpy(now[i], freshTeam[i], STORED_SIZE);
+				memset(now[i] + STORED_SIZE, 0, PARTY_SIZE - STORED_SIZE);
+				const int lv = level_of(now[i]);
+				int st[6];
+				stats_of(now[i], lv, st);
+				now[i][0xEC] = (uint8_t) lv;
+				now[i][0xF0] = (uint8_t) st[0], now[i][0xF1] = (uint8_t) (st[0] >> 8);
+				for (int k = 0; k < 6; k++) now[i][0xF2 + 2 * k] = (uint8_t) st[k], now[i][0xF3 + 2 * k] = (uint8_t) (st[k] >> 8);
+			}
+		}
+		memcpy(team, now, sizeof now);
+		n = freshN;
+	}
+	/* in a battle: its foe found, the battle's menu seen on the bottom screen within 40 s (an older foe stays in the
+	   memory after) */
+	const bool fighting = ram && partyAt >= 0 && foeFound && lr3ds_screen.battleAgo < 40 * 60;
 	raw(&b, ",\"place\":\"\",\"money\":-1");
 	raw(&b, fighting ? ",\"inBattle\":true" : ",\"inBattle\":false");
 	/* the bottom screen's menu (lr_3ds_screen.c): the apps' battle panel over the top one */

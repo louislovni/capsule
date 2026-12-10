@@ -990,6 +990,7 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 			{ /* (Sun / Moon / Ultra: their battle screens, lr_3ds_screen.c) */
 				const uint32_t g = (uint32_t) core->title3ds;
 				lr3ds_screen.gen7 = g == 0x00164800 || g == 0x00175E00 || g == 0x001B5000 || g == 0x001B5100;
+				lr3ds_screen.oras = g == 0x0011C400 || g == 0x0011C500;
 			}
 			bridge_log("3DS save: title %016llx", (unsigned long long) core->title3ds);
 		}
