@@ -1206,7 +1206,7 @@ const game = (() => {
     const active = Math.max(0, team.findIndex((m) => !m.egg && m.hp > 0));
     const mon = team[active];
     const moves = (mon && mon.moves) || [];
-    const bag = (live.data && live.data.bag) || [];
+    const bag = (live.data && live.data.battleBag) || [];
     const page = busy ? "busy" : menu >= 3 ? "open" : view;
     const key = room + "" + show + page + pocket + menu + JSON.stringify([moves, bag, team.map((m) => [m.name, m.hp, m.level])]);
     if (key === panelKey) return;
@@ -1282,7 +1282,7 @@ const game = (() => {
         itemRows[itemRows.length - 1].push(b);
         list.append(b);
       });
-      if (!items.length) list.append(el("div", "bp-idle", live.data && live.data.bag ? "Rien dans cette poche" : "Le Sac se charge…"));
+      if (!items.length) list.append(el("div", "bp-idle", live.data && live.data.battleBag ? "Rien dans cette poche" : "Le Sac se charge…"));
       const back = button("bp-small", "Retour", () => goView("main"));
       const backRow = el("div", "bp-row");
       backRow.append(back);

@@ -649,9 +649,9 @@ static int item_pocket(uint16_t index) {
 }
 
 /* The battle bag (its pockets as the game lists them: the items', the medicine's, the berries' entries in turn):
-   "bag":[{"pocket":1-4,"index":its place in the pocket,"name","count"}] */
+   "battleBag":[{"pocket":1-4,"index":its place in the pocket,"name","count"}] */
 static void bag_json(Buf* b, const uint8_t* bag) {
-	raw(b, ",\"bag\":[");
+	raw(b, ",\"battleBag\":[");
 	if (!bag) {
 		raw(b, "]");
 		return;

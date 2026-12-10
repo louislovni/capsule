@@ -220,6 +220,8 @@ struct GameView: View {
             Group {
                 if session.loadFailed {
                     loadFailure
+                } else if session.game.is3DS {
+                    threeDSScreen(width: pictureArea.width, height: max(pictureArea.height - clear, 100))
                 } else {
                     screen
                 }
@@ -326,9 +328,8 @@ struct GameView: View {
                         .frame(width: pictureArea.width, height: points)
                         .frame(width: pictureArea.width, height: screenHeight, alignment: .bottom)
                 } else if session.game.is3DS {
-                    // A 3DS game: both screens between the Dynamic Island and the controls
-                    screen
-                        .frame(width: pictureArea.width, height: max(pictureArea.height - topInset - 4, 100), alignment: .top)
+                    // A 3DS game: both screens between the Dynamic Island and the controls (one: the battle panel under it)
+                    threeDSScreen(width: pictureArea.width, height: max(pictureArea.height - topInset - 4, 100))
                         .padding(.top, topInset + 4)
                         .frame(width: pictureArea.width, height: screenHeight, alignment: .top)
                 } else {
@@ -463,6 +464,30 @@ struct GameView: View {
             .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
     }
 
+
+    /// A 3DS game on one screen in a battle: the battle panel (BattlePanelView) under the top screen, the room of the
+    /// picture's area below it.
+    private var battlePanelShown: Bool {
+        guard session.game.is3DS, threeDSOneScreen else { return false }
+        let m = session.battleMenu
+        return m & 16 == 0 && (m & 32 != 0 || m & 15 >= 1)
+    }
+
+    @ViewBuilder
+    private func threeDSScreen(width: CGFloat, height: CGFloat) -> some View {
+        if battlePanelShown {
+            let top = min(width * 240 / 400, height * 0.55)
+            VStack(spacing: 6) {
+                screen.frame(width: width, height: top)
+                BattlePanelView(session: session)
+                    .padding(.horizontal, 6)
+                    .frame(width: width, height: max(height - top - 6, 120), alignment: .top)
+            }
+            .frame(width: width, height: height, alignment: .top)
+        } else {
+            screen.frame(width: width, height: height, alignment: .top)
+        }
+    }
 
     private var screen: some View {
         ScreenRepresentable(session: session)

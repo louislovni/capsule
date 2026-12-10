@@ -6,6 +6,20 @@ struct AssistData: Decodable, Equatable {
     struct Move: Decodable, Equatable {
         let name: String
         let pp: Int
+        /// A 3DS game's: its max PP, type (name and 0-17), its effect on the foe in a battle (percent).
+        let maxPp: Int?
+        let type: String?
+        let typeId: Int?
+        let cat: Int?
+        let x: Int?
+    }
+
+    /// A 3DS game's battle bag: pocket 1 Soins PV/PP, 2 Balls, 3 Soins statut, 4 Objets combat; its place in it.
+    struct BattleItem: Decodable, Equatable {
+        let pocket: Int
+        let index: Int
+        let name: String
+        let count: Int
     }
 
     struct NextMove: Decodable, Equatable {
@@ -92,6 +106,7 @@ struct AssistData: Decodable, Equatable {
     let wildBattle: Bool?
     let wild: [Method]
     let bag: [Pocket]?
+    let battleBag: [BattleItem]?
     /// The place's wild species not caught yet.
     let missing: Int?
     /// The game's PC can be opened from here; the REPEL's steps left; the balls in the bag.

@@ -338,11 +338,21 @@ final class EmulatorSession: ObservableObject {
 
     static let oneScreenKey = "threeDSOneScreen"
 
+    /// A 3DS game's battle menu on its bottom screen (lr_battle_menu: 1 the battle's, 2 its moves, 3+ others; + 16
+    /// the bottom screen shown, + 32 an action going on): the battle panel under the top screen, one screen at a time.
+    @Published private(set) var battleMenu: Int32 = 0
+
+    /// The battle panel's action (lr_3ds_screen.h's LR3DS_ACT_*): the bridge taps the bottom screen for it.
+    func battleAction(_ action: Int32) {
+        perform { core in lr_battle_action(core, action) }
+    }
+
     /// A 3DS game on one screen at a time (PadKey.l3 swaps which) or both.
     func setSingleScreen(_ one: Bool) {
         lr_set_single_screen(core, one)
     }
 
+    private var battleMenuOnThread: Int32 = 0
     private var controllerSticks: (Float, Float, Float, Float) = (0, 0, 0, 0)
     private var touchStick: (Float, Float) = (0, 0)
 
@@ -651,6 +661,13 @@ final class EmulatorSession: ObservableObject {
             if frameCount % 30 == 0 {
                 coopNotice()
                 readAssist(core)
+            }
+            if game.is3DS, frameCount % 4 == 0 {
+                let menu = lr_battle_menu(core)
+                if menu != battleMenuOnThread {
+                    battleMenuOnThread = menu
+                    DispatchQueue.main.async { [weak self] in self?.battleMenu = menu }
+                }
             }
             if capsuleHudOnThread, frameCount % 120 == 0 {
                 readAssistMap(core) // the HUD's map, every two seconds
