@@ -77,7 +77,7 @@ func loadOptions(dir string) gameOptions {
 		case "weather_fx":
 			o.WeatherFx = n != 0
 		case "zoom":
-			if n >= -2 && n <= 1 {
+			if n >= -5 && n <= 1 {
 				o.Zoom = n
 			}
 		case "difficulty":
@@ -160,7 +160,7 @@ func (o *gameOptions) set(key string, v int) bool {
 	case "weatherFx":
 		o.WeatherFx = v != 0
 	case "zoom":
-		if v < -2 || v > 1 {
+		if v < -5 || v > 1 { // (-3 to -5: a DS game's farthest, its corners drawn too on a computer)
 			return false
 		}
 		o.Zoom = v

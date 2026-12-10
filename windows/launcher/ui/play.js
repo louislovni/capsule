@@ -483,11 +483,12 @@ const game = (() => {
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
   let opts = null, optSel = 0, evts = null; // evts: ÉVÉNEMENTS ("e <json>": pd_events.inc's list)
   const LOOKS = [[0, "Original"], [2, "Télé CRT"]]; // options.go's LOOK values
-  const ZOOMS = [[-2, "Très dézoomé"], [-1, "Dézoomé"], [0, "Normal"], [1, "Zoomé"]]; // options.go's ZOOM
+  // options.go's ZOOM (-3 to -5: a DS game's farthest; a GBA game stops at -3)
+  const ZOOMS = [[-5, "Dézoom maximal"], [-4, "Très, très loin"], [-3, "Très loin"], [-2, "Très dézoomé"], [-1, "Dézoomé"], [0, "Normal"], [1, "Zoomé"]];
   // ZOOM: one step farther (-1) or closer (+1), from the buttons or - / +
   function zoomBy(d) {
     if (!opts) return;
-    const z = Math.max(-2, Math.min(1, (opts.zoom || 0) + d));
+    const z = Math.max(-5, Math.min(1, (opts.zoom || 0) + d));
     if (z !== (opts.zoom || 0)) send("o zoom " + z);
   }
   const DIFFICULTIES = ["Normale", "Difficile", "Extrême"];
@@ -522,7 +523,7 @@ const game = (() => {
       ...(state && /\.nds$/i.test(state.playing || "") ? [{ key: "dsSmall", name: "Écran tactile en petit", on: opts.dsSmall,
         hint: "Le 2e écran toujours visible, en petit en bas à droite (au lieu d'un seul écran) · clique dessus" }] : []),
       { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },
-      { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[2])[1], hint: "Sur la carte des jeux GBA et DS · touches - et + · C ou clic du stick droit : dézoomer d'un coup" },
+      { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[5])[1], hint: "Sur la carte des jeux GBA et DS · touches - et + · C ou clic du stick droit : dézoomer d'un coup" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
       { key: "follower", name: "Monstre qui suit", on: opts.follower, hint: hg },
@@ -574,7 +575,7 @@ const game = (() => {
     else if (it.key === "difficulty") send("o difficulty " + (((opts.difficulty || 0) + 1) % 3));
     else if (it.key === "volume") send("o volume " + ((opts.volume ?? 100) <= 0 ? 100 : Math.max(0, Math.round(((opts.volume ?? 100) - 25) / 25) * 25)));
     else if (it.key === "res3ds") { send("o res3ds " + (((opts.res3ds || 1) % 3) + 1)); toast("Au prochain lancement du jeu"); }
-    else if (it.key === "zoom") send("o zoom " + ((opts.zoom || 0) >= 1 ? -2 : (opts.zoom || 0) + 1));
+    else if (it.key === "zoom") send("o zoom " + ((opts.zoom || 0) >= 1 ? -5 : (opts.zoom || 0) + 1));
     else if (it.key === "look") send("o look " + LOOKS[(LOOKS.findIndex((l) => l[0] === opts.look) + 1) % LOOKS.length][0]);
     else send("o " + it.key + " " + (it.on ? 0 : 1));
   }

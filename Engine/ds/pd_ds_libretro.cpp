@@ -229,8 +229,18 @@ int fB=1;
 int sliceB(){return std::min(myB,fB*192-OVERLAP-4);}
 unsigned outW=512,outH=384;     // the frame
 // 0 left, 1 right, 2 above, 3 below: (sx, sy) where the slice sits
-constexpr int SX[4]={-1,1,0,0},SY[4]={0,0,-1,1};
-std::unique_ptr<ds::gpu::Gpu3D> slices[4];
+// ... 4 above left, 5 above right, 6 below left, 7 below right: the corners (ZOOM OUT with margins both ways, on a
+// computer: four 3D renders more)
+constexpr int SX[8]={-1,1,0,0,-1,1,-1,1},SY[8]={0,0,-1,1,-1,-1,1,1};
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
+bool corners=true;
+#else
+bool corners=false;
+#endif
+std::unique_ptr<ds::gpu::Gpu3D> slices[8];
 std::string panel;
 // ZOOM OUT (Capsule, retro_pd_zoom < 0: the right stick's click): the frame this much bigger each way than the panel
 // asks, the margins grown to fill it (up to the slices' reach) - more of the world round the screen, all smaller.
@@ -243,7 +253,7 @@ uint32_t hud[(256+2*MAX_X)*(192+2*MAX_Y)];
 int hudW=0,hudH=0;   // its size in DS pixels; from the frame's top left
 
 void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool facing,void*){
-  for(int k=0;k<4;++k){
+  for(int k=0;k<8;++k){
     if(!slices[k])continue;
     const int sx=SX[k],sy=SY[k];
     ds::gpu::Vertex cv[4];
@@ -255,27 +265,27 @@ void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool faci
       // [-w,w]. Above / below the same in y, which runs up the screen.
       const int64_t x=int64_t(cv[i].pos[0])-sx*(w*(256-OVERLAP)/128);
       // Screen row r = (1 - y / w) 96; the slice below shows rows (r - (192 - OVERLAP)) / fB of it.
-      const int64_t y=k==3&&fB>1?w-(96*(w-int64_t(cv[i].pos[1]))-(192-OVERLAP)*w)/(96*fB)
+      const int64_t y=sy>0&&fB>1?w-(96*(w-int64_t(cv[i].pos[1]))-(192-OVERLAP)*w)/(96*fB)
                                 :int64_t(cv[i].pos[1])+sy*(w*(192-OVERLAP)/96);
       cv[i].pos[0]=int32_t(x);cv[i].pos[1]=int32_t(y);
       if(w<=0){allL=allR=allT=allB=false;seen=true;continue;}
       allL&=x<-w; allR&=x>w; allB&=y<-w; allT&=y>w;
       // Only what the margin shows: the slice's columns (rows) within the margin, a few more for edge marking.
       // Screen x = (x / w + 1) 128, screen y = (1 - y / w) 96.
-      if(sx<0)seen|=x*128>=int64_t(256-OVERLAP-mx-4-128)*w;
-      else if(sx>0)seen|=x*128<=int64_t(OVERLAP+mx+4-128)*w;
-      else if(sy<0)seen|=y*96<=int64_t(96-(192-OVERLAP-myT-4))*w;
-      else seen|=y*96>=int64_t(96-std::min(191,(OVERLAP+sliceB())/fB+4))*w;
+      // (a corner's: within both)
+      const bool inX=sx<0?x*128>=int64_t(256-OVERLAP-mx-4-128)*w:sx>0?x*128<=int64_t(OVERLAP+mx+4-128)*w:true;
+      const bool inY=sy<0?y*96<=int64_t(96-(192-OVERLAP-myT-4))*w:sy>0?y*96>=int64_t(96-std::min(191,(OVERLAP+sliceB())/fB+4))*w:true;
+      seen|=inX&&inY;
     }
     if(allL||allR||allT||allB||!seen)continue;
     slices[k]->wide_add(g,cv,n,facing);
   }
 }
 // A slice is drawn once it has had a swap (one started mid-game - the phone turned, ZOOM - has no lists before)
-bool swapped[4];
-void swap(ds::gpu::Gpu3D& g,void*){for(int k=0;k<4;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}}
+bool swapped[8];
+void swap(ds::gpu::Gpu3D& g,void*){for(int k=0;k<8;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}}
 // A frame DSperate won't draw (frame skip, FF's frames between two shown) draws no slices either.
-void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(int k=0;k<4;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);}
+void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(int k=0;k<8;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);}
 
 void stop(){
   if(nds){auto& g=nds->gpu3d;const auto w=g.wide.watch;void* wu=g.wide.watch_user;g.wide=ds::gpu::Gpu3D::WideHooks{};g.wide.watch=w;g.wide.watch_user=wu;}
@@ -284,7 +294,11 @@ void stop(){
 }
 void start(){
   if(!nds||(mx<=0&&my<=0))return;
-  for(int k=0;k<4;++k){swapped[k]=false;if((k<2?mx:k==2?myT:myB)>0)slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);}
+  for(int k=0;k<8;++k){
+    swapped[k]=false;
+    const bool want=k<2?mx>0:k==2?myT>0:k==3?myB>0:corners&&mx>0&&(SY[k]<0?myT>0:myB>0);
+    if(want)slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);
+  }
   auto& g=nds->gpu3d;
   g.wide.submit=on_submit;g.wide.swap=swap;g.wide.latched=latched;g.wide.user=nullptr;
   g.wide.box[0]=g.wide.box[1]=mx?mx+4:0;
@@ -349,8 +363,10 @@ uint32_t shade(uint32_t c,uint16_t mb){
 bool ready(int k){return slices[k]&&slices[k]->wide_ready();}
 // The slice's pixel at screen pixel (x, y) (DS pixels, the screen's (0, 0) at its top left).
 uint32_t at(int k,int x,int y){
-  const int px=std::clamp(x-SX[k]*(256-OVERLAP),0,255);
-  const int py=std::clamp(k==3?(y-(192-OVERLAP))/fB:y-SY[k]*(192-OVERLAP),0,191);
+  // (a slice's own outer pixels - where the DS outlines the 3D it cuts, a dark line where two slices meet - its next
+  // ones in)
+  const int px=std::clamp(x-SX[k]*(256-OVERLAP),1,254);
+  const int py=std::clamp(SY[k]>0?(y-(192-OVERLAP))/fB:y-SY[k]*(192-OVERLAP),1,190);
   return slices[k]->wide_line(py)[px];
 }
 }
@@ -490,11 +506,15 @@ void emit(const uint32_t* px,bool field3D){
       const unsigned ramp=std::max(1u,span*2/5);
       const unsigned f=from>=ramp?256:256*from/ramp;
       for(unsigned X=0;X<W;++X){
-        const int x=int(X/2)-mx;   // the screen's column (ZOOM OUT: past it, a corner no slice draws: dark)
-        if(x<0||x>=256){row[X]=0;continue;}
-        const uint32_t c=at(k,x,y);
+        const int x=int(X/2)-mx;   // the screen's column (ZOOM OUT: past it, a corner's slice, or dark)
+        int kk=k;
+        if(x<0||x>=256){
+          kk=(k==2?4:6)+(x>=256);
+          if(!ready(kk)){row[X]=0;continue;}
+        }
+        const uint32_t c=at(kk,x,y);
         uint32_t o=drawn(c)?shade(c,mb):0;
-        if(k==2&&!drawn(c)&&x<columns&&y<topEdge[x]&&topColour[x]){
+        if(kk==2&&!drawn(c)&&x<columns&&y<topEdge[x]&&topColour[x]){
           const int gone=topEdge[x]-y;   // rows past the last drawn one
           if(gone<FOG){
             const uint32_t e=topColour[x];
@@ -2447,7 +2467,8 @@ RETRO_API void retro_pd_ds_layout(int small){
 }
 /* Capsule's ZOOM: below 0, the frame zoomed out (wide::zoom: 1.25 a step, to 1.75); 0 and up, as the panel asks */
 RETRO_API void retro_pd_zoom(int step){
-  const double z=step<0?std::min(1.0+0.25*(-step),1.75):1.0;
+  // (a computer, its corners drawn too: further, to 2.25)
+  const double z=step<0?std::min(1.0+0.25*(-step),pd_ds::wide::corners?2.25:1.75):1.0;
   pd_ds::wide::zoom=z;   // (the next frame's read_panel)
 }
 RETRO_API void retro_pd_hud_hidden(int hidden){pd_ds::hudHidden=hidden!=0;if(hidden)pd_ds::wide::hudW=pd_ds::wide::hudH=0;}
