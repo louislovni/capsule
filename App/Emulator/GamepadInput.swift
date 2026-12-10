@@ -93,7 +93,9 @@ final class GamepadInput: ObservableObject {
         if pad.buttonMenu.isPressed { keys |= PadKey.start }
         if pad.buttonOptions?.isPressed == true { keys |= PadKey.select }
 
-        let speedDown = pad.rightThumbstickButton?.isPressed == true
+        // the right stick's click: R3 (a GBA game's ZOOM OUT in EXPAND, the bridge's); the left one's: the speed
+        if pad.rightThumbstickButton?.isPressed == true { keys |= 1 << 15 }
+        let speedDown = pad.leftThumbstickButton?.isPressed == true
         if speedDown && !speedWasDown {
             onSpeed?()
         }

@@ -432,7 +432,7 @@ $("playFloat").onclick = async () => {
 // L / R, Entrée Start, Retour Select, F Y (quick menu), Tab X (the assistant: the core asks for it), 1 / 2 L2 / R2,
 // Espace fast-forward (held), F2 / F4 save / load the state.
 const game = (() => {
-  const KEY = { B: 1, Y: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, A: 256, X: 512, L: 1024, R: 2048, L2: 4096, R2: 8192 };
+  const KEY = { B: 1, Y: 2, SELECT: 4, START: 8, UP: 16, DOWN: 32, LEFT: 64, RIGHT: 128, A: 256, X: 512, L: 1024, R: 2048, L2: 4096, R2: 8192, L3: 16384, R3: 32768 };
   // always there: the arrows, the pad's Entrée, 1 / 2
   const BY_CODE = {
     ArrowUp: KEY.UP, ArrowDown: KEY.DOWN, ArrowLeft: KEY.LEFT, ArrowRight: KEY.RIGHT,
@@ -465,7 +465,8 @@ const game = (() => {
   }
   const downByCode = {}; // what each physical key pressed (its letter may read otherwise as it's let go, Maj)
   // a standard pad: bottom A, right B, left Y, top X, the shoulders and triggers, Back / Start, the cross
-  const PAD = [KEY.A, KEY.B, KEY.Y, KEY.X, KEY.L, KEY.R, KEY.L2, KEY.R2, KEY.SELECT, KEY.START, 0, 0, KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT];
+  // (the right stick's click: R3 - a GBA game's ZOOM OUT in EXPAND, the bridge's)
+  const PAD = [KEY.A, KEY.B, KEY.Y, KEY.X, KEY.L, KEY.R, KEY.L2, KEY.R2, KEY.SELECT, KEY.START, 0, KEY.R3, KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT];
   // WebGL 2 when it can (screenfx.js: the look, the weather and the night's lights), else the frames as they are
   let canvas = document.createElement("canvas");
   const fx = window.makeScreenFx ? makeScreenFx(canvas) : null;
@@ -1037,7 +1038,7 @@ const game = (() => {
   // the pad as Windows reads it ("x ...": XInput's buttons, triggers and sticks), with the page's own
   let nativePad = null, nativeSeen = false;
   const XBTN = [[0x1, KEY.UP], [0x2, KEY.DOWN], [0x4, KEY.LEFT], [0x8, KEY.RIGHT], [0x10, KEY.START], [0x20, KEY.SELECT],
-    [0x100, KEY.L], [0x200, KEY.R], [0x1000, KEY.A], [0x2000, KEY.B], [0x4000, KEY.Y], [0x8000, KEY.X]];
+    [0x80, KEY.R3], [0x100, KEY.L], [0x200, KEY.R], [0x1000, KEY.A], [0x2000, KEY.B], [0x4000, KEY.Y], [0x8000, KEY.X]];
   let padLogs = 0;
   function pads() {
     let k = 0;
@@ -1061,7 +1062,8 @@ const game = (() => {
         }
         if (is3DS()) { // another controller: its first axes (often its cross) the circle pad, and the cross too
           sticks[0] = stronger(sticks[0], [dead(x), dead(y)]);
-        }
+        } else if (p.mapping === "standard") // the right stick: LOOK AROUND (a GBA game in EXPAND)
+          sticks[1] = stronger(sticks[1], [dead(p.axes[2] || 0), dead(p.axes[3] || 0)]);
         if (x < -0.5) k |= KEY.LEFT;
         if (x > 0.5) k |= KEY.RIGHT;
         if (y < -0.5) k |= KEY.UP;
@@ -1083,6 +1085,7 @@ const game = (() => {
         if (x > 0.5) k |= KEY.RIGHT;
         if (y < -0.5) k |= KEY.UP;
         if (y > 0.5) k |= KEY.DOWN;
+        sticks[1] = stronger(sticks[1], [dead(rx / 32767), dead(-ry / 32767)]); // LOOK AROUND
       }
     }
     padStick = sticks;

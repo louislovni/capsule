@@ -941,6 +941,13 @@ static int zoomStep; /* Capsule's ZOOM (retro_pd_zoom): the canvas a whole panel
  * size. A fade keeps what was there before it: the battle's opening swirl is still the map's, a fade out of a menu still
  * the menu's. */
 static bool zoomStartMenu; /* the START menu is up (zoom_tick): at its normal size, like the other menus */
+static int zoom_now(void);
+/* The free field (not a battle, nor a menu over it): where ZOOM and LOOK AROUND apply */
+static bool zoom_now_field(void) {
+  const int scene = pk_wide_scene();
+  return snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
+         (scene == PK_WIDE_SCENE_FIELD || (scene == PK_WIDE_SCENE_TEXT && !zoomStartMenu));
+}
 static int zoom_now(void) {
   static int last;
   const int scene = pk_wide_scene();
@@ -983,6 +990,21 @@ static void wide_window(int aspect, unsigned fw, unsigned fh, unsigned *w, unsig
   *h = y - ((y - fh) & 1);
 }
 
+/* Capsule's LOOK AROUND (retro_pd_look: the right stick): the EXPAND window moved off the player, up to a third of it
+ * each way, on the free field only (a menu, a battle, a dialogue bring it back); eased in and out. */
+static int lookX, lookY;     /* the stick, -32767..32767 */
+static double lookCurX, lookCurY;
+static void look_step(int* dx, int* dy) {
+  const bool field = zoom_now_field();
+  const double tx = field ? lookX / 32767.0 * (double)wideW / 3 : 0, ty = field ? lookY / 32767.0 * (double)wideH / 3 : 0;
+  lookCurX += (tx - lookCurX) * 0.18;
+  lookCurY += (ty - lookCurY) * 0.18;
+  if (lookCurX > -0.5 && lookCurX < 0.5 && tx == 0) lookCurX = 0;
+  if (lookCurY > -0.5 && lookCurY < 0.5 && ty == 0) lookCurY = 0;
+  *dx = (int)(lookCurX >= 0 ? lookCurX + 0.5 : lookCurX - 0.5);
+  *dy = (int)(lookCurY >= 0 ? lookCurY + 0.5 : lookCurY - 0.5);
+}
+
 static bool rewinding;   // the frontend is rewinding: the camera stays where the aspect put it (no AUTO ZOOM IN on the odd frames)
 /* The window for this frame, in the game frame's pixels (and wideW x wideH set). */
 static struct PkWideView wide_rect(unsigned fw, unsigned fh) {
@@ -990,7 +1012,9 @@ static struct PkWideView wide_rect(unsigned fw, unsigned fh) {
   int aspect = settings.aspect == PD_ASPECT_ZOOM_OUT && settings.autoZoom && last != PK_WIDE_SCENE_FIELD && !rewinding
                    ? PD_ASPECT_EXPAND : settings.aspect;
   wide_window(aspect, fw, fh, &wideW, &wideH);
-  return (struct PkWideView){((int)fw - (int)wideW) / 2, ((int)fh - (int)wideH) / 2, (int)wideW, (int)wideH};
+  int dx = 0, dy = 0;
+  look_step(&dx, &dy);
+  return (struct PkWideView){((int)fw - (int)wideW) / 2 + dx, ((int)fh - (int)wideH) / 2 + dy, (int)wideW, (int)wideH};
 }
 
 #ifdef PD_WIDECHECK
@@ -1592,6 +1616,12 @@ RETRO_API void retro_pd_hud_hidden(int hidden) { hudHidden = hidden != 0; }
 /* Capsule's ZOOM: EXPAND's picture whole scales bigger (+1: less of the map) or smaller (-1, -2: more of it); 0 = as
  * EXPAND has it. Never smaller than the game's own picture. */
 RETRO_API void retro_pd_zoom(int step) { zoomStep = step < -3 ? -3 : step > 2 ? 2 : step; }
+/* Capsule's LOOK AROUND: the right stick (-32767..32767 each way, y down), EXPAND's window moved with it */
+RETRO_API void retro_pd_look(int x, int y) {
+  const int dead = 6000;
+  lookX = x > dead || x < -dead ? x : 0;
+  lookY = y > dead || y < -dead ? y : 0;
+}
 
 static void hud_press(int id);
 /* The app's own HUD buttons: 1 = the game's PC (as the HUD's PC button). 1 = started, 0 = not here. */

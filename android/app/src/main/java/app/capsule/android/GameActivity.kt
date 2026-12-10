@@ -134,6 +134,7 @@ class GameActivity : ComponentActivity() {
         KeyEvent.KEYCODE_BUTTON_R2 -> Native.KEY_R2
         KeyEvent.KEYCODE_BUTTON_START -> Native.KEY_START
         KeyEvent.KEYCODE_BUTTON_SELECT -> Native.KEY_SELECT
+        KeyEvent.KEYCODE_BUTTON_THUMBR -> Native.KEY_R3
         KeyEvent.KEYCODE_DPAD_UP -> Native.KEY_UP
         KeyEvent.KEYCODE_DPAD_DOWN -> Native.KEY_DOWN
         KeyEvent.KEYCODE_DPAD_LEFT -> Native.KEY_LEFT
@@ -176,6 +177,7 @@ class GameActivity : ComponentActivity() {
             session.setAnalog(0, x, y)
             session.setAnalog(1, axis(MotionEvent.AXIS_Z), axis(MotionEvent.AXIS_RZ))
         } else {
+            session.setAnalog(1, axis(MotionEvent.AXIS_Z), axis(MotionEvent.AXIS_RZ)) // LOOK AROUND (EXPAND)
             if (x < -0.5f) k = k or Native.KEY_LEFT
             if (x > 0.5f) k = k or Native.KEY_RIGHT
             if (y < -0.5f) k = k or Native.KEY_UP

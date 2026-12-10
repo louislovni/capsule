@@ -22,6 +22,7 @@ object Native {
     const val KEY_L2 = 1 shl 12 // a 3DS's ZL
     const val KEY_R2 = 1 shl 13 // a 3DS's ZR
     const val KEY_L3 = 1 shl 14 // a 3DS game on one screen: the other one
+    const val KEY_R3 = 1 shl 15 // the right stick's click: a GBA game's ZOOM OUT in EXPAND (the bridge's)
 
     @JvmStatic external fun create(core: String, rom: String, save: String, data: String, panel: String): Long
     @JvmStatic external fun lastError(): String

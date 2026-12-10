@@ -63,6 +63,8 @@ struct LRCore {
 	bool hw;
 	bool vk; /* drawn with Vulkan (lr_vk.c): the 3DS core on iOS */
 	bool azahar; /* the 3DS core: one screen at a time, a battle's panel (lr_3ds_screen.c) */
+	int userZoom;      /* the apps' ZOOM (lr_zoom) */
+	bool stickZoomOut; /* the right stick clicked (R3): EXPAND zoomed out more, until clicked again */
 	uint32_t lastKeys;
 	struct retro_hw_render_callback hwRender;
 };
@@ -124,6 +126,7 @@ typedef struct {
 	void (*pd_hud_hidden)(int);              /* the core's HUD off: the app draws its own */
 	void (*pd_ds_layout)(int);               /* a DS game's screens: one, or the touch screen small */
 	void (*pd_zoom)(int);                    /* EXPAND's picture whole scales bigger or smaller */
+	void (*pd_look)(int, int);               /* LOOK AROUND: EXPAND's window moved by the right stick */
 	void (*pd_difficulty)(int);              /* DIFFICULTÉ: the trainers' teams stronger (0, 1, 2) */
 	int (*pd_action)(int);                   /* the app's HUD buttons (1: the game's PC) */
 	void (*pd_weather_cart)(const char*);   /* MÉTÉO DS's HeartGold / SoulSilver cart, NULL elsewhere */
@@ -296,6 +299,7 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_hud_hidden = dlsym(h, "retro_pd_hud_hidden");
 	*(void**) &loaded.pd_ds_layout = dlsym(h, "retro_pd_ds_layout");
 	*(void**) &loaded.pd_zoom = dlsym(h, "retro_pd_zoom");
+	*(void**) &loaded.pd_look = dlsym(h, "retro_pd_look");
 	*(void**) &loaded.pd_difficulty = dlsym(h, "retro_pd_difficulty");
 	*(void**) &loaded.pd_action = dlsym(h, "retro_pd_action");
 	*(void**) &loaded.pd_weather_cart = dlsym(h, "retro_pd_weather_cart");
@@ -1096,6 +1100,8 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	}
 	core->discardAudio = discardAudio;
 	core->hideVideo = hideVideo;
+	/* LOOK AROUND: the right stick moves EXPAND's window (a GBA game) */
+	if (api.pd_look && !core->azahar) api.pd_look(atomic_load(&core->analog[2]), atomic_load(&core->analog[3]));
 	if (core->hw) lr_gl_make_current();
 	const double t0 = now_ms();
 	api.run();
@@ -1109,6 +1115,12 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 }
 
 void lr_set_keys(LRCore* core, uint32_t keys) {
+	if (core && !core->azahar && api.pd_zoom && (keys & (1u << 15)) && !(core->lastKeys & (1u << 15))) {
+		/* the right stick clicked: zoomed out (more of the map), or back */
+		core->stickZoomOut = !core->stickZoomOut;
+		lr_zoom(core, core->userZoom);
+	}
+	if (core && !core->azahar) core->lastKeys = keys;
 	if (core && core->azahar) {
 		/* one screen: L3 shows the other one (the core never sees it) */
 		if ((keys & (1u << 14)) && !(core->lastKeys & (1u << 14)) && lr3ds_screen.single)
@@ -1450,8 +1462,9 @@ void lr_companion_off(LRCore* core, bool off) {
 }
 
 void lr_zoom(LRCore* core, int step) {
-	if (core && api.pd_zoom)
-		api.pd_zoom(step);
+	if (!core) return;
+	core->userZoom = step;
+	if (api.pd_zoom) api.pd_zoom(core->stickZoomOut ? (step > 0 ? 0 : step) - 2 : step);
 }
 
 void lr_difficulty(LRCore* core, int level) {
