@@ -43,6 +43,7 @@ struct LRCore {
 	unsigned audioRate;
 	double fps;
 	bool discardAudio;
+	unsigned pictures3ds; /* the 3DS core's pictures handed (read back) */
 	bool hideVideo; /* a fast-forward frame nobody will see: the core may skip its drawing */
 
 	atomic_uint keys;
@@ -687,7 +688,7 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 			if (lr_vk_read(core->rgba, width, height)) {
 				core->width = width;
 				core->height = height;
-				if (core->azahar) lr3ds_screen_frame(core->rgba, width, height);
+				core->pictures3ds++;
 			}
 		} else if (core->hw && !core->hideVideo) {
 			const double r0 = now_ms();
@@ -695,7 +696,7 @@ static void video_refresh(const void* data, unsigned width, unsigned height, siz
 			perf.read += now_ms() - r0;
 			core->width = width;
 			core->height = height;
-			if (core->azahar) lr3ds_screen_frame(core->rgba, width, height);
+			core->pictures3ds++;
 			/* Now and then, how much of the picture isn't black (a black screen's cause: the core's or the read's). */
 			static unsigned frames;
 			if (frames++ % 600 == 0) {
@@ -1105,7 +1106,18 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	if (core->hw) lr_gl_make_current();
 	const double t0 = now_ms();
 	api.run();
-	if (core->azahar) perf_frame(now_ms() - t0);
+	if (core->azahar) {
+		perf_frame(now_ms() - t0);
+		/* The battle panel's steps go with the frames run, not the pictures: with Vulkan (iOS) the core may hand no new
+		   picture for a while (a still battle menu), and the action then waited for ever ("Capsule s'en occupe"). The
+		   screens are told from the last picture. */
+		lr3ds_screen_frame(core->width && core->height ? core->rgba : NULL, core->width, core->height);
+		static unsigned runs, pics;
+		if (++runs % 600 == 0) {
+			bridge_log("3DS: %u pictures in 600 frames run", core->pictures3ds - pics);
+			pics = core->pictures3ds;
+		}
+	}
 	core->discardAudio = false;
 	core->hideVideo = false;
 	if (core->hw) lr_gl_release(); /* the next frame, or the game's end, may come from another thread */
