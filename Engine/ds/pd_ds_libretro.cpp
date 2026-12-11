@@ -185,7 +185,7 @@ int screen_override=0, cursor_x=128, cursor_y=96;
 int layout=0; // 0 top, 1 bottom, 2 side by side, 3 stacked
 // The frame as the frontend takes it: XRGB8888 as drawn, or (rgb565) converted into pixels.
 bool rgb565=false;
-uint16_t pixels[(512+4*248)*(384+4*184)];   // the wide frame too (EXPAND: wide::OUT_MAX)
+uint16_t pixels[(512+4*248)*(384+6*184)];   // the wide frame too (EXPAND: wide::OUT_MAX)
 uint32_t ui_pixels[341*256],quick_stage[512*384];
 // The frontend's video callback, its time kept out of the frame's work (it may wait for the screen).
 void show(const void* px,unsigned w,unsigned h,size_t pitch){
@@ -269,7 +269,8 @@ std::string panel;
 // asks, the margins grown to fill it (up to the slices' reach) - more of the world round the screen, all smaller.
 double zoom=1,zoomShown=1;   // (set from any thread: read by the frame's read_panel)
 // (margins both across and up and down: ZOOM OUT's)
-constexpr unsigned OUT_MAX=(512+4*MAX_X)*(384+4*MAX_Y);
+// (as tall as ZOOM OUT upright makes it: MAX_Y above, twice that below)
+constexpr unsigned OUT_MAX=(512+4*MAX_X)*(384+6*MAX_Y);
 uint32_t out[OUT_MAX];
 // The HUD over the whole wide frame (DS pixels, 2x on the frame): drawn by present, laid on by emit; 0 = none.
 uint32_t hud[(256+2*MAX_X)*(192+2*MAX_Y)];
