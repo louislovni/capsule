@@ -354,6 +354,36 @@ static FILE* log_file(void) {
 	return file;
 }
 
+static void bridge_log(const char* fmt, ...);
+
+/* An action of the battle panel given up: the picture then, as capture-3ds-1.bmp ... -3.bmp in the data folder (the
+   journal's: Documents/Settings on iOS), for the one reading the journal to see what screen it was. */
+static char dump_dir[1024];
+static void dump_3ds(const uint8_t* rgba, unsigned width, unsigned height) {
+	static unsigned count;
+	if (!dump_dir[0] || !width || !height || count >= 3) return;
+	char path[1100];
+	snprintf(path, sizeof path, "%s/capture-3ds-%u.bmp", dump_dir, ++count);
+	FILE* f = u8_fopen(path, "wb");
+	if (!f) return;
+	const unsigned row = (width * 3 + 3) & ~3u, size = 54 + row * height;
+	uint8_t h[54] = {'B', 'M'};
+	#define PUT32(o, v) (h[o] = (uint8_t) (v), h[o + 1] = (uint8_t) ((v) >> 8), h[o + 2] = (uint8_t) ((v) >> 16), h[o + 3] = (uint8_t) ((v) >> 24))
+	PUT32(2, size); PUT32(10, 54u); PUT32(14, 40u); PUT32(18, width); PUT32(22, height);
+	h[26] = 1; h[28] = 24; PUT32(34, row * height);
+	#undef PUT32
+	fwrite(h, 1, sizeof h, f);
+	uint8_t* line = calloc(row, 1);
+	for (unsigned y = height; line && y-- > 0;) { /* (bottom row first) */
+		const uint8_t* p = rgba + (size_t) y * width * 4;
+		for (unsigned x = 0; x < width; x++) line[x * 3] = p[x * 4 + 2], line[x * 3 + 1] = p[x * 4 + 1], line[x * 3 + 2] = p[x * 4];
+		fwrite(line, 1, row, f);
+	}
+	free(line);
+	fclose(f);
+	bridge_log("battle panel: picture written to %s", path);
+}
+
 static void bridge_log(const char* fmt, ...) {
 	FILE* file = log_file();
 	if (!file) return;
@@ -971,6 +1001,8 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 
 	core->azahar = system.library_name && !strncmp(system.library_name, "Azahar", 6);
 	lr3ds_log = bridge_log;
+	snprintf(dump_dir, sizeof dump_dir, "%s", core->dataDir);
+	lr3ds_dump = dump_3ds;
 	lr3ds_screen.bottom = false;
 	lr3ds_screen.action = -1;
 	lr3ds_screen.tapFrames = 0;

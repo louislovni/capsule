@@ -2,10 +2,12 @@
  * Places and colours: Pokémon X / Y's bottom screen (320x240), as Capsule for Windows shows it. */
 #include "lr_3ds_screen.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 void (*lr3ds_log)(const char* fmt, ...);
+void (*lr3ds_dump)(const uint8_t* rgba, unsigned width, unsigned height);
 #define LOG(...) (lr3ds_log ? lr3ds_log(__VA_ARGS__) : (void) 0)
 
 LR3DSScreen lr3ds_screen = {.action = -1, .battleAgo = 0x7FFFFFFF};
@@ -223,6 +225,18 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	if (++s->wait > 180 || ++s->total > 900) {
 		s->failFrames = 180, s->failMenu = s->menu;
 		LOG("battle panel: action %d given up on menu %d (stable %d)", s->action, s->menu, s->stable);
+		if (rgba && lr3ds_screen_scale(width, height)) {
+			/* the bottom screen's points the menus are told by (X / Y's), to see what it showed instead */
+			static const int pts[][2] = {{100, 100}, {200, 115}, {159, 205}, {300, 200}, {290, 220}, {298, 219}, {84, 50}, {30, 20}};
+			char line[400];
+			int n = 0;
+			for (unsigned i = 0; i < sizeof pts / sizeof *pts && n < (int) sizeof line - 40; i++) {
+				const uint8_t* p = at(rgba, width, pts[i][0], pts[i][1]);
+				n += snprintf(line + n, sizeof line - n, " %d,%d=%02X%02X%02X", pts[i][0], pts[i][1], p[0], p[1], p[2]);
+			}
+			LOG("battle panel: the bottom screen then:%s", line);
+			if (lr3ds_dump) lr3ds_dump(rgba, width, height);
+		}
 		done();
 		return;
 	}
