@@ -6,10 +6,16 @@ package main
 
 import (
 	"sync"
+	"syscall"
 	"unsafe"
 )
 
 var (
+	user32                = syscall.NewLazyDLL("user32.dll")
+	procGetWindowLongPtrW = user32.NewProc("GetWindowLongPtrW")
+	procSetWindowLongPtrW = user32.NewProc("SetWindowLongPtrW")
+	procShowWindow        = user32.NewProc("ShowWindow")
+	procSetWindowPos      = user32.NewProc("SetWindowPos")
 	procGetWindowRect     = user32.NewProc("GetWindowRect")
 	procMonitorFromWindow = user32.NewProc("MonitorFromWindow")
 	procGetMonitorInfoW   = user32.NewProc("GetMonitorInfoW")
@@ -17,6 +23,7 @@ var (
 )
 
 const (
+	gwlStyle           = ^uintptr(15) // GWL_STYLE (-16)
 	wsOverlappedWindow = 0x00CF0000
 	swpNoZOrder        = 0x0004
 	swpFrameChanged    = 0x0020
@@ -26,6 +33,8 @@ const (
 	swpShowWindow      = 0x0040
 	monitorNearest     = 2
 )
+
+type rect struct{ left, top, right, bottom int32 }
 
 type monitorInfo struct {
 	size          uint32
