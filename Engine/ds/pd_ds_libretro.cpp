@@ -1017,7 +1017,35 @@ void emit(const uint32_t* px,bool field3D){
         int kk=k;
         if(x<0||x>=256){
           kk=(k==2?4:6)+(x>=256);
-          if(!ready(kk)){row[X]=0;continue;}
+          if(!ready(kk)){
+            // No slice for the corner (a phone: four 3D renders less): what the memory kept there, else the margin
+            // above / below carried on sideways from the screen's edge and fading out, not a black square.
+            const uint32_t mc=memo?seen::at_fill(x,y):0;
+            uint32_t o=0;
+            if(mc)o=shade(mc,mb);
+            else{
+              constexpr int SMEAR=40;   // DS pixels
+              const int gone=x<0?-x:x-255;
+              // (the edge's colours averaged over the rows round it, wider the further out: a soft glow, not streaks)
+              unsigned r=0,g2=0,b=0,n=0;
+              if(gone<SMEAR){
+                const int ex=x<0?0:255,spread=2+gone/3;
+                for(int d=-spread;d<=spread;d+=std::max(1,spread/3)){
+                  const uint32_t e=at(k,ex,y+d);
+                  if(!drawn(e))continue;
+                  r+=(e>>16)&255;g2+=(e>>8)&255;b+=e&255;++n;
+                }
+              }
+              if(n){
+                const uint32_t c2=shade(((r/n)<<16)|((g2/n)<<8)|(b/n),mb);
+                const unsigned g=unsigned(256*(SMEAR-gone)/SMEAR);
+                o=((((c2>>16)&255)*g>>8)<<16)|((((c2>>8)&255)*g>>8)<<8)|((c2&255)*g>>8);
+              }
+            }
+            if(f<256)o=((((o>>16)&255)*f>>8)<<16)|((((o>>8)&255)*f>>8)<<8)|((o&255)*f>>8);
+            row[X]=o;
+            continue;
+          }
         }
         const uint32_t c=at(kk,x,y);
         const uint32_t mm=memo&&!drawn(c)?seen::at_fill(x,y):0;
