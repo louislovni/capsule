@@ -1118,8 +1118,8 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo) {
 	if (core->hw) lr_gl_make_current();
 	const double t0 = now_ms();
 	api.run();
+	perf_frame(now_ms() - t0); /* (every core: the journal's measure of what a change costs) */
 	if (core->azahar) {
-		perf_frame(now_ms() - t0);
 		/* The battle panel's steps go with the frames run, not the pictures: with Vulkan (iOS) the core may hand no new
 		   picture for a while (a still battle menu), and the action then waited for ever ("Capsule s'en occupe"). The
 		   screens are told from the last picture. */

@@ -252,10 +252,16 @@ constexpr int SX[8]={-1,1,0,0,-1,1,-1,1},SY[8]={0,0,-1,1,-1,-1,1,1};
 #ifdef __APPLE__
 #include <TargetConditionals.h>
 #endif
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
+// (an iPhone too, to try: its chips have the room; Android's vary more)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
 bool corners=true;
 #else
 bool corners=false;
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__)) || (defined(__APPLE__) && !TARGET_OS_IPHONE)
+constexpr bool computer=true;    // (ZOOM OUT's furthest: a computer's)
+#else
+constexpr bool computer=false;
 #endif
 std::unique_ptr<ds::gpu::Gpu3D> slices[8];
 std::string panel;
@@ -3002,7 +3008,7 @@ RETRO_API void retro_pd_ds_layout(int small){
 /* Capsule's ZOOM: below 0, the frame zoomed out (wide::zoom: 1.25 a step, to 1.75); 0 and up, as the panel asks */
 RETRO_API void retro_pd_zoom(int step){
   // (a computer, its corners drawn too: further, to 2.25)
-  const double z=step<0?std::min(1.0+0.25*(-step),pd_ds::wide::corners?2.25:1.75):1.0;
+  const double z=step<0?std::min(1.0+0.25*(-step),pd_ds::wide::computer?2.25:1.75):1.0;
   pd_ds::wide::zoom=z;   // (the next frame's read_panel)
 }
 // LOOK AROUND: the right stick (libretro's -32767..32767, + right / down), each frame.
