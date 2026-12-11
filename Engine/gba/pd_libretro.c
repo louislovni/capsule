@@ -200,7 +200,7 @@ static bool env_wrap(unsigned cmd, void *data) {
 }
 
 /* ---- the frame: the canvas the frontend sees, and where the game and the overlays are drawn ---- */
-#define CANVAS_MAX_W 640
+#define CANVAS_MAX_W 800 // Capsule: 640 upstream; ZOOM OUT on a wide panel goes as far as EXPAND does (PK_WIDE_MAX_VIEW_W)
 #define BATTLE_MAX_W 1024 // BATTLE SPRITES: a battle's canvas, the game drawn 2x to 4x so the pictures keep their pixels
 #define CANVAS_MAX_H 1024 // Capsule: 480 upstream; a phone held upright shows EXPAND's map down its whole height, under
                           // its controls too
@@ -1179,6 +1179,10 @@ static void canvas_for(int fw, int fh, int kind, int *w, int *h) {
     x = x * capH / y;
     y = capH;
   }
+  if (zoom_now() && x > CANVAS_MAX_W) { // ... and at its widest
+    y = y * CANVAS_MAX_W / x;
+    x = CANVAS_MAX_W;
+  }
   *w = x < fw ? fw : x > CANVAS_MAX_W ? CANVAS_MAX_W : x;
   const int maxH = kind == CANVAS_MENU ? MENU_MAX_H : CANVAS_MAX_H;
   *h = y < fh ? fh : y > maxH ? maxH : y;
@@ -1615,7 +1619,7 @@ RETRO_API void retro_pd_companion_off(int off) {
 RETRO_API void retro_pd_hud_hidden(int hidden) { hudHidden = hidden != 0; }
 /* Capsule's ZOOM: EXPAND's picture whole scales bigger (+1: less of the map) or smaller (-1, -2: more of it); 0 = as
  * EXPAND has it. Never smaller than the game's own picture. */
-RETRO_API void retro_pd_zoom(int step) { zoomStep = step < -3 ? -3 : step > 2 ? 2 : step; }
+RETRO_API void retro_pd_zoom(int step) { zoomStep = step < -5 ? -5 : step > 2 ? 2 : step; }
 /* Capsule's LOOK AROUND: the right stick (-32767..32767 each way, y down), EXPAND's window moved with it */
 RETRO_API void retro_pd_look(int x, int y) {
   const int dead = 6000;

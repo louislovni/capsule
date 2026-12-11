@@ -174,9 +174,10 @@ void main() {
   float night = uc.x, flash = uc.y, cave = uc.z, outdoors = uc.w;
   vec3 color;
   if (look == 1 || look == 4) color = smoothHd(tp);
-  else if (ue.y > 0.5) {
-    // (a 3DS game, at any scale: "sharp bilinear" - each pixel square, only its edges blended over one screen pixel,
-    // none drawn wider than its neighbours as the plain pixels are at an uneven scale)
+  else if (ue.y > 0.5 || abs(min(ua.z / tex.x, ua.w / tex.y) - floor(min(ua.z / tex.x, ua.w / tex.y) + 0.5)) > 0.02) {
+    // (a 3DS game, at any scale, or any picture shown at an uneven scale - a GBA game's widest ZOOM OUT: "sharp
+    // bilinear" - each pixel square, only its edges blended over one screen pixel, none drawn wider than its
+    // neighbours as the plain pixels are at an uneven scale)
     float sc = max(1.0, min(ua.z / tex.x, ua.w / tex.y));
     vec2 t = tp - 0.5;
     vec2 fr = clamp((fract(t) - 0.5) * sc + 0.5, 0.0, 1.0);
