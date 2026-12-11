@@ -615,7 +615,9 @@ struct Foreign {
     struct Tilesets t;
     bool ownPrimary;                 // its primary differs from the current map's too
     uint8_t tiles[1024 * 32];        // 4bpp tiles by tile number (its own ones only)
-    uint16_t pal[16 * 16];
+    uint16_t raw[16 * 16];           // its palettes as the ROM has them
+    uint16_t pal[16 * 16];           // ... as the game shows them now (foreignLook)
+    uint32_t look;                   // the foreignLook they were made with
     uint32_t used;                   // last frame used (the least recent is replaced)
 };
 #define FOREIGN_SLOTS 4
@@ -630,6 +632,60 @@ static void syncSplit(const struct Snap* s) {
 }
 
 static uint32_t foreignFrame;   // drawRegion calls so far: a slot used in this one is never replaced (no reloading per frame)
+
+// What the game does to its palettes before showing them - its weather's darkening (rain, fog), a hack's own day and
+// night - is in palette RAM, not in the ROM's palettes a connected map's own come from: drawn as the ROM has them, a
+// neighbour of another colour (a town under a rainy route came out a different brown, the seam right at the map's
+// edge). So the current map's primary palettes, both in the ROM and in palette RAM, give each channel's change
+// (a straight line through the pairs, as a tint or a fade to a colour is), and the neighbour's palettes take it too.
+static uint8_t foreignLut[3][32];
+static uint32_t foreignLook = 1, foreignLookKey;
+
+static void foreignLookFrom(const struct Snap* s) {
+    int np = C[PK_WIDE_PRIMARY_PALS];
+    if (np <= 0 || np > 16 || !s->primary) return;
+    uint32_t pals = r32(s->primary + 8);
+    if (badRead) return;
+    double sx[3] = {0}, sy[3] = {0}, sxx[3] = {0}, sxy[3] = {0};
+    int n = 0;
+    uint32_t key = 2166136261u;
+    for (int p = 0; p < np; p++)
+        for (int i = 1; i < 16; i++) {
+            uint16_t rom = (uint16_t) r16(pals + 32 * (uint32_t) p + 2 * (uint32_t) i), ram = G->video.palette[p * 16 + i];
+            key = (key ^ ram) * 16777619u;
+            key = (key ^ rom) * 16777619u;
+            for (int c = 0; c < 3; c++) {
+                double x = (rom >> (5 * c)) & 31, y = (ram >> (5 * c)) & 31;
+                sx[c] += x; sy[c] += y; sxx[c] += x * x; sxy[c] += x * y;
+            }
+            n++;
+        }
+    if (badRead || key == foreignLookKey) return;
+    foreignLookKey = key;
+    for (int c = 0; c < 3; c++) {
+        double d = n * sxx[c] - sx[c] * sx[c];
+        double a = d > n ? (n * sxy[c] - sx[c] * sy[c]) / d : 1, b = d > n ? (sy[c] - a * sx[c]) / n : 0;
+        if (a < 0) a = 0, b = sy[c] / n;   // (nothing sensible: the palettes aren't the ROM's at all)
+        for (int v = 0; v < 32; v++) {
+            double o = a * v + b + 0.5;
+            foreignLut[c][v] = (uint8_t) (o < 0 ? 0 : o > 31 ? 31 : o);
+        }
+    }
+    foreignLook++;
+}
+
+static void foreignLookApply(struct Foreign* f) {
+    if (f->look == foreignLook) return;
+    f->look = foreignLook;
+    if (!foreignLookKey) { // (no change known yet: as the ROM has them)
+        memcpy(f->pal, f->raw, sizeof f->pal);
+        return;
+    }
+    for (int i = 0; i < 256; i++) {
+        uint16_t c = f->raw[i];
+        f->pal[i] = (uint16_t) (foreignLut[0][c & 31] | foreignLut[1][(c >> 5) & 31] << 5 | foreignLut[2][(c >> 10) & 31] << 10);
+    }
+}
 
 /** GBA BIOS LZ77 (type 0x10) at `src` into dst (at most `cap` bytes); bytes written, 0 if it isn't one. */
 static uint32_t lz77(uint32_t src, uint8_t* dst, uint32_t cap) {
@@ -691,9 +747,11 @@ static struct Foreign* foreignFor(const struct Snap* s, const struct Conn* k) {
         for (int p = 0; p < 16; p++) {
             uint32_t from = p < np ? k->primary : k->secondary;
             uint32_t pals = r32(from + 8);
-            for (int i = 0; i < 16; i++) f->pal[p * 16 + i] = (uint16_t) r16(pals + 32 * (uint32_t) p + 2 * (uint32_t) i);
+            for (int i = 0; i < 16; i++) f->raw[p * 16 + i] = (uint16_t) r16(pals + 32 * (uint32_t) p + 2 * (uint32_t) i);
         }
+        f->look = 0;
     }
+    foreignLookApply(f);
     f->used = foreignFrame;
     return f;
 }
@@ -2165,6 +2223,7 @@ static void drawRegion(const struct Snap* s, int cx, int cy, int href, int vref,
     int w = x1 - x0, h = y1 - y0;
     PW_MARK(dr0);
     foreignFrame++;
+    foreignLookFrom(s);
     for (int i = 0; i < MAX_CONNS; i++) connForeign[i] = i < s->nconn ? foreignFor(s, &s->conn[i]) : NULL;
     PW_MARK(dr1);
     PW_ADD(4, dr0, dr1);
@@ -5000,6 +5059,7 @@ static void ringRow(uint32_t* to, int wx, int wy, int n) {
 /** The window from the cache: what changed drawn, the rows copied, the sprites over them. */
 static void cacheDraw(const struct Snap* s, const uint32_t* frame, uint32_t* out, struct PkWideView v, int cx, int cy, int enabled, uint32_t alpha, bool copyFrame) {
     foreignFrame++;
+    foreignLookFrom(s);
     for (int i = 0; i < MAX_CONNS; i++) connForeign[i] = i < s->nconn ? foreignFor(s, &s->conn[i]) : NULL;
     useLine(0);
     // Anything that changes every cell starts them over.
