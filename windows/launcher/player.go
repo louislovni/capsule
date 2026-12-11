@@ -164,7 +164,6 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	// The core's HUD drawn in the game's own pixels is far too big on a PC screen: the page has the team, the
 	// assistant, and in Grand écran a small HUD of its own (play.js).
 	core.hudHidden(true)
-	core.companionOff() // Capsule's assistant (the page's) in place of PokeDaisy's companion, as on the phones
 	statePath := filepath.Join(dir, "states", file+".ss")
 	defer func() {
 		core.flushSave()

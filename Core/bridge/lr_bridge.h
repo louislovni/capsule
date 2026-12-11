@@ -135,13 +135,7 @@ void lr_coop_battle_in(LRCore* core, int type, const uint8_t* bytes, size_t leng
 int lr_coop_battle_out(LRCore* core, int* type, uint8_t* out, int capacity);
 void lr_coop_battle_link(LRCore* core, bool connected);
 
-/* The companion DOCKED (PokeDaisy's GBA core): its menus (PARTY, DEX, MAP, BAG, GUIDE, SETTINGS) drawn into a canvas of
- * their own for a panel of the frontend's, while the game runs on and shows. All on the emulation thread.
- * lr_dock: the canvas's size in companion pixels (320 x 240 to 640 x 480), 0 x 0 = none. lr_dock_open: opens or closes
- * it (the game's keys are the companion's while open). lr_dock_is_open: it can close itself (B on its first page) and open
- * from the HUD. lr_dock_pixels: 0xRRGGBB, valid until the next frame; serial moves when they're drawn again.
- * lr_dock_touch: the finger, in the canvas's pixels, down while held. */
-/* PokeDaisy's companion in this language ("fr"; "en" or NULL = English): its menus, words and guide. */
+/* The core's menus in this language ("fr"; "en" or NULL = English): the HUD's and the quick menu's words. */
 void lr_set_language(LRCore* core, const char* code);
 
 /* The scene the frontend's weather and light effects follow, after a frame (PokeDaisy's GBA core): [0] the map's weather
@@ -170,8 +164,6 @@ int lr_assist_map(LRCore* core, uint32_t* out, int cap, int* w, int* h);
  * itemsLeft, missing}). Its length (more than cap - 1: the size needed); 0 = no place there; -1 = none (no map, a core
  * or a game without it). Emulation thread, between two frames. */
 int lr_assist_zone(LRCore* core, int x, int y, char* out, int cap);
-/* PokeDaisy's own companion off: X, the HUD's parts and the quick menu's row ask for the app's assistant instead. */
-void lr_companion_off(LRCore* core, bool off);
 /* What the core asked the assistant to open (1, once): tab 0 team (+ slot), 1 the place's wild creature, 2 the bag,
  * 3 the map. Emulation thread. */
 int lr_assist_request(LRCore* core, int* tab, int* slot);
@@ -213,12 +205,6 @@ void lr_ff_sprites(LRCore* core, bool on);
 void lr_ff_audio(LRCore* core);
 int lr_lights(const LRCore* core, float* out, int max);
 
-bool lr_dock_available(const LRCore* core);
-void lr_dock(LRCore* core, int width, int height);
-void lr_dock_open(LRCore* core, bool open);
-bool lr_dock_is_open(const LRCore* core);
-const uint32_t* lr_dock_pixels(const LRCore* core, int* width, int* height, unsigned* serial);
-void lr_dock_touch(LRCore* core, int x, int y, bool down);
 
 #ifdef __cplusplus
 }

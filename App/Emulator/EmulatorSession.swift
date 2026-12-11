@@ -68,12 +68,6 @@ final class EmulatorSession: ObservableObject {
     /// What PokeDaisy made of the game when it loaded (shown once, then kept in the menu).
     @Published private(set) var companionInfo: String?
     @Published private(set) var companionSupported = true
-    /// PokeDaisy's menus (ÉQUIPE, DEX, CARTE, SAC, GUIDE, réglages) can open in the panel over the controls (its GBA core).
-    @Published private(set) var dockAvailable = false
-    /// The panel is open (asked by the handle, or opened / closed by the core itself: a HUD tap, B on its first page).
-    @Published private(set) var dockOpen = false
-    /// The layer the panel's pixels go to. Set by the panel's view.
-    weak var dockLayer: CALayer?
 
     /// Sideways or upright: the GBA core lays its picture out for the matching panel.
     private(set) var landscape = false
@@ -245,15 +239,11 @@ final class EmulatorSession: ObservableObject {
         // PokeDaisy's menus in French on a French phone (English otherwise).
         let french = Locale.preferredLanguages.first?.hasPrefix("fr") ?? false
         lr_set_language(created, french ? "fr" : "en")
-        // Capsule's assistant in place of PokeDaisy's companion: X, the HUD's parts and the quick menu ask for it
-        // (lr_assist_request), so there's no dock for PokeDaisy's panel any more.
-        lr_companion_off(created, true)
+        // X, the HUD's parts and the quick menu open Capsule's assistant (lr_assist_request).
         // Capsule's own HUD (CapsuleHud: the team, the map, the buttons) in place of the core's.
         capsuleHudOnThread = UserDefaults.standard.object(forKey: AssistData.hudKey) as? Bool ?? true
         lr_hud_hidden(created, capsuleHudOnThread)
         lr_zoom(created, Int32(UserDefaults.standard.integer(forKey: Self.zoomKey)))
-        dockAvailable = false
-        dockAvailableOnThread = false
         if BattleSprites.enabled, let cart = BattleSprites.cartURL() {
             lr_battle_sprites(created, cart.path)
         }
@@ -473,49 +463,6 @@ final class EmulatorSession: ObservableObject {
         }
     }
 
-    // MARK: - The panel (main thread)
-
-    /// Its canvas: 320 companion pixels across, as tall as the panel's shape asks (240 to 480).
-    static func dockCanvas(for points: CGSize) -> (width: Int32, height: Int32) {
-        guard points.width > 1, points.height > 1 else { return (320, 360) }
-        let height = Int32((320 * points.height / points.width).rounded())
-        return (320, min(max(height, 240), 480))
-    }
-
-    private var dockSize: (width: Int32, height: Int32) = (320, 360)
-
-    /// The panel's size in points: its canvas follows.
-    func setDockSize(_ points: CGSize) {
-        let size = Self.dockCanvas(for: points)
-        guard size != dockSize else { return }
-        dockSize = size
-        perform { core in
-            lr_dock(core, size.width, size.height)
-        }
-    }
-
-    /// Opens or closes the panel.
-    func setDock(open: Bool) {
-        guard dockAvailable, open != dockOpen else { return }
-        dockOpen = open
-        let size = dockSize
-        perform { [weak self] core in
-            lr_dock(core, size.width, size.height)
-            lr_dock_open(core, open)
-            self?.dockAsked = open
-        }
-    }
-
-    /// The finger on the panel, 0...1 on both axes, down while held.
-    func dockTouch(_ point: CGPoint, down: Bool) {
-        let size = dockSize
-        let x = Int32((point.x * CGFloat(size.width)).rounded(.down))
-        let y = Int32((point.y * CGFloat(size.height)).rounded(.down))
-        perform { core in
-            lr_dock_touch(core, x, y, down)
-        }
-    }
-
     /// BATTLE SPRITES switched in the menu: the DS cart's pictures from now, or the game's own.
     /// ZOOM DE L'IMAGE: whole scales more (+) or fewer (-) than the picture fills the screen (a GBA game).
     static let zoomKey = "pictureZoom"
@@ -667,9 +614,6 @@ final class EmulatorSession: ObservableObject {
             }
             coopWasLinked = coop
             present(core)
-            if dockAvailableOnThread {
-                presentDock(core)
-            }
             var reqTab: Int32 = 0, reqSlot: Int32 = 0
             if lr_assist_request(core, &reqTab, &reqSlot) == 1 {
                 let request = (tab: Int(reqTab), slot: Int(reqSlot))
@@ -726,58 +670,6 @@ final class EmulatorSession: ObservableObject {
         }
         lr_destroy(core) // writes the battery save
         finished.signal()
-    }
-
-    // MARK: - The panel (the emulation thread)
-
-    private var dockAvailableOnThread = false
-    /// What the thread last asked or saw: the core opening or closing it by itself is told to the main thread.
-    private var dockAsked = false
-    private var dockSerial: UInt32 = 0
-    private let dockColorSpace = CGColorSpaceCreateDeviceRGB()
-
-    private func presentDock(_ core: OpaquePointer) {
-        let open = lr_dock_is_open(core)
-        if open != dockAsked {
-            dockAsked = open
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self, self.dockOpen != open else { return }
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.84)) {
-                    self.dockOpen = open
-                }
-            }
-        }
-        guard open else { return }
-        var width: Int32 = 0, height: Int32 = 0, serial: UInt32 = 0
-        guard let pixels = lr_dock_pixels(core, &width, &height, &serial), width > 0, height > 0, serial != dockSerial else {
-            return
-        }
-        dockSerial = serial
-        let data = Data(bytes: pixels, count: Int(width) * Int(height) * 4)
-        guard let provider = CGDataProvider(data: data as CFData),
-              let image = CGImage(
-                  width: Int(width),
-                  height: Int(height),
-                  bitsPerComponent: 8,
-                  bitsPerPixel: 32,
-                  bytesPerRow: Int(width) * 4,
-                  space: dockColorSpace,
-                  // 0x00RRGGBB words, little-endian: B, G, R, unused.
-                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-                  provider: provider,
-                  decode: nil,
-                  shouldInterpolate: false,
-                  intent: .defaultIntent
-              ) else {
-            return
-        }
-        DispatchQueue.main.async { [weak self] in
-            guard let layer = self?.dockLayer else { return }
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            layer.contents = image
-            CATransaction.commit()
-        }
     }
 
     // MARK: - Co-op (the emulation thread)

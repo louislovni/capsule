@@ -57,7 +57,6 @@ object Native {
     @JvmStatic external fun events(core: Long): String?
     @JvmStatic external fun eventGive(core: Long, id: Int): Int
     /** PokeDaisy's companion off: X, the HUD and the quick menu ask for the assistant instead. */
-    @JvmStatic external fun companionOff(core: Long, off: Boolean)
     /** The core's HUD hidden: the app draws its own (team, map, buttons). */
     @JvmStatic external fun hudHidden(core: Long, hidden: Boolean)
     @JvmStatic external fun zoom(core: Long, step: Int)

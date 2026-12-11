@@ -1,11 +1,11 @@
-// GPL-3.0. Reuse app-owned map data and cartridge artwork across the Map and HUD.
+// GPL-3.0. The cartridge's map for the HUD's minimap and Capsule's assistant (its places).
 #include "map_view.h"
 #include "data_gen.h"
 #include "companion_style.h"
 #include <string_view>
 #include <algorithm>
 extern "C" {
-#include "pd_ui.h"
+#include "pd_canvas.h"
 }
 
 namespace {
@@ -52,20 +52,6 @@ DsMapPosition ds_map_cursor_max(DsGame game){
   return {29,29};
 }
 
-std::vector<DsMapPlace> ds_map_places(const DsCompanion& s){
-  std::vector<DsMapPlace> places;
-  const auto bounds=ds_map_cursor_max(s.game);
-  for(int y=0;y<=bounds.y;++y)for(int x=0;x<=bounds.x;++x){
-    const std::string_view name=map_label(s,x,y);
-    if(name.empty())continue;
-    const auto same=[&](const DsMapPlace& place){return name==place.name;};
-    if(std::none_of(places.begin(),places.end(),same))places.push_back({{x,y},name.data()});
-  }
-  std::sort(places.begin(),places.end(),[](const auto& a,const auto& b){
-    return std::string_view(a.name)<std::string_view(b.name);
-  });
-  return places;
-}
 
 DsMapPosition ds_map_position(const DsCompanion& s){
   using namespace pd_ds_data;
@@ -82,44 +68,7 @@ DsMapPosition ds_map_position(const DsCompanion& s){
   return {s.mapX*8+4,s.mapY*8+4};
 }
 
-static void map_actions(pd_canvas* c,pd_map_viewport view,int selected){
-  const int y=view.y+20, right=view.x+view.w-4;
-  const char* labels[]={"PLACES","ME"};
-  const int widths[]={pd_text_width(labels[0])+16,pd_text_width(labels[1])+16};
-  for(int i=0;i<2;++i){
-    const int x=right-widths[1]-(i?0:widths[0]+4), w=widths[i];
-    pd_title_box(c,x,y,w,22,selected==i?PD_ROW_SELECTED:PD_TITLE_FILL);
-    if(selected==i)pd_fill(c,x+3,y+18,w-6,2,PD_VALUE);
-    pd_text(c,x+8,pd_text_y(y,22),labels[i],selected==i?PD_VALUE:PD_TITLE_TEXT,PD_TITLE_SHADOW);
-  }
-}
 
-void ds_map_view(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int mapX,int mapY,int action){
-  ds_companion_backdrop(c,s.game,PD_TAB_MAP);
-  if(!has_art(art)){pd_ui_map_view(c,nullptr);return;}
-  auto pixels=art.background;
-  pd_canvas page;pd_canvas_init(&page,art.width,art.height,pixels.data());
-  const auto player=ds_map_position(s);
-  if(player.x>=0&&player.y>=0)map_head(&page,s,art,player.x,player.y);
-  const char* label=map_label(s,mapX,mapY);
-  if(!*label&&mapX==s.mapX&&mapY==s.mapY)label=ds_place(s.map,s.game);
-  const bool platinum=s.game==DsGame::Platinum;
-  const int tile=platinum?pd_ds_data::mapTile:8;
-  const int x=mapX<0?-1:mapX*tile+(platinum?int(pd_ds_data::mapOriginX):0);
-  const int y=mapY<0?-1:mapY*tile+(platinum?int(pd_ds_data::mapOriginY):0);
-  if(!art.cursor.empty()&&x>=0&&y>=0){
-    const int side=ds_unova(s.game)?32:16;
-    const int cx=mapX==s.mapX&&mapY==s.mapY&&player.x>=0?player.x:x+tile/2;
-    const int cy=mapX==s.mapX&&mapY==s.mapY&&player.y>=0?player.y:y+tile/2;
-    for(int row=0;row<side;++row)for(int col=0;col<side;++col){
-      const auto p=art.cursor[row*side+col];
-      if(p>>24)pd_fill(&page,cx-side/2+col,cy-side/2+row,1,1,p&0xffffff);
-    }
-  }
-  pd_map_source source{pixels.data(),art.width,art.height,*label?label:"No location",
-    art.cursor.empty()?x:-1,art.cursor.empty()?y:-1,tile,tile};
-  map_actions(c,pd_ui_map_view(c,&source),action);
-}
 
 void ds_draw_minimap(pd_canvas* c,const DsCompanion& s,const DsMapArt& art,int x,int y,int w,int h){
   const auto player=ds_map_position(s);

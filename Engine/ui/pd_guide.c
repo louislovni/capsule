@@ -1,3 +1,5 @@
+// The wild monsters where the player stands (the HUD's WILD, Capsule's assistant): read from the cart's own tables
+// (GBA), or Crystal's / Gen 1's. The old companion's GUIDE pages, its areas and bosses, are gone with it.
 #include "pd_gb.h"
 #include "pd_guide.h"
 #include "pd_gb_world.h"
@@ -8,190 +10,21 @@
 
 #include "pd_dex.h"
 #include "pd_games.h"
-#include "pd_gb.h"
 #include "pd_tables.h"
+
+static uint16_t u16(const uint8_t* p) {
+    return (uint16_t)(p[0] | p[1] << 8);
+}
+static uint32_t u32(const uint8_t* p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
 
 #define TRAINER_STRIDE 0x28
 #define MAX_HEADERS 512
 
-static uint16_t u16(const uint8_t* p) {
-    return (uint16_t) (p[0] | p[1] << 8);
-}
-
-static uint32_t u32(const uint8_t* p) {
-    return (uint32_t) p[0] | (uint32_t) p[1] << 8 | (uint32_t) p[2] << 16 | (uint32_t) p[3] << 24;
-}
-
-const struct pd_guide* pd_guide_for(const struct pd_game* g) {
-    switch (g->guide) {
-    case PD_GUIDE_FIRERED: return &pd_guide_firered;
-    case PD_GUIDE_LEAFGREEN: return &pd_guide_leafgreen;
-    case PD_GUIDE_EMERALD: return &pd_guide_emerald;
-    case PD_GUIDE_RUBY: return &pd_guide_ruby;
-    case PD_GUIDE_SAPPHIRE: return &pd_guide_sapphire;
-    case PD_GUIDE_EMERALD_LEGACY: return &pd_guide_emerald_legacy;
-    case PD_GUIDE_ROCKET_EDITION: return &pd_guide_rocket_edition;
-    case PD_GUIDE_ASH_GRAY: return &pd_guide_ash_gray;
-    case PD_GUIDE_GS_CHRONICLES: return &pd_guide_gs_chronicles;
-    case PD_GUIDE_RADICAL_RED: return &pd_guide_radical_red;
-    case PD_GUIDE_ORANGE_ISLANDS: return &pd_guide_orange_islands;
-    case PD_GUIDE_ODYSSEY: return &pd_guide_odyssey;
-    case PD_GUIDE_SWORD_SHIELD: return &pd_guide_sword_shield;
-    case PD_GUIDE_UNBOUND: return &pd_guide_unbound;
-    case PD_GUIDE_GAIA: return &pd_guide_gaia;
-    case PD_GUIDE_GHOST_GREY: return &pd_guide_ghost_grey;
-    case PD_GUIDE_CELIA: return &pd_guide_celia;
-    case PD_GUIDE_IMPERIUM: return &pd_guide_imperium;
-    case PD_GUIDE_GB_RED: return &pd_guide_gb_red;
-    case PD_GUIDE_GB_BLUE: return &pd_guide_gb_blue;
-    case PD_GUIDE_GB_YELLOW: return &pd_guide_gb_yellow;
-    case PD_GUIDE_GB_YELLOW_LEGACY: return &pd_guide_gb_yellow_legacy;
-    case PD_GUIDE_GB_CRYSTAL_LEGACY: return &pd_guide_gb_crystal_legacy;
-    case PD_GUIDE_GB_CRYSTAL: return &pd_guide_gb_crystal;
-    case PD_GUIDE_GB_POLISHED: return &pd_guide_gb_polished;
-    case PD_GUIDE_RECHARGED_YELLOW: return &pd_guide_recharged_yellow;
-    case PD_GUIDE_RECHARGED_EMERALD: return &pd_guide_recharged_emerald;
-    case PD_GUIDE_AMETHYST: return &pd_guide_amethyst;
-    case PD_GUIDE_SOULGOLD: return &pd_guide_soulgold;
-    case PD_GUIDE_QUETZAL_V084: return &pd_guide_quetzal_v084;
-    case PD_GUIDE_QUETZAL: return &pd_guide_quetzal;
-    case PD_GUIDE_TMT2: return &pd_guide_tmt2;
-    case PD_GUIDE_SEAGLASS: return &pd_guide_seaglass;
-    case PD_GUIDE_LAZARUS: return &pd_guide_lazarus;
-    case PD_GUIDE_HEART_AND_SOUL: return &pd_guide_heart_and_soul;
-    case PD_GUIDE_GLAZED: return &pd_guide_glazed;
-    case PD_GUIDE_MARIOMON: return &pd_guide_mariomon;
-    case PD_GUIDE_DREAMSTONE: return &pd_guide_dreamstone;
-    case PD_GUIDE_WISHES: return &pd_guide_wishes;
-    case PD_GUIDE_TEAM_ROCKET: return &pd_guide_team_rocket;
-    case PD_GUIDE_ELITE_REDUX: return &pd_guide_elite_redux;
-    case PD_GUIDE_ULTRA_VIOLET: return &pd_guide_ultra_violet;
-    case PD_GUIDE_LETS_GO: return &pd_guide_lets_go;
-    case PD_GUIDE_MONOMYTH: return &pd_guide_monomyth;
-    case PD_GUIDE_AMETHYST_V141: return &pd_guide_amethyst;
-    case PD_GUIDE_RECHARGED_YELLOW_V180:
-    case PD_GUIDE_RECHARGED_YELLOW_V190:
-    case PD_GUIDE_RECHARGED_YELLOW_V194: return &pd_guide_recharged_yellow;
-    case PD_GUIDE_EMERALD_KAIZO: return &pd_guide_emerald; // the app's EMERALD guide, Kaizo's own wild table
-    default: return NULL;
-    }
-}
-
-int pd_quetzal_region(int mapGroup) {
-    return mapGroup >= 34 && mapGroup <= 35 ? 1 : mapGroup >= 36 && mapGroup <= 39 ? 2 : 0;
-}
-
-// The app's quetzalBosses: Hoenn + Johto + Kanto, Johto + Kanto + Hoenn, Kanto + Johto + Hoenn.
-const uint8_t pd_quetzal_order[3][3] = {{0, 1, 2}, {1, 2, 0}, {2, 1, 0}};
-
-const struct pd_area_thing* pd_areas_for(const struct pd_game* g, int* count) {
-    switch (g->guide) {
-    case PD_GUIDE_FIRERED: *count = pd_areas_firered_count; return pd_areas_firered;
-    case PD_GUIDE_LEAFGREEN: *count = pd_areas_leafgreen_count; return pd_areas_leafgreen;
-    case PD_GUIDE_EMERALD: *count = pd_areas_emerald_count; return pd_areas_emerald;
-    case PD_GUIDE_RUBY:
-    case PD_GUIDE_SAPPHIRE: *count = pd_areas_ruby_sapphire_count; return pd_areas_ruby_sapphire;
-    case PD_GUIDE_EMERALD_LEGACY: *count = pd_areas_emerald_legacy_count; return pd_areas_emerald_legacy;
-    case PD_GUIDE_ROCKET_EDITION: *count = pd_areas_rocket_edition_count; return pd_areas_rocket_edition;
-    case PD_GUIDE_ASH_GRAY: *count = pd_areas_ash_gray_count; return pd_areas_ash_gray;
-    case PD_GUIDE_GS_CHRONICLES: *count = pd_areas_gs_chronicles_count; return pd_areas_gs_chronicles;
-    case PD_GUIDE_RADICAL_RED: *count = pd_areas_radical_red_count; return pd_areas_radical_red;
-    case PD_GUIDE_ORANGE_ISLANDS: *count = pd_areas_orange_islands_count; return pd_areas_orange_islands;
-    case PD_GUIDE_ODYSSEY: *count = pd_areas_odyssey_count; return pd_areas_odyssey;
-    case PD_GUIDE_SWORD_SHIELD: *count = pd_areas_sword_shield_count; return pd_areas_sword_shield;
-    case PD_GUIDE_UNBOUND: *count = pd_areas_unbound_count; return pd_areas_unbound;
-    case PD_GUIDE_GAIA: *count = pd_areas_gaia_count; return pd_areas_gaia;
-    case PD_GUIDE_GHOST_GREY: *count = pd_areas_ghost_grey_count; return pd_areas_ghost_grey;
-    case PD_GUIDE_CELIA: *count = pd_areas_celia_count; return pd_areas_celia;
-    case PD_GUIDE_AMETHYST: *count = pd_areas_amethyst_count; return pd_areas_amethyst;
-    case PD_GUIDE_RECHARGED_YELLOW: *count = pd_areas_recharged_yellow_count; return pd_areas_recharged_yellow;
-    case PD_GUIDE_HEART_AND_SOUL: *count = pd_areas_heart_and_soul_count; return pd_areas_heart_and_soul;
-    case PD_GUIDE_ULTRA_VIOLET: *count = pd_areas_ultra_violet_count; return pd_areas_ultra_violet;
-    case PD_GUIDE_LETS_GO: *count = pd_areas_lets_go_count; return pd_areas_lets_go;
-    case PD_GUIDE_AMETHYST_V141: *count = pd_areas_amethyst_v141_count; return pd_areas_amethyst_v141;
-    case PD_GUIDE_RECHARGED_YELLOW_V180: *count = pd_areas_recharged_yellow_v180_count; return pd_areas_recharged_yellow_v180;
-    case PD_GUIDE_RECHARGED_YELLOW_V190: *count = pd_areas_recharged_yellow_v190_count; return pd_areas_recharged_yellow_v190;
-    case PD_GUIDE_RECHARGED_YELLOW_V194: *count = pd_areas_recharged_yellow_v194_count; return pd_areas_recharged_yellow_v194;
-    case PD_GUIDE_EMERALD_KAIZO: *count = pd_areas_emerald_count; return pd_areas_emerald;
-    case PD_GUIDE_GB_YELLOW: *count = pd_areas_gb_yellow_count; return pd_areas_gb_yellow;
-    case PD_GUIDE_GB_YELLOW_LEGACY: *count = pd_areas_gb_yellow_legacy_count; return pd_areas_gb_yellow_legacy;
-    case PD_GUIDE_GB_CRYSTAL_LEGACY: *count = pd_areas_gb_crystal_legacy_count; return pd_areas_gb_crystal_legacy;
-    case PD_GUIDE_GB_RED: *count = pd_areas_gb_red_count; return pd_areas_gb_red;
-    case PD_GUIDE_GB_BLUE: *count = pd_areas_gb_blue_count; return pd_areas_gb_blue;
-    case PD_GUIDE_GB_CRYSTAL: *count = pd_areas_gb_crystal_count; return pd_areas_gb_crystal;
-    default: *count = 0; return NULL;
-    }
-}
-
-static bool caught_species(const struct pd_game* g, const struct pd_snapshot* s, int species) {
-    int nat = pd_dex_national(g, species);
-    return nat && pd_dex_caught(s, nat);
-}
-
-bool pd_guide_has(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_guide_entry* e) {
-    (void) g;
-    switch (e->haveKind) {
-    case PD_HAVE_FLAG: return pd_flag(s, e->have[0]);
-    case PD_HAVE_ITEM: return pd_bag_has(s, e->have[0]);
-    case PD_HAVE_CAUGHT:
-        for (int i = 0; i < 3; i++) {
-            if (e->have[i] && pd_dex_caught(s, e->have[i])) return true;
-        }
-        return false;
-    default: return false;
-    }
-}
-
-void pd_area_key(const char* name, char* out, int len) {
-    int n = 0;
-    for (const unsigned char* p = (const unsigned char*) name; *p && n + 1 < len; p++) {
-        if (p[0] == 0xC3 && (p[1] == 0xA9 || p[1] == 0x89)) { // é / É
-            out[n++] = 'E';
-            p++;
-        } else if (isalnum(*p)) {
-            out[n++] = (char) toupper(*p);
-        }
-    }
-    out[n] = 0;
-}
-
-bool pd_entry_in_area(const struct pd_guide_entry* e, const char* key) {
-    if (!e->areas || !*key) return false;
-    size_t kl = strlen(key);
-    for (const char* p = e->areas; *p;) {
-        const char* end = strchr(p, '|');
-        size_t l = end ? (size_t) (end - p) : strlen(p);
-        if (l == kl && !strncmp(p, key, l)) return true;
-        if (!end) break;
-        p = end + 1;
-    }
-    return false;
-}
-
-bool pd_area_done(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_area_thing* t) {
-    if (t->flag) return pd_flag(s, t->flag);
-    if (t->kind == PD_AREA_GIFT && t->id >= 259) return pd_bag_has(s, t->id);
-    if (t->kind == PD_AREA_KEY) return pd_bag_has(s, t->id);
-    if (t->kind == PD_AREA_MON) return caught_species(g, s, t->id);
-    return false;
-}
-
-// The trainer's record (GuideRom.party): its id's top bits pick an alternate table, an empty record there falls back
-// to the main one. A config without the layout fields reads retail's struct Trainer.
 static int tr_stride(const struct pd_config* c) { return c->trainerStride ? c->trainerStride : TRAINER_STRIDE; }
-static int tr_size_off(const struct pd_config* c) { return c->trainerStride ? c->trainerSizeOff : 0x20; }
-static int tr_party_off(const struct pd_config* c) { return c->trainerStride ? c->trainerPartyOff : 0x24; }
 
-static const uint8_t* trainer_record(const struct pd_game* g, int id) {
-    const struct pd_config* c = g->cfg;
-    int stride = tr_stride(c), local = id & 0xFFFF, table = id >> 16;
-    if (table >= 1 && table <= 3 && c->altTrainers[table - 1]) {
-        const uint8_t* r = pd_rom_at(g, c->altTrainers[table - 1] + (uint32_t) local * stride, (size_t) stride);
-        if (r && (r[0] || u32(r + tr_party_off(c)))) return r;
-    }
-    return pd_rom_at(g, c->trainers + (uint32_t) local * stride, (size_t) stride);
-}
-
+// The cart's tables are where its config says: the probe trainer's name read where it should be.
 bool pd_guide_rom_ok(const struct pd_game* g) {
     const struct pd_config* cfg = g->cfg;
     if (cfg && cfg->gb) return cfg->gb->teams != NULL || pd_gbw_for(g);  // a Game Boy guide's teams are embedded, nothing to probe
@@ -210,162 +43,6 @@ bool pd_guide_rom_ok(const struct pd_game* g) {
     char decoded[64];
     pd_gen3_text(name, len, decoded, sizeof(decoded));
     return !strcmp(decoded, cfg->probeName);
-}
-
-bool pd_boss_done(const struct pd_boss* b, const struct pd_snapshot* s) {
-    if (b->doneFlag && pd_flag(s, b->doneFlag)) return true;
-    for (const uint16_t* f = b->doneAny; f && *f; f++)
-        if (pd_flag(s, *f)) return true;
-    if (b->doneAll && b->doneAll[0]) {
-        bool all = true;
-        for (const uint16_t* f = b->doneAll; *f && all; f++) all = pd_flag(s, *f);
-        if (all) return true;
-    }
-    return b->doneVar && s->flagsOk && pd_var(s, b->doneVar) >= b->doneVarMin;
-}
-
-const struct pd_variant* pd_boss_variants(const struct pd_guide* gd, const struct pd_boss* b, const struct pd_snapshot* s) {
-    if (!b->pickLabels) return b->variants;
-    static struct pd_variant picked[9];
-    uint32_t id = (uint32_t) pd_boss_trainer(gd, b, s) & 0xFFFF;
-    int n = 0;
-    for (; b->pickLabels[n] && n < 8; n++) picked[n] = (struct pd_variant) {b->pickLabels[n], id | (uint32_t) n << 16};
-    picked[n] = (struct pd_variant) {NULL, 0};
-    return picked;
-}
-
-int pd_boss_order(const struct pd_guide* gd, const struct pd_snapshot* s, int* out, int max) {
-    int n = 0;
-    if (!gd->regionOf) {
-        for (int b = 0; b < gd->bossCount && n < max; b++) out[n++] = b;
-        return n;
-    }
-    int here = gd->regionOf(s->posOk ? s->mapGroup : -1);
-    for (int r = 0; r < 3; r++)
-        for (int b = 0; b < gd->bossCount && n < max; b++)
-            if (gd->bosses[b].region == gd->regionOrder[here][r]) out[n++] = b;
-    return n;
-}
-
-int pd_boss_trainer(const struct pd_guide* gd, const struct pd_boss* b, const struct pd_snapshot* s) {
-    if (b->kind == PD_BOSS_TEAMVAR) {  // the champion's team byte picks the team; none matching = the first
-        int v = pd_var(s, 0x4000);
-        for (const uint16_t* p = b->alts; p && p[0]; p += 2)
-            if (p[0] == v) return p[1];
-        return b->a;
-    }
-    if (b->kind == PD_BOSS_BY_FLAGS) {
-        for (const uint16_t* p = b->alts; p && p[0]; p += 2)
-            if (pd_flag(s, p[0])) return p[1];
-        return b->a;
-    }
-    if (b->kind == PD_BOSS_BY_COUNT) {
-        int n = 0;
-        for (const uint16_t* p = b->alts; p && p[0]; p++) n += pd_flag(s, p[0]);
-        return (int) b->countTeams[n];
-    }
-    if (b->kind == PD_BOSS_VAR_IS) return pd_var(s, b->addVar) == b->addMax ? b->b : b->a;
-    if (b->kind == PD_BOSS_VAR_ADD) {
-        int v = pd_var(s, b->addVar);
-        return b->a + (v < 0 ? 0 : v > b->addMax ? b->addMax : v);
-    }
-    int id = b->kind == PD_BOSS_FIXED ? b->a : pd_flag(s, gd->leagueRematchFlag) ? b->b : b->a;
-    if (b->kind == PD_BOSS_CHAMPION) {
-        // The rival answers the starter: CHARMANDER (2) -> +0, SQUIRTLE (1) -> +1, else +2.
-        int starter = pd_var(s, gd->starterVar);
-        id += starter == 2 ? 0 : starter == 1 ? 1 : 2;
-    }
-    return id;
-}
-
-// The last four distinct moves the species learns up to level.
-static void default_moves(const struct pd_game* g,int species,int level,int* moves){
-    memset(moves,0,4*sizeof(int));
-    struct pd_level_move learn[64];
-    const int count=pd_level_moves(g,species,learn,64);
-    int n=0;
-    for(int i=0;i<count && learn[i].level<=level;i++){
-        const int move=learn[i].move;
-        bool dup = false;
-        for (int k = 0; k < n; k++) dup |= moves[k] == move;
-        if (dup) continue;
-        if (n == 4) {
-            memmove(moves, moves + 1, 3 * sizeof(int));
-            moves[3] = move;
-        } else {
-            moves[n++] = move;
-        }
-    }
-}
-
-int pd_trainer_team(const struct pd_game* g, int trainer, struct pd_team_mon* out) {
-    if (g->cfg->gb) {  // a Game Boy guide's embedded teams, by index
-        const struct pd_gb_team* t = g->cfg->gb->teams;
-        for (int i = 0; t && t[i].n && i <= trainer; i++) {
-            if (i != trainer) continue;
-            for (int m = 0; m < t[i].n; m++) {
-                const struct pd_gb_mon* src = &t[i].mons[m];
-                out[m] = (struct pd_team_mon) { src->species, src->level, src->item, { src->moves[0], src->moves[1], src->moves[2], src->moves[3] } };
-            }
-            return t[i].n;
-        }
-        return 0;
-    }
-    const uint8_t* t = trainer_record(g, trainer);
-    if (!t) return 0;
-    const struct pd_config* cfg = g->cfg;
-    bool hard = cfg->trainerStride && cfg->trainerHardPartyOff >= 0 && (trainer >> 16) == 1;
-    int flags = t[0], size = t[tr_size_off(cfg)];
-    if (cfg->trainerStride && cfg->trainerHardPartyOff >= 0) size = hard ? size >> 4 : size & 0x0F;
-    if (size < 1 || size > PD_TEAM_MAX) return 0;
-    uint32_t partyPtr = u32(t + (hard ? cfg->trainerHardPartyOff : tr_party_off(cfg)));
-    if (cfg->trainerMonStride) {  // a hack's own TrainerMon (Emerald Legacy's 0x2C), whatever the flags
-        const uint8_t* party = pd_rom_at(g, partyPtr, (size_t) (size * cfg->trainerMonStride));
-        if (!party) return 0;
-        for (int i = 0; i < size; i++) {
-            const uint8_t* m = party + i * cfg->trainerMonStride;
-            struct pd_team_mon* o = &out[i];
-            memset(o, 0, sizeof(*o));
-            o->level = m[cfg->trainerMonLevelOff];
-            o->species = u16(m + cfg->trainerMonSpeciesOff);
-            o->item = u16(m + cfg->trainerMonItemOff);
-            bool any = false;
-            for (int k = 0; k < 4; k++) any |= (o->moves[k] = u16(m + cfg->trainerMonMovesOff + k * 2)) != 0;
-            if (!any) default_moves(g, o->species, o->level, o->moves);  // none = the level-up moves
-        }
-        return size;
-    }
-    bool customMoves = flags & 1, heldItem = flags & 2;
-    int stride = customMoves ? 16 : 8;
-    const uint8_t* party = pd_rom_at(g, partyPtr, (size_t) (size * stride));
-    if (!party) return 0;
-    for (int i = 0; i < size; i++) {
-        const uint8_t* m = party + i * stride;
-        struct pd_team_mon* o = &out[i];
-        memset(o, 0, sizeof(*o));
-        o->level = m[2];
-        o->species = u16(m + 4);
-        if (heldItem) o->item = u16(m + 6);
-        if (customMoves) {
-            int off = heldItem ? 8 : 6;
-            for (int k = 0; k < 4; k++) o->moves[k] = u16(m + off + k * 2);
-        } else {
-            default_moves(g, o->species, o->level, o->moves);
-        }
-    }
-    return size;
-}
-
-void pd_species_types(const struct pd_game* g, int species, int* t1, int* t2) {
-    *t1 = *t2 = 255;
-    if (g->cfg && g->cfg->gb) {
-        pd_species_type_pair(g, species, t1, t2);
-        return;
-    }
-    const uint8_t* b = g->cfg ? pd_rom_at(g, g->cfg->speciesInfo + (uint32_t) species * 28, 28) : NULL;
-    if (!b) return;
-    *t1 = b[6];
-    *t2 = b[7];
 }
 
 // --- wild encounters ---
@@ -585,13 +262,4 @@ const char* pd_wild_method_name(int method) {
         "GRASS / CAVE", "SURFING", "ROCK SMASH", "OLD ROD", "GOOD ROD", "SUPER ROD", "HEADBUTT", "HEADBUTT (RARE TREES)",
     };
     return method >= 0 && method < PD_WILD_METHODS ? NAMES[method] : "";
-}
-
-// Whether an area entry is the player's area: its section, or (Gen 1, whose areas are grouped by town map name) a section
-// of the same name.
-bool pd_area_here(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_area_thing* t) {
-    if (t->mapsec == s->mapsec) return true;
-    if (!g->cfg || !g->cfg->gb || g->cfg->gb->gen != 1) return false;
-    const char* here = pd_mapsec_name(g, s->mapsec);
-    return *here && !strcmp(here, pd_mapsec_name(g, t->mapsec));
 }

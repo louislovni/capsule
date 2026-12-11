@@ -32,15 +32,12 @@
 #undef retro_set_audio_sample_batch
 #include "companion.h"
 #include "items_gen.h"
-#include "companion_ui.h"
+#include "ds_settings.h"
 #include "battle_strip.h"
 #include "layout.h"
 #include "party_view.h"
-#include "bag_view.h"
-#include "dex_view.h"
 #include "map_view.h"
 #include "guide_view.h"
-#include "browser.h"
 #include "data_gen.h"
 #include "assist_fr_gen.h"
 #include "pk_nds_field.h"
@@ -131,16 +128,12 @@ HudLayerKey hudLayerKey;
 hud_hits hudLayerHits{};
 bool hudLayerValid=false;
 void clear_hud_focus(){hudHits.n=0;hudCursor=-1;hudConsumed=0;hudLayerValid=false;}
-bool supported=false, companion=false, quickOpen=false, swallowMenuInput=false;
-// Capsule: PokeDaisy's companion off (retro_pd_companion_off): what would open it asks the frontend for its own instead
+bool supported=false, quickOpen=false, swallowMenuInput=false;
+// Capsule's assistant (the app's own) is what X, a HUD part and the quick menu's row open: the frontend is asked for it
 // (retro_pd_assist_request: tab 0 team + slot, 1 the place's wild monster, 2 the bag, 3 the map).
-bool companionOff=false, hudHidden=false; // hudHidden: the app draws its own HUD (retro_pd_hud_hidden)
+bool hudHidden=false; // the app draws its own HUD (retro_pd_hud_hidden)
 int assistReqTab=-1, assistReqSlot=0;
-bool assist_instead(int tab,int slot){
-  if(!companionOff)return false;
-  assistReqTab=tab;assistReqSlot=slot;companion=false;
-  return true;
-}
+void assist_open(int tab,int slot){assistReqTab=tab;assistReqSlot=slot;}
 int quickSelected=0,companionHold=0;
 struct FlyDestination { int x,y; const char* name; int header=0; };
 enum class FlyStage { Idle, Menu, Party, Member, Move, Town, Release };
@@ -161,7 +154,7 @@ const char* flyWhy=nullptr;
 constexpr size_t shortcutCapacity=6;
 bool stageReady=false;
 uint32_t quick_pixels[341*256];
-DsCompanionUi shell;
+DsSettings shell;   // the DS core's settings (ds_settings.cpp)
 DsScenePolicy scene;
 DsBattleStrip battleStrip;
 DsBattleTap battleTap;
@@ -1132,7 +1125,7 @@ void clear_battle() {
 }
 bool wants_strip() {
   return game && battleStyle && shell.battleStrip && shell.layout==DS_ONE && !screen_override &&
-    !manualTouch && !companion && !quickOpen;
+    !manualTouch && !quickOpen;
 }
 DsBattleView battle_view(int bits) {
   if(!wants_strip() || (buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)))return {};
@@ -1167,10 +1160,9 @@ void clear() {
   clear_hud_focus();
   stageReady=false;
   pk_nds_field_set_rates(nullptr,0);
-  shell.dexArt={};shell.dexPage={};shell.dexCachedSpecies=0;
   clear_battle();
   flyJob={};flyPicker=heldQuickConfirm=false;flyDestinations.clear();
-  supported=companion=quickOpen=select_used=select_pulse=false;quickSelected=0; game=nullptr; snapshot={};map={};icons.clear();hudItemIcons.clear();repelFull=0;
+  supported=quickOpen=select_used=select_pulse=false;quickSelected=0; game=nullptr; snapshot={};map={};icons.clear();hudItemIcons.clear();repelFull=0;
   companionHold=0;
   battleStyle=nullptr;
   companionGame=DsGame::Unsupported;
@@ -1219,15 +1211,9 @@ void refresh() {
   // decrypts a record in place. Keep the last coherent snapshot.
   if(next.valid||companionGame==DsGame::Platinum){
     snapshot=std::move(next);
-    shell.guideLoadedPage=-1;
-    pd_ui_guide_reset(&shell.frame);
   }
   ds_map_update(map,snapshot);
   hudLayerValid=false;
-}
-void refresh_battle_companion(){
-  ds_read_battle_companion(game,read32,nds->bus.main_ram.get(),nds->bus.main_ram_size(),snapshot,shell.battle);
-  shell.update_battle();
 }
 void choose_layout() {
   int bits=game?pk_nds_field_state(game,read32,nullptr,0):0;
@@ -1336,13 +1322,6 @@ void choose_layout() {
 bool pip_inset(const DsArrangement& a){
   return !a.floating&&!a.modal&&a.top.x==0&&a.top.y==0&&a.top.w==512&&a.top.h==384&&
          a.touch.x==378&&a.touch.y==280&&a.touch.w==122&&a.touch.h==92;
-}
-void draw_companion() {
-  presentedField=false;
-  pd_canvas c;pd_canvas_init(&c,341,256,ui_pixels);
-  shell.draw(&c,snapshot,companionGame!=DsGame::Unsupported,map,icons);
-  geometry(341,256);
-  submit(ui_pixels,341,256);
 }
 constexpr int repelItems[]={79,76,77};
 int repelChoices[3],repelCount=0,repelSelected=0;
@@ -1884,7 +1863,6 @@ void present(const void* data,unsigned,unsigned,size_t) {
   if(ownSkip && runStart>0)frameWork=perf_now()-runStart-frontendTime;
 }
 void present_frame(const void* data) {
-  if(companion){hudHits.n=0;draw_companion();return;}
   // Refresh composition even when DSperate skipped rasterization: switching
   // screens must still display the latest retained framebuffer.
   (void)data;
@@ -2112,7 +2090,7 @@ int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
     if(id<16 && (hudConsumed&(1u<<id)))return 0;
     if(id==RETRO_DEVICE_ID_JOYPAD_A&&heldQuickConfirm)return 0;
     if(id==RETRO_DEVICE_ID_JOYPAD_SELECT && select_pulse)return 1;
-    if(companion || quickOpen || (buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)))return 0;
+    if(quickOpen || (buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)))return 0;
     if(id<16 && (battleHeld&(1u<<id)))return 0;
     if(id==shell.companion_id() || int(id)==shell.screen_id())return 0;
     if(p==0 && id==RETRO_DEVICE_ID_JOYPAD_B && autoRunThisFrame)return !input(p,d,i,id);
@@ -2152,36 +2130,11 @@ void hud_open_target(int id) {
   if(id==HUD_PC){open_pc();return;}
   refresh();
   if(!snapshot.valid)return;
-  if(id>=HUD_SLOT && id<HUD_SLOT+int(snapshot.party.size())){if(assist_instead(0,id-HUD_SLOT))return;}
-  else if(id==HUD_MAP || id==HUD_MAP_BUTTON){if(assist_instead(3,0))return;}
-  else if(id==HUD_WILD){if(assist_instead(1,0))return;}
-  else if(id==HUD_BALLS || id==HUD_REPEL || id==HUD_BAG){if(assist_instead(2,0))return;}
-  shell.frame.overlay=PD_OVERLAY_NONE;
-  shell.frame.moreOpened=false;
-  shell.summary=shell.details=false;
-  shell.placeRow=shell.mapAction=-1;
-  if(id>=HUD_SLOT && id<HUD_SLOT+int(snapshot.party.size())){
-    shell.frame.tab=PD_TAB_PARTY;
-    shell.selected=id-HUD_SLOT;
-    shell.summary=true;
-    shell.page=shell.learnRow=0;
-  }else if(id==HUD_MAP || id==HUD_MAP_BUTTON){
-    shell.frame.tab=PD_TAB_MAP;
-    shell.mapX=snapshot.mapX;
-    shell.mapY=snapshot.mapY;
-  }else if(id==HUD_WILD){
-    shell.frame.tab=PD_TAB_GUIDE;
-    shell.frame.guidePage=int(GuidePage::Here);
-    shell.guideLoadedPage=-1;
-    pd_ui_guide_reset(&shell.frame);
-  }else if(id==HUD_COMPANION){
-    if(assist_instead(0,0))return;
-    refresh_battle_companion();
-  }else if(id==HUD_BALLS || id==HUD_REPEL || id==HUD_BAG){
-    shell.frame.tab=PD_TAB_BAG;
-    shell.pocket=shell.scroll=0;
-  }else return;
-  companion=true;
+  if(id>=HUD_SLOT && id<HUD_SLOT+int(snapshot.party.size()))assist_open(0,id-HUD_SLOT);
+  else if(id==HUD_MAP || id==HUD_MAP_BUTTON)assist_open(3,0);
+  else if(id==HUD_WILD)assist_open(1,0);
+  else if(id==HUD_BALLS || id==HUD_REPEL || id==HUD_BAG)assist_open(2,0);
+  else if(id==HUD_COMPANION)assist_open(0,0);
 }
 
 void controls() {
@@ -2193,7 +2146,7 @@ void controls() {
   unsigned edge=buttons&~old_buttons;old_buttons=buttons;
   for(unsigned id=RETRO_DEVICE_ID_JOYPAD_UP;id<=RETRO_DEVICE_ID_JOYPAD_RIGHT;++id){
     held_frames[id]=(buttons&(1u<<id))?held_frames[id]+1:0;
-    if((companion || quickOpen || hudCursor>=0) && held_frames[id]>15 && (held_frames[id]-15)%5==0)edge|=1u<<id;
+    if((quickOpen || hudCursor>=0) && held_frames[id]>15 && (held_frames[id]-15)%5==0)edge|=1u<<id;
   }
   auto hit=[&](unsigned id){return !!(edge&(1u<<id));};
   heldQuickConfirm&=!!(buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_A));
@@ -2203,7 +2156,7 @@ void controls() {
     return;
   }
   // CO-OP: A in front of a partner, a trade's box (ds_coop.inc); the game gets none of those keys.
-  if(!companion&&!quickOpen&&hudCursor<0&&coop::keys(edge,field_free())){hudConsumed|=buttons;return;}
+  if(!quickOpen&&hudCursor<0&&coop::keys(edge,field_free())){hudConsumed|=buttons;return;}
   // A tap on the HUD (its party, minimap, bag, PC, WILD, the companion's arrow) opens that part, as on a GBA game.
   {
     const bool down=input(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_PRESSED)!=0;
@@ -2212,7 +2165,7 @@ void controls() {
       const double fy=(input(0,RETRO_DEVICE_POINTER,0,RETRO_DEVICE_ID_POINTER_Y)+32767)*double(wide::outH)/65535;
       const double hx=(fx-hudPlace.x0)/hudPlace.sx,hy=(fy-hudPlace.y0)/hudPlace.sy;
       hudTouchNow=-1;
-      if(!companion && !quickOpen && hudCursor<0)
+      if(!quickOpen && hudCursor<0)
         for(int i=0;i<hudHits.n;++i){
           const auto& a=hudHits.at[i];
           if(hx>=a.x && hx<a.x+a.w && hy>=a.y && hy<a.y+a.h){hudTouchNow=a.id;break;}
@@ -2221,7 +2174,7 @@ void controls() {
     }else if(hudTouchDown && hudTouchId>=0){
       const int id=hudTouchId;
       hudTouchId=-1;
-      if(id==hudTouchNow && !companion && !quickOpen){hudTouchDown=false;hud_open_target(id);return;}
+      if(id==hudTouchNow && !quickOpen){hudTouchDown=false;hud_open_target(id);return;}
     }else hudTouchId=-1;
     hudTouchDown=down;
   }
@@ -2241,7 +2194,7 @@ void controls() {
     }
     return;
   }
-  if(!companion && !quickOpen && hudButton>=0 && hit(hudButton) && hudHits.n &&
+  if(!quickOpen && hudButton>=0 && hit(hudButton) && hudHits.n &&
      !(buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_SELECT)) && field_free()){
     hudCursor=hud_first(&hudHits);
     hudConsumed|=1u<<hudButton;
@@ -2255,7 +2208,7 @@ void controls() {
   const bool companionTap=!companionDown&&companionHold>0;
   if(!companionDown)companionHold=0;
   else if(companionHold>=0)++companionHold;
-  if(!companion && companionHold>0 && (selectDown || (!quickOpen&&companionHold>=24))){
+  if(companionHold>0 && (selectDown || (!quickOpen&&companionHold>=24))){
     quickOpen=!quickOpen;repelPicker=flyPicker=false;select_used=selectDown;quickSelected=0;companionHold=-1;
     if(quickOpen){flyWhy=nullptr;refresh();}
     return;
@@ -2302,20 +2255,13 @@ void controls() {
         hudCursor=hud_first(&hudHits);
         hudConsumed|=buttons;
       }
-      else if(!assist_instead(0,0)){
-        refresh();refresh_battle_companion();companion=true;
-        shell.mapX=snapshot.mapX;shell.mapY=snapshot.mapY;
-      }
+      else assist_open(0,0);
       quickOpen=false;
     }
     return;
   }
-  if(companionTap && assist_instead(0,0)) {
-  }else if(companionTap) {
-    companion=!companion;
-    if(companion){refresh();refresh_battle_companion();shell.mapX=snapshot.mapX;shell.mapY=snapshot.mapY;}
-  }
-  if(!companion) {
+  if(companionTap)assist_open(0,0);
+  {
     if(stylusChord && hit(RETRO_DEVICE_ID_JOYPAD_Y)){
       manualTouch=!manualTouch;screen_override=0;select_used=true;
     }else if(shell.screen_id()>=0 && hit(shell.screen_id())){
@@ -2340,11 +2286,7 @@ void controls() {
         }
       }
     }
-    return;
   }
-  unsigned previous_layout=shell.displayRevision;
-  if(shell.control(edge) && (!shell.frame.moreOpened || !pd_ui_back(&shell.frame)))companion=false;
-  if(shell.displayRevision!=previous_layout){screen_override=0;manualTouch=false;}
 
 }
 }
@@ -2392,7 +2334,6 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
       if(!f.read(reinterpret_cast<char*>(rom.data()),size))rom.clear();}}
   }catch(const std::exception&){rom.clear();rom.shrink_to_fit();
     log(RETRO_LOG_WARN,"Capsule DS: couldn't read the ROM for the companion\n");}
-  DsDexArt dexArt;
   if(rom.size()>=512) {
     // Preserve the existing exact-ROM guard: offsets and art are rev-specific.
     uint8_t hash[20];ds::crypto::sha1(rom.data(),rom.size(),hash);
@@ -2441,7 +2382,6 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
       pd_ds::game=pk_nds_field_game(reinterpret_cast<const char*>(rom.data()+12),rom[30]);
     if(pd_ds::companionGame!=DsGame::Unsupported)pd_ds::map=ds_map_art(rom,pd_ds::companionGame);
     if(pd_ds::companionGame!=DsGame::Unsupported){
-      dexArt=ds_dex_art(rom,pd_ds::companionGame);
       pd_ds::icons=ds_party_icons(rom,pd_ds::companionGame);
       pd_ds::hudItemIcons=ds_hud_item_icons(rom,pd_ds::companionGame);
       ds_battle_set_base_pp(ds_move_base_pp(rom,pd_ds::companionGame));
@@ -2451,10 +2391,9 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
   const auto old_layout=opt("pokedaisy_ds_layout");
   pd_ds::shell.init(dir(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY),
     old_layout=="top"?1:old_layout=="bottom"?2:old_layout=="stacked"?4:0,opt("pokedaisy_ds_hud")=="enabled");
-  pd_ds::shell.set_game(pd_ds::companionGame,pd_ds::soulSilver);
+  pd_ds::shell.set_game(pd_ds::companionGame);
   pd_ds::set_wild_rates();
-  pd_ds::shell.dexArt=std::move(dexArt);
-  log(RETRO_LOG_INFO,"Capsule DS: companion %s\n",pd_ds::companionGame!=DsGame::Unsupported?"enabled":"unavailable for this ROM");
+  log(RETRO_LOG_INFO,"Capsule DS: game data %s\n",pd_ds::companionGame!=DsGame::Unsupported?"found":"unavailable for this ROM");
   pd_ds::wide::panel="?";pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;
   pd_ds::wide::read_panel(true);
   return true;
@@ -2488,7 +2427,7 @@ RETRO_API int retro_pd_coop_focus(){return pd_ds::coop::focus;}
 RETRO_API void retro_reset(){
   pd_ds::wide::seen::clear();
   pd_ds::clear_battle();pd_ds::reset_skip();pd_ds::noticeFrames=0;
-  ds_reset();pd_ds::clear_hud_focus();pd_ds::stageReady=false;pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::companion=pd_ds::quickOpen=false;pd_ds::shell.picker=-1;pd_ds::shell.summary=false;pd_ds::shell.details=false;pd_ds::shell.dexEntry=0;pd_ds::shell.guideLoadedPage=-1;pd_ui_guide_reset(&pd_ds::shell.frame);pd_ds::shell.placeRow=pd_ds::shell.mapAction=-1;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;
+  ds_reset();pd_ds::clear_hud_focus();pd_ds::stageReady=false;pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::quickOpen=false;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;
 }
 RETRO_API bool retro_unserialize(const void* data,size_t n){
   pd_ds::wide::seen::clear();
@@ -2506,8 +2445,8 @@ RETRO_API bool retro_unserialize(const void* data,size_t n){
     if(!dirty)nds->cart->clear_sram_dirty();
     if(sram.data()!=frontendSave)log(RETRO_LOG_WARN,"Capsule DS: the save buffer moved on a state load\n");
   }
-  if(ok){pd_ds::reset_skip();pd_ds::noticeFrames=0;pd_ds::shell.battle={};pd_ds::shell.update_battle();pd_ds::stageReady=false;pd_ds::restoreGrace=4;pd_ds::set_wild_rates();}
-  if(ok){pd_ds::clear_hud_focus();pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::companion=pd_ds::quickOpen=false;pd_ds::shell.picker=-1;pd_ds::shell.summary=false;pd_ds::shell.details=false;pd_ds::shell.dexEntry=0;pd_ds::shell.guideLoadedPage=-1;pd_ui_guide_reset(&pd_ds::shell.frame);pd_ds::shell.placeRow=pd_ds::shell.mapAction=-1;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;}
+  if(ok){pd_ds::reset_skip();pd_ds::noticeFrames=0;pd_ds::stageReady=false;pd_ds::restoreGrace=4;pd_ds::set_wild_rates();}
+  if(ok){pd_ds::clear_hud_focus();pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::quickOpen=false;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;}
   return ok;
 }
 // FF SOUND for the DS games (the Android app's STEADY, pk_nds_music.cpp, on DSperate): fast-forward heard at 1x, the
@@ -3054,7 +2993,6 @@ RETRO_API int retro_pd_action(int action){
   open_pc();
   return 1;
 }
-RETRO_API void retro_pd_companion_off(int off){pd_ds::companionOff=off!=0;if(off)pd_ds::companion=false;}
 // ÉVÉNEMENTS (companion.cpp's ds_events_json / ds_event_give): the GBA core's retro_pd_events / retro_pd_event_give.
 RETRO_API int retro_pd_events(char* out,int cap){
   using namespace pd_ds;
@@ -3293,17 +3231,12 @@ RETRO_API void retro_run(){
   if(pd_ds::tick%30==0||pd_ds::wide::zoom!=pd_ds::wide::zoomShown)pd_ds::wide::read_panel(false);   // the phone turned, ZOOM
   pd_ds::wide::look_step();
   const unsigned previous=pd_ds::old_buttons;
-  const bool menuWasOpen=pd_ds::companion || pd_ds::quickOpen || pd_ds::hudCursor>=0;
+  const bool menuWasOpen=pd_ds::quickOpen || pd_ds::hudCursor>=0;
   pd_ds::controls();
   const int field=pk_nds_field_state(pd_ds::game,pd_ds::read32,nullptr,0);
-  if(pd_ds::shell.frame.battleWasOn && !(field&PK_NDS_FIELD_BATTLE)){
-    pd_ds::shell.battle={};
-    pd_ds::shell.update_battle();
-  }
   pd_ds::update_battle(menuWasOpen?0:pd_ds::buttons&~previous,field);
-  if(pd_ds::companion || pd_ds::quickOpen || pd_ds::hudCursor>=0){
+  if(pd_ds::quickOpen || pd_ds::hudCursor>=0){
     if(pd_ds::quickOpen)pd_ds::draw_quick();
-    else if(pd_ds::companion)pd_ds::draw_companion();
     else pd_ds::present(nullptr,0,0,0);
     static const int16_t silence[548*2]={};audio_batch_cb(silence,547);
   }else {

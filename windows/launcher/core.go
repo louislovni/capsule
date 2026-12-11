@@ -36,9 +36,8 @@ type gameCore interface {
 	assistMap(out []uint32) (w, h int, drawn bool)
 	// assistZone: a place on that map, at its pixel (x, y): its wild monster and items (lr_assist_zone's JSON)
 	assistZone(x, y int, buf []byte) int
-	// companionOff: PokeDaisy's companion off: X, the HUD's parts and the quick menu ask for Capsule's assistant
-	// (assistRequest: 1 = asked, tab 0 team (+ slot), 1 the place's wild creature, 2 the bag, 3 the map).
-	companionOff()
+	// (X, the HUD's parts and the quick menu ask for Capsule's assistant - assistRequest: 1 = asked, tab 0 team (+ slot),
+	// 1 the place's wild creature, 2 the bag, 3 the map.)
 	// hudHidden: the core's own HUD (its team, map and buttons over the picture) off: the page shows its own
 	hudHidden(hidden bool)
 	// dsLayout: a DS game's screens (lr_ds_layout): the touch screen small in the bottom right corner, else one screen

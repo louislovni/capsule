@@ -21,13 +21,11 @@ set_property(TARGET dsperate_core PROPERTY INTERPROCEDURAL_OPTIMIZATION FALSE)
 set(APP ${ROOT}/native/nds)
 # The DS tables (data_gen.h, guide_gen.h) are files in dsdata/: once generated from PokeDaisy's Android app, kept as they are.
 file(GLOB PD_CORE CONFIGURE_DEPENDS ${ROOT}/ui/*.c)
-add_library(pd_ds_presentation STATIC companion_ui.cpp layout.cpp battle_strip.cpp battle_style.cpp ${PD_CORE}
+add_library(pd_ds_presentation STATIC ds_settings.cpp layout.cpp battle_strip.cpp battle_style.cpp ${PD_CORE}
   ${ROOT}/shell/hud.c
   ${ROOT}/shell/quick_menu.c
   ${ROOT}/dsdata/companion.cpp
   ${ROOT}/dsdata/party_view.cpp
-  ${ROOT}/dsdata/bag_view.cpp
-  ${ROOT}/dsdata/dex_view.cpp
   ${ROOT}/dsdata/guide_view.cpp
   ${ROOT}/dsdata/map_art.cpp
   ${ROOT}/dsdata/map_view.cpp

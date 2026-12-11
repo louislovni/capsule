@@ -256,12 +256,6 @@ JNIEXPORT jint JNICALL FN(eventGive)(JNIEnv* env, jclass cls, jlong h, jint id) 
 	return lr_event_give(CORE(h), id);
 }
 
-/* PokeDaisy's companion off (lr_companion_off). */
-JNIEXPORT void JNICALL FN(companionOff)(JNIEnv* env, jclass cls, jlong h, jboolean off) {
-	(void)env, (void)cls;
-	lr_companion_off(CORE(h), off);
-}
-
 /* The core's HUD hidden (lr_hud_hidden): the app draws its own. */
 JNIEXPORT void JNICALL FN(zoom)(JNIEnv* env, jclass cls, jlong h, jint step) {
 	(void)env, (void)cls;

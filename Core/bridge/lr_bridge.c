@@ -109,12 +109,6 @@ typedef struct {
 	void (*pd_coop_battle_in)(int, const uint8_t*, size_t);
 	int (*pd_coop_battle_out)(int*, uint8_t*, int);
 	void (*pd_coop_battle_link)(int);
-	/* The companion docked in the frontend's panel (PokeDaisy's GBA core only; NULL elsewhere): see lr_dock. */
-	void (*pd_dock)(int, int);
-	void (*pd_dock_open)(int);
-	int (*pd_dock_is_open)(void);
-	const uint32_t* (*pd_dock_pixels)(int*, int*, unsigned*);
-	void (*pd_dock_touch)(int, int, int);
 	void (*pd_language)(const char*); /* PokeDaisy's companion language, NULL elsewhere */
 	int (*pd_scene)(int*, int);       /* the weather / light the frontend's effects follow, NULL elsewhere */
 	int (*pd_lights)(float*, int);    /* the night's lights (doors, windows) on the field, NULL elsewhere */
@@ -122,7 +116,6 @@ typedef struct {
 	int (*pd_assist)(char*, int);            /* Capsule's companion: the game's data as JSON (GBA and DS cores) */
 	int (*pd_assist_map)(uint32_t*, int, int*, int*); /* its map: the region map with the player, as pixels */
 	int (*pd_assist_zone)(int, int, char*, int); /* a place on that map: its wild monster and items */
-	void (*pd_companion_off)(int);           /* PokeDaisy's companion off: the app's assistant asked for instead */
 	int (*pd_assist_request)(int*, int*);
 	void (*pd_hud_hidden)(int);              /* the core's HUD off: the app draws its own */
 	void (*pd_ds_layout)(int);               /* a DS game's screens: one, or the touch screen small */
@@ -295,7 +288,6 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_assist = dlsym(h, "retro_pd_assist");
 	*(void**) &loaded.pd_assist_map = dlsym(h, "retro_pd_assist_map");
 	*(void**) &loaded.pd_assist_zone = dlsym(h, "retro_pd_assist_zone");
-	*(void**) &loaded.pd_companion_off = dlsym(h, "retro_pd_companion_off");
 	*(void**) &loaded.pd_assist_request = dlsym(h, "retro_pd_assist_request");
 	*(void**) &loaded.pd_hud_hidden = dlsym(h, "retro_pd_hud_hidden");
 	*(void**) &loaded.pd_ds_layout = dlsym(h, "retro_pd_ds_layout");
@@ -311,18 +303,6 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_ff_sound = dlsym(h, "retro_pd_ff_sound");
 	*(void**) &loaded.pd_ff_sprites = dlsym(h, "retro_pd_ff_sprites");
 	*(void**) &loaded.pd_ff_audio = dlsym(h, "retro_pd_ff_audio");
-	*(void**) &loaded.pd_dock = dlsym(h, "retro_pd_dock");
-	*(void**) &loaded.pd_dock_open = dlsym(h, "retro_pd_dock_open");
-	*(void**) &loaded.pd_dock_is_open = dlsym(h, "retro_pd_dock_is_open");
-	*(void**) &loaded.pd_dock_pixels = dlsym(h, "retro_pd_dock_pixels");
-	*(void**) &loaded.pd_dock_touch = dlsym(h, "retro_pd_dock_touch");
-	if (!loaded.pd_dock || !loaded.pd_dock_open || !loaded.pd_dock_is_open || !loaded.pd_dock_pixels || !loaded.pd_dock_touch) {
-		loaded.pd_dock = NULL;
-		loaded.pd_dock_open = NULL;
-		loaded.pd_dock_is_open = NULL;
-		loaded.pd_dock_pixels = NULL;
-		loaded.pd_dock_touch = NULL;
-	}
 	*(void**) &loaded.pd_coop_available = dlsym(h, "retro_pd_coop_available");
 	*(void**) &loaded.pd_coop_frame = dlsym(h, "retro_pd_coop_frame");
 	*(void**) &loaded.pd_coop_receive = dlsym(h, "retro_pd_coop_receive");
@@ -1394,38 +1374,6 @@ void lr_coop_stop(LRCore* core) {
 	}
 }
 
-bool lr_dock_available(const LRCore* core) {
-	return core && api.pd_dock != NULL;
-}
-
-void lr_dock(LRCore* core, int width, int height) {
-	if (core && api.pd_dock) {
-		api.pd_dock(width, height);
-	}
-}
-
-void lr_dock_open(LRCore* core, bool open) {
-	if (core && api.pd_dock_open) {
-		api.pd_dock_open(open ? 1 : 0);
-	}
-}
-
-bool lr_dock_is_open(const LRCore* core) {
-	return core && api.pd_dock_is_open && api.pd_dock_is_open() != 0;
-}
-
-const uint32_t* lr_dock_pixels(const LRCore* core, int* width, int* height, unsigned* serial) {
-	if (!core || !api.pd_dock_pixels) {
-		return NULL;
-	}
-	return api.pd_dock_pixels(width, height, serial);
-}
-
-void lr_dock_touch(LRCore* core, int x, int y, bool down) {
-	if (core && api.pd_dock_touch) {
-		api.pd_dock_touch(x, y, down ? 1 : 0);
-	}
-}
 
 void lr_set_language(LRCore* core, const char* code) {
 	if (core && api.pd_language) {
@@ -1468,10 +1416,6 @@ int lr_assist(LRCore* core, char* out, int cap) {
 	return api.pd_assist(out, cap);
 }
 
-void lr_companion_off(LRCore* core, bool off) {
-	if (core && api.pd_companion_off)
-		api.pd_companion_off(off ? 1 : 0);
-}
 
 void lr_zoom(LRCore* core, int step) {
 	if (!core) return;

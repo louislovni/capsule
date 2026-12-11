@@ -18,7 +18,7 @@ enum pd_game_kind {
     PD_GAME_GB,       // Gen 1 / Gen 2 (cfg->gb)
 };
 
-// Which GUIDE a game gets (pd_guide_for): its own, or none until it's ported.
+// Which GUIDE a game had (the old companion's, gone): kept in the configs as data.
 enum pd_guide_id {
     PD_GUIDE_NONE = 0,
     PD_GUIDE_FIRERED,

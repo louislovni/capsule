@@ -35,8 +35,8 @@
 #include "pd_map.h"
 #include "pd_romart.h"
 #include "pd_settings.h"
+#include "pd_style.h"
 #include "pd_ui.h"
-#include "pd_ui_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -613,28 +613,15 @@ static int16_t masked_input(unsigned port, unsigned device, unsigned index, unsi
   return maskGame ? 0 : realInput(port, device, index, id);
 }
 
-/* ---- the companion ---- */
-#include "pd_focus.inc"
+/* ---- the layer ---- */
 
 static struct pd_game game;
 static struct pd_settings settings;
-static struct pd_ui ui;
 static struct pd_snapshot snap;
-static struct pd_host_info host;
+static bool hudCapable; // the HUD has a field to go over (pd_load)
 static char settingsPath[1100];
 static char pdDir[1050]; // <save dir>/pokedaisy: settings.ini and FLIGHT AREA's seen maps ("" = none)
-static bool companion, companionWas, haveGame;
-
-/* Capsule's DOCK: the companion drawn in a panel of the frontend's own (its iPhone app's, over the controls) while the
- * game keeps running and showing above it. Off (0) by default: the companion then covers the game as upstream. */
-static int dockW, dockH;
-static uint32_t *dockPx;
-static struct pd_canvas dockCanvas;
-static unsigned dockSerial;
-static bool dockTouchDown, dockTouchWas, dockTouchSeen, dockTouchUp;
-static int dockTX, dockTY;
-#define DOCKED (dockW > 0)
-#define COMPANION_OVER (companion && !DOCKED) /* the companion in the game's canvas */
+static bool haveGame;
 static int frames;
 
 /* the HUD over the overworld (B2) */
@@ -1218,7 +1205,7 @@ static void choose_canvas(void) {
 
 /* Keep GBA Quick Menu on the selected gameplay canvas. Companion has its own layout. */
 static int want_canvas(void) {
-  if (COMPANION_OVER || (quickOpen && !PD_BE_IS_GBA()))
+  if (quickOpen && !PD_BE_IS_GBA())
     return CANVAS_MENU;
   if (settings.aspect == PD_ASPECT_ORIGINAL)
     return PD_BE_IS_GBA() ? CANVAS_EXPAND : CANVAS_ZOOM;
@@ -1238,7 +1225,7 @@ static void canvas_update(bool notify) {
   int w = menuW, h = menuH, scale = 1;
   unsigned fw = gameW ? gameW : (unsigned)baseGW, fh = gameH ? gameH : (unsigned)baseGH;
   // Capsule: a game EXPAND can't rebuild (no wide support) gets its own picture too, not a small one in a big canvas.
-  if (!COMPANION_OVER && fw && fh &&
+  if (fw && fh &&
       (PD_BE_IS_GBA() ? settings.aspect == PD_ASPECT_ORIGINAL || !wideSupported : panelW && !wideSupported)) {
     w = (int)fw;
     h = (int)fh;
@@ -1247,13 +1234,13 @@ static void canvas_update(bool notify) {
   // While the Quick Menu is open, double the game pixels exactly so menu text and icons
   // draw at output resolution. Gameplay stays at 1x: a doubled canvas costs every frame
   // four times the pixels (Brick: 4.5 -> 7.1 ms per shown frame).
-  if (PD_BE_IS_GBA() && !COMPANION_OVER && quickOpen && (w < 320 || h < 240) && w <= CWMAX / 2 && h <= CHMAX / 2) {
+  if (PD_BE_IS_GBA() && quickOpen && (w < 320 || h < 240) && w <= CWMAX / 2 && h <= CHMAX / 2) {
     scale = 2;
     w *= scale;
     h *= scale;
   }
   // BATTLE SPRITES: a battle drawn bigger, a whole scale, so the DS pictures over it stay sharp.
-  if (PD_BE_IS_GBA() && !COMPANION_OVER && !quickOpen && bs_wanted()) {
+  if (PD_BE_IS_GBA() && !quickOpen && bs_wanted()) {
     int k = 4;
     while (k > 1 && (w * k > CWMAX || h * k > CHMAX))
       k--;
@@ -1470,35 +1457,11 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
     ovPixels = calloc((size_t)CWMAX * CHMAX, sizeof *ovPixels);
   if (!ovScratch)
     ovScratch = calloc((size_t)CWMAX * CHMAX, sizeof *ovScratch);
-  pd_ui_init(&ui, &settings);
-  ui.handheldDex = ui.handheldParty = ui.guideController = ui.shoulderTabs = true;
-  if (polishedActions) {
+  if (polishedActions)
     pd_binput_init(&polishedInput, &game, pd_lr_read_memory, NULL, core);
-    ui.battleInput = &polishedInput;
-  }
-  memset(&host, 0, sizeof host);
-  host.hideScreenMode = true;
-  host.hasQuickMenu = true;
-  host.hasButtonRows = true;
-  host.frontendOwnsPlayback = true;
   // The Game Boy games get the HUD where the field scene is known (English Yellow, Crystal: pk_wide_gb), as in the app.
-  host.hasHud = PD_BE_IS_GBA() || wideSupported;
-  host.hasExpand = true;
-  host.fieldSupported = fieldKnown; // AUTO-RUN (the field read tells walking from scripts, battles and bikes)
-  host.hasCoreRows = true; // AUTO-RUN, DARK MODE, RESET SETTINGS
-#ifndef PD_ARMGBA
-  host.hasDayNight = PD_BE_IS_GBA(); // DAY AND NIGHT (pk_wide's tint)
-#endif
-  host.hasFlightArea = freeFlight;
-  host.flightSupported = freeFlight; // FLY STYLE / FLIGHT AREA / FLY ON (SCENIC needs scenic_ok, else classic)
-  host.itemCanUse = polishedActions ? polished_potion : NULL;
-  host.expandGame = wideSupported;
-  host.count = 1;
-  host.labels[0] = "HOST";
-  snprintf(host.values[0], 40, "Capsule");
-  focusId = -1;
-  focus_new_screen();
-  companion = hudFocus = false;
+  hudCapable = PD_BE_IS_GBA() || wideSupported;
+  hudFocus = false;
   haveGame = true;
   return true;
 }
@@ -1525,7 +1488,6 @@ static void layer_jump(void) {
   shortcutBlocked = polishedActions ? held : 0;
   if (polishedActions) {
     pd_binput_init(&polishedInput, &game, pd_lr_read_memory, NULL, core);
-    ui.battleChoosingMove = ui.battleChoosingMon = false;
   }
   gbWildHeld = gbf != NULL; // a state taken while OFF carries the held rates: put back once when ON
 }
@@ -1602,22 +1564,13 @@ static void hud_focus_start(void) {
   hudState.focus = hud_first(&hudHits);
 }
 
-/* Capsule: PokeDaisy's companion off (retro_pd_companion_off). What would open it - X, a HUD part, the quick menu's row -
- * asks the frontend for its own companion instead (retro_pd_assist_request): tab 0 team (slot), 1 the place's wild
- * monster, 2 the bag, 3 the map. */
-static bool companionOff, hudHidden; /* hudHidden: the app draws its own HUD (retro_pd_hud_hidden) */
+/* Capsule's assistant (the app's own) is what X, a HUD part and the quick menu's row open: the frontend is asked for it
+ * (retro_pd_assist_request): tab 0 team (slot), 1 the place's wild monster, 2 the bag, 3 the map. */
+static bool hudHidden; /* the app draws its own HUD (retro_pd_hud_hidden) */
 static int assistReqTab = -1, assistReqSlot;
-static bool assist_instead(int tab, int slot) {
-  if (!companionOff)
-    return false;
+static void assist_open(int tab, int slot) {
   assistReqTab = tab;
   assistReqSlot = slot;
-  return true;
-}
-RETRO_API void retro_pd_companion_off(int off) {
-  companionOff = off != 0;
-  if (companionOff)
-    companion = false;
 }
 RETRO_API void retro_pd_hud_hidden(int hidden) { hudHidden = hidden != 0; }
 /* Capsule's ZOOM: EXPAND's picture whole scales bigger (+1: less of the map) or smaller (-1, -2: more of it); 0 = as
@@ -1650,38 +1603,22 @@ RETRO_API int retro_pd_assist_request(int *tab, int *slot) {
   return 1;
 }
 
-/* What a HUD part does when pressed (the HUD cursor's A, or a tap): its companion tab, or the game's PC. */
+/* What a HUD part does when pressed (the HUD cursor's A, or a tap): the assistant on its tab, or the game's PC. */
 static void hud_press(int id) {
-  if (id != HUD_PC && assist_instead(id >= HUD_SLOT && id < HUD_SLOT + PD_PARTY_SIZE ? 0
-                                     : id == HUD_MAP || id == HUD_MAP_BUTTON ? 3
-                                     : id == HUD_WILD ? 1 : 2,
-                                     id >= HUD_SLOT && id < HUD_SLOT + PD_PARTY_SIZE ? id - HUD_SLOT : 0))
+  if (id != HUD_PC) {
+    assist_open(id >= HUD_SLOT && id < HUD_SLOT + PD_PARTY_SIZE ? 0
+                : id == HUD_MAP || id == HUD_MAP_BUTTON ? 3
+                : id == HUD_WILD ? 1 : 2,
+                id >= HUD_SLOT && id < HUD_SLOT + PD_PARTY_SIZE ? id - HUD_SLOT : 0);
     return;
-  if (id >= HUD_SLOT && id < HUD_SLOT + PD_PARTY_SIZE) {
-    ui.tab = PD_TAB_PARTY;
-    ui.summarySlot = id - HUD_SLOT;
-    ui.summaryLearnRow = 0;
-    ui.summaryLearn = ui.summaryInfo = ui.summaryStats = false;
-  } else if (id == HUD_MAP || id == HUD_MAP_BUTTON) {
-    ui.tab = PD_TAB_MAP;
-    ui.mapPage = -1;
-  } else if (id == HUD_BALLS || id == HUD_REPEL || id == HUD_BAG) {
-    ui.tab = PD_TAB_BAG;
-  } else if (id == HUD_WILD) {
-    ui.tab = PD_TAB_GUIDE;
-    ui.guidePage = 0;
-    pd_ui_guide_reset(&ui);
-  } else if (id == HUD_PC) {
-    if (polishedActions) {
-      shortcutBlocked |= held;
-      polished_open_pc();
-    } else {
-      job = JOB_PC; // the game's own PC, as the quick menu's
-      jobFrames = 0;
-    }
   }
-  if (id != HUD_PC)
-    companion = true;
+  if (polishedActions) {
+    shortcutBlocked |= held;
+    polished_open_pc();
+  } else {
+    job = JOB_PC; // the game's own PC, as the quick menu's
+    jobFrames = 0;
+  }
 }
 
 /* A touch panel's finger (the RG Rotate passes it as the libretro pointer over the whole picture), in canvas pixels:
@@ -1871,48 +1808,6 @@ static void day_night_reset(void) {
   flashAt = -1;
 }
 
-/* The companion, drawn into `canvas` (the game's, or the dock's swapped in). */
-static void companion_draw(void) {
-    pd_ui_update(&ui, &snap);
-    ui.focusId = focusId;
-    host.ffOn = false;
-    host.hasState = false;
-    host.flightReady = freeFlight && fly_flyer(&snap) >= 0; // MAP's TAKE OFF / LAND
-    host.flying = freeFlight && pk_flight_state() != PK_FLIGHT_IDLE;
-    memset(canvas.px, 0, (size_t)canvas.w * canvas.h * sizeof *canvas.px);
-    // Use the Dex's compact font throughout the GBC Companion. Restore the cart font for the in-game HUD.
-    const bool gen2 = game.cfg && game.cfg->gb && game.cfg->gb->gen == 2;
-    const struct pd_glyph *glyphs = NULL;
-    int glyphCount = 0;
-    if (gen2) {
-      pd_font_get(&glyphs, &glyphCount);
-      pd_font_set(NULL, 0);
-    }
-    pd_ui_draw(&ui, &canvas, &game, &snap, &host);
-    if (gen2)
-      pd_font_set(glyphs, glyphCount);
-    map_cursor_sync(&ui, &game, &snap);
-    if (ui.tab != PD_TAB_GUIDE || (ui.overlay != PD_OVERLAY_NONE && ui.overlay != PD_OVERLAY_GUIDE_NOTICE)) {
-      const int focus = focus_after_draw(&ui, focus_resolve(&ui));
-      if (ui.overlay != PD_OVERLAY_NONE ||
-          (ui.tab != PD_TAB_SETTINGS && (ui.tab != PD_TAB_PARTY || ui.summarySlot < 0) &&
-           !(ui.tab == PD_TAB_BAG && ui.bagTabs)))
-        focus_draw(&ui, focus);
-    }
-}
-
-/* Docked: the companion into the dock's canvas, the game's left as drawn. */
-static void dock_draw(void) {
-  if (!dockPx)
-    return;
-  const struct pd_canvas gameCanvas = canvas;
-  canvas = dockCanvas;
-  companion_draw();
-  dockCanvas = canvas;
-  canvas = gameCanvas;
-  dockSerial++;
-}
-
 RETRO_API void retro_run(void) {
   if (!haveGame) {
     mgba_retro_run();
@@ -1946,11 +1841,11 @@ RETRO_API void retro_run(void) {
   touch_poll();
   if (inputRunning || airborne)
     touchDown = touchWas = false;
-  if ((polishedActions || flashCfg) && down(quickBtn) && !quickOpen && !companion)
+  if ((polishedActions || flashCfg) && down(quickBtn) && !quickOpen)
     snapshot(); // FLASH dims on who knows it and the lit flag: read as the menu opens, not up to 30 frames old
   // A tap on the quick menu: a tile (or a FLY / REPEL list row) is picked as A picks it; outside, the list or the menu
   // closes as B. On the field, a tap that starts and ends on one HUD part presses it; the game picture itself does nothing.
-  if (touch_tapped() && quickOpen && !companion) {
+  if (touch_tapped() && quickOpen) {
     const int x = touchX * quick_width() / CW, y = touchY * quick_height() / CH;
     int i = (flyList || repelList) ? quick_list_hit(x, y) : quick_hit(x, y);
     if (i >= 0) {
@@ -1963,7 +1858,7 @@ RETRO_API void retro_run(void) {
       pressedKeys |= 1u << A;
     } else
       pressedKeys |= 1u << B;
-  } else if (touch_tapped() && !quickOpen && !companion && hudShown) {
+  } else if (touch_tapped() && !quickOpen && hudShown) {
     int id = hud_hit_at(touchX0, touchY0);
     if (id >= 0 && id == hud_hit_at(touchX, touchY)) {
       hudFocus = false;
@@ -1971,23 +1866,17 @@ RETRO_API void retro_run(void) {
       hud_press(id);
     }
   }
-  bool wasCompanion = companion;
-  if (down(companionBtn) && !hudFocus && assist_instead(0, 0)) {
-    quickOpen = flyList = repelList = false;
-    flyAsk = 0;
-  } else if (down(companionBtn) && !hudFocus) {
-    companion = !companion;
+  if (down(companionBtn) && !hudFocus) { // the app's assistant
+    assist_open(0, 0);
     quickOpen = flyList = repelList = false;
     flyAsk = 0;
   }
-  if (companionOff)
-    companion = false; /* Capsule's own companion takes its place */
   // The HUD button: the cursor goes onto the HUD, the D-pad moves it, A presses what it is on, B / the button leave.
-  if (hudFocus && (companion || !hudShown)) {
+  if (hudFocus && !hudShown) {
     hudFocus = false;
     hudState.focus = -1;
   }
-  if (hudBtn >= 0 && down(hudBtn) && !companion) {
+  if (hudBtn >= 0 && down(hudBtn)) {
     if (hudFocus || !hudShown || !hudHits.n) {
       if (!hudFocus)
         notice("No HUD on screen");
@@ -2075,12 +1964,10 @@ RETRO_API void retro_run(void) {
   if (quickSel >= quickN)
     quickSel = 0;
   quick_set_grid(settings.quickGrid);
-  if (down(quickBtn) && !companion && !hudFocus && !quickOpen && quickN == 1 &&
-      quick[0].action == QUICK_COMPANION) {
-    // Capsule: a game where the ring would hold the companion alone (Unbound...) opens it straight away.
-    if (!assist_instead(0, 0))
-      companion = true;
-  } else if (down(quickBtn) && !companion && !hudFocus) {
+  if (down(quickBtn) && !hudFocus && !quickOpen && quickN == 1 && quick[0].action == QUICK_COMPANION) {
+    // Capsule: a game where the ring would hold the assistant alone (Unbound...) opens it straight away.
+    assist_open(0, 0);
+  } else if (down(quickBtn) && !hudFocus) {
     quickOpen = !quickOpen;
     flyList = repelList = false;
     flyAsk = 0;
@@ -2192,8 +2079,7 @@ RETRO_API void retro_run(void) {
         notice(settings.wildOff ? "Wild encounters off" : "Wild encounters on");
         break;
       case QUICK_COMPANION:
-        if (!assist_instead(0, 0))
-          companion = true;
+        assist_open(0, 0);
         break;
       case QUICK_TRADE:
         shortcutBlocked |= held; // the A that picked it stays out of the trade window
@@ -2205,183 +2091,6 @@ RETRO_API void retro_run(void) {
       default:
         break;
       }
-    }
-  }
-
-  if (companion) {
-    if (ui.tab != PD_TAB_BAG || ui.overlay != PD_OVERLAY_NONE)
-      ui.bagTabs = false; // the pocket tab bar's cursor lives only on the bag
-    // The finger over the companion, as the 3DS's stylus: down every frame it's held (drags scroll), then up. Docked,
-    // the frontend's panel says where (retro_pd_dock_touch).
-    if (DOCKED) {
-      if (dockTouchDown)
-        pd_ui_touch(&ui, dockTX, dockTY, true);
-      else if (dockTouchWas)
-        pd_ui_touch(&ui, 0, 0, false);
-      dockTouchWas = dockTouchDown;
-      dockTouchSeen = true;
-      if (dockTouchUp) // lifted before a frame saw it down: up on this next frame, so the tap counts
-        dockTouchDown = dockTouchUp = false;
-    } else if (touchDown)
-      pd_ui_touch(&ui, touchX, touchY, true);
-    else if (touchWas)
-      pd_ui_touch(&ui, 0, 0, false);
-    const bool backing = down(B);
-    const bool shoulder = down(L) || down(R);
-    bool closeMap = false;
-    const bool mapHandled = (backing || !shoulder) &&
-        map_control(&ui, down(RIGHT) - down(LEFT), down(DOWN) - down(UP), down(A), backing, down(SELECT), &closeMap);
-    if (polishedActions && ui.tab == PD_TAB_BAG && !ui.itemPicking && ui.overlay == PD_OVERLAY_NONE &&
-        R2 != companionBtn && R2 != quickBtn && R2 != hudBtn && down(R2)) {
-      const char *why = pd_field_input_reason(game.sha1, pd_lr_read_memory, core);
-      if (why)
-        notice(why);
-      else if (pd_binput_field_start(&polishedInput, ui.bagSelected >= 0 ? PD_FIELD_ITEM : PD_FIELD_BAG,
-                                    ui.bagItemShown, 0))
-        companion = false;
-      else
-        notice(pd_field_input_message(&polishedInput.field));
-    } else if (mapHandled) {
-      if (closeMap) companion = false;
-    } else if (backing && ui.tab == PD_TAB_BAG && ui.bagTabs && ui.overlay == PD_OVERLAY_NONE) {
-      ui.bagTabs = false; // B on the pocket tab bar: back to the list
-      focusId = -1;
-      focus_new_screen();
-    } else if (backing) {
-      const bool places = ui.overlay == PD_OVERLAY_PLACES;
-      const int slot = ui.tab == PD_TAB_PARTY ? ui.summarySlot : -1;
-      if (polishedActions && ui.tab == PD_TAB_BATTLE && (ui.battleChoosingMove || ui.battleChoosingMon))
-        ui.battleChoosingMove = ui.battleChoosingMon = false;
-      else if (!pd_ui_back(&ui))
-        companion = false;
-      if (places) focusId = HIT_MAP_PLACES;
-      if (slot >= 0 && ui.summarySlot < 0) focusId = HIT_SLOT + slot;
-    } else if (shoulder) {
-      pd_ui_next_tab(&ui, down(R) ? 1 : -1);
-    } else {
-      if (ui.tab == PD_TAB_DEX && !ui.dexOpen && ui.overlay == PD_OVERLAY_NONE && down(SELECT)) {
-        ui_dex_next_filter(&ui);
-        focus_new_screen();
-      }
-      if (ui.tab == PD_TAB_DEX && ui.dexOpen && ui.overlay == PD_OVERLAY_NONE) {
-        if (down(SELECT)) ui_dex_act(&ui, HIT_DEX_CYCLE);
-        if (down(LEFT) || down(RIGHT)) ui_dex_act(&ui, down(RIGHT) ? HIT_DEX_NEXT : HIT_DEX_PREV);
-        if (ui.dexPage == PD_DEX_MOVES) {
-          const int machine = pd_ui_dex_machine_row(ui.dexLevelCount);
-          if (down(A)) ui.dexDetailRow = ui.dexDetailRow < machine ? machine : 0;
-          ui.dexDetailRow += down(DOWN) - down(UP);
-          if (ui.dexDetailRow < 0) ui.dexDetailRow = 0;
-          if (ui.dexDetailRow > machine + ui.dexMachineCount) ui.dexDetailRow = machine + ui.dexMachineCount;
-        } else if (ui.dexPage == PD_DEX_EVOLVE || ui.dexPage == PD_DEX_AREA) {
-          ui.dexDetailRow += down(DOWN) - down(UP);
-          const int count = ui.dexPage == PD_DEX_AREA ? ui.dexSpotCount : ui.dexLinkCount;
-          const int last = count > 0 ? count - 1 : 0;
-          if (ui.dexDetailRow < 0) ui.dexDetailRow = 0;
-          if (ui.dexDetailRow > last) ui.dexDetailRow = last;
-        }
-      }
-      const bool partySummary = ui.tab == PD_TAB_PARTY && ui.summarySlot >= 0 &&
-          ui.summarySlot < snap.partyCount && ui.overlay == PD_OVERLAY_NONE;
-      const bool bagBar = ui.tab == PD_TAB_BAG && ui.overlay == PD_OVERLAY_NONE && !ui.itemPicking &&
-          (ui.bagTabs || (down(LEFT) && ui.bagTabCount > 1));
-      if (bagBar) {
-        // The pocket tab bar. LEFT from the list goes to it, on the open pocket (closing an open item in the same press);
-        // up / down walk it, A opens the pocket under the cursor, RIGHT (B, above) goes back to the list.
-        if (!ui.bagTabs) {
-          ui.bagSelected = -1;
-          ui.bagTabs = true;
-          ui.bagTabKey = ui.bagPocket;
-          focusId = -1;
-        } else {
-          int keys[PD_POCKET_COUNT + 1];
-          const int n = ui.bagTabCount < PD_POCKET_COUNT + 1 ? ui.bagTabCount : PD_POCKET_COUNT + 1;
-          for (int i = 0; i < n; i++)
-            keys[i] = i;
-          if (down(UP) || down(DOWN))
-            ui.bagTabKey = pd_ui_bag_tab_step(keys, n, ui.bagTabKey, down(DOWN) - down(UP));
-          if (down(A)) {
-            ui.bagPocket = ui.bagTabKey;
-            ui.bagScroll = 0;
-            ui.bagSelected = -1;
-            ui.bagTabs = false;
-            focusId = -1;
-            focus_new_screen();
-          } else if (down(RIGHT)) {
-            ui.bagTabs = false;
-            focusId = -1;
-            focus_new_screen();
-          }
-        }
-      } else if (partySummary) {
-        pd_ui_party_summary_control(&ui, &snap, down(RIGHT) - down(LEFT), down(DOWN) - down(UP), down(A), down(SELECT));
-      } else if (bag_browsing(&ui)) {
-        if (down(SELECT)) {
-          pd_ui_bag_cycle_sort(&ui);
-          focusId = -1;
-          focus_new_screen();
-        } else {
-          if (down(UP)) focus_move(&ui, UP);
-          if (down(DOWN)) focus_move(&ui, DOWN);
-          if (down(A)) focus_activate(&ui);
-        }
-      } else if (ui.tab == PD_TAB_GUIDE && (ui.overlay == PD_OVERLAY_NONE || ui.overlay == PD_OVERLAY_GUIDE_NOTICE)) {
-        pd_ui_guide_control(&ui, down(RIGHT) - down(LEFT), down(DOWN) - down(UP), down(A));
-      } else if (ui.tab == PD_TAB_SETTINGS && ui.overlay == PD_OVERLAY_NONE) {
-        pd_ui_settings_control(&ui, down(DOWN) - down(UP), down(A));
-      } else {
-        for (int k = RIGHT; k <= DOWN; k++) {
-          if (!down(k) || (ui.overlay == PD_OVERLAY_PLACES && (k == LEFT || k == RIGHT))) continue;
-          if (ui.tab == PD_TAB_DEX && ui.dexOpen && (ui.dexPage != PD_DEX_INFO || k == LEFT || k == RIGHT)) continue;
-          focus_move(&ui, k);
-        }
-        if (down(A) && !(ui.tab == PD_TAB_DEX && ui.dexOpen && ui.dexPage == PD_DEX_MOVES)) {
-          const bool places = ui.overlay == PD_OVERLAY_PLACES;
-          focus_activate(&ui);
-          if (places && ui.overlay == PD_OVERLAY_NONE) focusId = HIT_MAP;
-        }
-      }
-    }
-    switch (pd_ui_take_action(&ui)) {
-    case PD_ACTION_ITEM_PICK:
-      if (polishedActions && polished_potion(ui.itemId) && !ui.itemGive) {
-        const char *why = pd_field_input_reason(game.sha1, pd_lr_read_memory, core);
-        bool eligible = false;
-        memset(ui.itemSlots, 0, sizeof ui.itemSlots);
-        for (int i = 0; !why && i < snap.partyCount; i++) {
-          const struct pd_mon *m = &snap.party[i];
-          ui.itemSlots[i].ok = !m->egg && m->hp > 0 && m->hp < m->maxHp;
-          eligible |= ui.itemSlots[i].ok;
-        }
-        if (eligible) {
-          ui.itemPicking = true;
-          ui.itemMoveSlot = -1;
-          focus_new_screen();
-        } else
-          notice(why ? why : "No party member can use a Potion");
-      }
-      break;
-    case PD_ACTION_ITEM_APPLY:
-      if (polishedActions && !pd_field_input_reason(game.sha1, pd_lr_read_memory, core) &&
-          pd_binput_field_start(&polishedInput, PD_FIELD_HEAL, ui.itemId, ui.itemSlot))
-        companion = false;
-      else if (polishedActions)
-        notice("Potion unavailable");
-      break;
-    case PD_ACTION_FLIGHT:
-      // MAP's TAKE OFF / LAND: run between two frames, the companion closed so the field is what's flown over.
-      if (freeFlight) {
-        takeOff = true;
-        companion = false;
-      }
-      break;
-    case PD_ACTION_SETTINGS_CHANGED:
-      pd_settings_save(&settings, settingsPath);
-      pd_look_apply(&game, &settings); // DARK MODE, or every setting after RESET SETTINGS
-      pd_flight_area_resend(); // FLIGHT AREA may have flipped
-      hudDrawnKey = 0;
-      break;
-    default:
-      break;
     }
   }
 
@@ -2405,14 +2114,12 @@ RETRO_API void retro_run(void) {
       ff = false;
     rewinding = got && th.mode == RETRO_THROTTLE_REWINDING;
   }
-  if (polishedActions && companion && pd_binput_busy(&polishedInput))
-    companion = false; // The native battle / Bag / party resumes with the selected action.
   cb_before_frame(); // co-op joined battles: the offer / prompt / start steps (pd_coop_battle.inc), every tick
-  bool paused = COMPANION_OVER || hudFocus || (quickOpen && !flyAsk) || cb_hold();
+  bool paused = hudFocus || (quickOpen && !flyAsk) || cb_hold();
   const bool expanded = wideSupported && settings.aspect != PD_ASPECT_ORIGINAL;
   const bool repeat = late && canDupe && haveGameFrame && !paused && !quickOpen &&
                       (!ff || (expanded && !repeatedFrame));
-  maskGame = paused || companion || cb_takes_keys(); // docked, the game runs on but the keys are the companion's
+  maskGame = paused || cb_takes_keys();
   shortcutExclusive = false;
   if (!paused) {
     if (polishedActions && !rewinding && settings.wildOff &&
@@ -2484,14 +2191,13 @@ RETRO_API void retro_run(void) {
     PD_BE_AUDIO(silence, 549);
   }
 
-  if (!snap.valid || (companion && !wasCompanion) || ((!companion || DOCKED) && frames % 30 == 0))
+  if (!snap.valid || frames % 30 == 0)
     snapshot();
-  companionWas = companion;
   frames++;
 
   // FLY's steps and the field-item jobs, each between two frames the game's own code can be called in.
   bool flyBattle = snap.inBattle || (fieldFlags & PK_FIELD_BATTLE);
-  bool flyBusy = companion || (fieldFlags & PK_FIELD_LOCKED) || (wideSupported && pk_wide_scene() != PK_WIDE_SCENE_FIELD);
+  bool flyBusy = (fieldFlags & PK_FIELD_LOCKED) || (wideSupported && pk_wide_scene() != PK_WIDE_SCENE_FIELD);
   // FLIGHT AREA (the app's syncFlightArea, every half second): pk_flight told the save's seen maps, the map the player
   // stands on added while on the free field; or "anywhere".
   if (freeFlight && frames % 30 == 0)
@@ -2525,7 +2231,7 @@ RETRO_API void retro_run(void) {
     }
   }
   CALL_TEST(flyBusy, flyBattle);
-  if ((flyCfg || gbf) && flyAsk && quickOpen && !companion) {
+  if ((flyCfg || gbf) && flyAsk && quickOpen) {
     bool answered = false;
     if (gbf) {
       gb_field_fly_targets(core, gbf, romData, romLen, flyBusy, &flyT);
@@ -2554,7 +2260,7 @@ RETRO_API void retro_run(void) {
       notice(fly_reason(FLY_FAILED));
     }
   }
-  if (gbf && flyStage == 1 && !companion) {
+  if (gbf && flyStage == 1) {
     // The Game Boy's FLY is RAM the game's own loop acts on (Gen 1) or a queued script (Crystal): one step, then a check.
     enum fly_result r = gb_field_fly(core, gbf, romData, romLen, flyMapsec, flyBusy);
     flyStage = 0;
@@ -2562,7 +2268,7 @@ RETRO_API void retro_run(void) {
       gbTake = GB_FIELD_TAKE_FRAMES;
     else
       notice(fly_reason(r));
-  } else if (flyCfg && flyStage == 1 && !companion && pk_call_safe(core)) {
+  } else if (flyCfg && flyStage == 1 && pk_call_safe(core)) {
     snapshot();
     enum fly_result r = fly_start(core, flyCfg, romData, romLen, &snap, flyMapsec, &flyT, flyBusy, flyBattle);
     if (r == FLY_OK) {
@@ -2573,12 +2279,12 @@ RETRO_API void retro_run(void) {
       flyStage = 0;
       notice(fly_reason(r));
     }
-  } else if (flyCfg && flyStage == 2 && !companion && ++flyWait >= FLY_FADE_FRAMES && pk_call_safe(core)) {
+  } else if (flyCfg && flyStage == 2 && ++flyWait >= FLY_FADE_FRAMES && pk_call_safe(core)) {
     flyStage = 0;
     if (!fly_finish(core, flyCfg, romData, romLen, flyMapsec, &flyT, fly_main_callback(core, flyCfg) != flyCallback))
       notice(fly_reason(FLY_FAILED));
   }
-  if (flashCfg && flashAsk && !companion) {
+  if (flashCfg && flashAsk) {
     if (pk_call_safe(core)) {
       snapshot();
       enum flash_result r = flash_use(core, flashCfg, romData, romLen, &snap, flyBusy, flyBattle);
@@ -2591,7 +2297,7 @@ RETRO_API void retro_run(void) {
     }
   }
   // pk_call_safe reads the ARM CPU: never on a Game Boy core, whose jobs need no call guard.
-  bool safe = job != JOB_NONE && !companion && (gbf ? true : pk_call_safe(core));
+  bool safe = job != JOB_NONE && (gbf ? true : pk_call_safe(core));
   if (job == JOB_PC && safe) {
     job = JOB_NONE;
     enum item_result r = gbf ? gb_field_pc(core, gbf, flyBusy) : pc_open(core, game.cfg, romData, romLen, flyBusy, flyBattle);
@@ -2622,7 +2328,7 @@ RETRO_API void retro_run(void) {
       job = JOB_NONE;
       notice(item_reason(r));
     }
-  } else if (job == JOB_BIKE_WAIT && !companion) {
+  } else if (job == JOB_BIKE_WAIT) {
     // SELECT again if the game dropped it (a bike rolling at full speed ignores it), but only where taking it shows
     // for sure: the riding state flips, or the field's controls stay held.
     if (((fieldFlags & PK_FIELD_BIKE) != 0) != bikeWasRiding || (fieldFlags & PK_FIELD_LOCKED))
@@ -2639,7 +2345,7 @@ RETRO_API void retro_run(void) {
   } else if (job == JOB_BIKE_RESTORE && ++jobFrames >= 20) {
     job = JOB_NONE;
     bike_restore(core, game.cfg, jobItem, bikeOld);
-  } else if ((job == JOB_PC || job == JOB_REPEL || job == JOB_BIKE) && !companion && ++jobFrames > 120) {
+  } else if ((job == JOB_PC || job == JOB_REPEL || job == JOB_BIKE) && ++jobFrames > 120) {
     job = JOB_NONE;
     notice(item_reason(ITEM_FAILED));
   }
@@ -2659,7 +2365,7 @@ RETRO_API void retro_run(void) {
   int av = 3;
   const bool hidden = realEnv && realEnv(RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE, &av) && !(av & 1);
   if (hidden && canDupe && haveGameFrame) {
-    if (!COMPANION_OVER && !(quickOpen && ovPixels))
+    if (!(quickOpen && ovPixels))
       hud_field_tick(); // as the game's own draw below would
     if (messageFrames > 0)
       messageFrames--; // as present() would: a notice lasts as many game frames hidden or shown
@@ -2669,9 +2375,7 @@ RETRO_API void retro_run(void) {
     return;
   }
   PF_T(td0);
-  if (COMPANION_OVER) {
-    companion_draw();
-  } else if (quickOpen && ovPixels) {
+  if (quickOpen && ovPixels) {
     if (polishedActions && wideReady && settings.aspect != PD_ASPECT_ORIGINAL)
       draw_wide_quick_background();
     else
@@ -2708,7 +2412,7 @@ RETRO_API void retro_run(void) {
     coop_draw_icons(); // what each co-op partner is doing, over their head
     const bool gb = PD_BE_IS_GB();
     hud_field_tick();
-    if (settings.hud && !hudHidden && game.cfg && host.hasHud && hudFieldFrames >= 20) {
+    if (settings.hud && !hudHidden && game.cfg && hudCapable && hudFieldFrames >= 20) {
       int steps = polishedActions ? polished_byte(PD_PC_REPEL_STEPS) : gb ? 0 : repel_steps(core, game.cfg);
       if (steps <= 0)
         hudState.repelFull = 0;
@@ -2724,12 +2428,10 @@ RETRO_API void retro_run(void) {
   }
   if (!quickOpen)
     quickFrames = 0;
-  if (companion && DOCKED)
-    dock_draw();
   PF_T(td1);
   pf_add(PF_DRAW, td1 - td0);
   present();
-  haveGameFrame = !COMPANION_OVER && !quickOpen && !hudFocus;
+  haveGameFrame = !quickOpen && !hudFocus;
   PF_T(td2);
   pf_add(PF_PRESENT, td2 - td1);
   pf_add(PF_TOTAL, td2 - t0);
@@ -2737,74 +2439,6 @@ RETRO_API void retro_run(void) {
   pf_hist(td2 - t0);
 #endif
   pf_frame();
-}
-
-/* ---- Capsule's dock (see DOCKED) ---- */
-
-/* The dock's canvas, in companion pixels (at least 320 x 240, at most 640 x MENU_MAX_H); 0 x 0 = no dock. */
-RETRO_API void retro_pd_dock(int w, int h) {
-  if (w <= 0 || h <= 0) {
-    if (companion && DOCKED)
-      companion = false;
-    dockW = dockH = 0;
-    free(dockPx);
-    dockPx = NULL;
-    return;
-  }
-  w = w < 320 ? 320 : w > 640 ? 640 : w;
-  h = h < 240 ? 240 : h > MENU_MAX_H ? MENU_MAX_H : h;
-  if (w != dockW || h != dockH || !dockPx) {
-    uint32_t *px = calloc((size_t)w * h, sizeof *px);
-    if (!px)
-      return;
-    free(dockPx);
-    dockPx = px;
-    dockW = w;
-    dockH = h;
-    pd_canvas_init(&dockCanvas, w, h, dockPx);
-  }
-}
-
-/* Opens (1) or closes (0) the companion in the dock. */
-RETRO_API void retro_pd_dock_open(int open) {
-  if (!haveGame || !DOCKED || companionOff)
-    return;
-  companion = open != 0;
-  if (companion) {
-    quickOpen = flyList = repelList = false;
-    flyAsk = 0;
-    hudFocus = false;
-    hudState.focus = -1;
-  }
-  dockTouchDown = dockTouchUp = false;
-}
-
-/* Whether the companion is open: it closes itself (B on its first page, an action that needs the field), and opens from
- * the HUD or the quick menu. */
-RETRO_API int retro_pd_dock_is_open(void) { return companion && DOCKED; }
-
-/* The dock's pixels (0xRRGGBB), its size and a count that moves each time they're drawn; NULL with no dock. */
-RETRO_API const uint32_t *retro_pd_dock_pixels(int *w, int *h, unsigned *serial) {
-  if (w)
-    *w = dockW;
-  if (h)
-    *h = dockH;
-  if (serial)
-    *serial = dockSerial;
-  return dockPx;
-}
-
-/* The finger on the dock, in its pixels: down while held. */
-RETRO_API void retro_pd_dock_touch(int x, int y, int down) {
-  dockTX = x < 0 ? 0 : x >= dockW ? dockW - 1 : x;
-  dockTY = y < 0 ? 0 : y >= dockH ? dockH - 1 : y;
-  if (down) {
-    dockTouchDown = true;
-    dockTouchSeen = dockTouchUp = false;
-  } else if (dockTouchDown && !dockTouchSeen)
-    dockTouchUp = true; // a tap quicker than a frame: kept down until one has seen it
-  else
-    dockTouchDown = false;
 }
 
 /* The companion's language ("fr"; NULL / "en" = English): its words, menus and the guide's text (pd_tr). */
@@ -2820,7 +2454,7 @@ RETRO_API int retro_pd_scene(int *out, int n) {
   v[1] = snap.valid && snap.posOk ? snap.mapType : -1;
   v[2] = (snap.valid && snap.inBattle) || (fieldFlags & PK_FIELD_BATTLE);
   // Capsule: a dialogue (the field under its text box) keeps the weather and the lights.
-  v[3] = haveGame && !COMPANION_OVER && !quickOpen && !v[2] &&
+  v[3] = haveGame && !quickOpen && !v[2] &&
          (!wideSupported || pk_wide_scene() == PK_WIDE_SCENE_FIELD || pk_wide_scene() == PK_WIDE_SCENE_TEXT);
   v[4] = snap.valid ? snap.flashLevel : -1;
   v[5] = dayTint[0];
@@ -2841,7 +2475,7 @@ RETRO_API int retro_pd_lights(float *out, int max) {
   (void)out; (void)max;
   return 0;
 #else
-  if (!haveGame || !PD_BE_IS_GBA() || COMPANION_OVER || quickOpen || max <= 0 || !wideSupported)
+  if (!haveGame || !PD_BE_IS_GBA() || quickOpen || max <= 0 || !wideSupported)
     return 0;
   if (max > 64)
     max = 64;
@@ -3397,7 +3031,7 @@ static bool amb_outdoors(void) {
 static bool amb_field_or_text(bool text) {
   const int scene = pk_wide_scene();
   return haveGame && PD_BE_IS_GBA() && wideSupported && snap.valid && !snap.inBattle && !(fieldFlags & PK_FIELD_BATTLE) &&
-         !COMPANION_OVER && !quickOpen && (scene == PK_WIDE_SCENE_FIELD || (text && scene == PK_WIDE_SCENE_TEXT)) &&
+         !quickOpen && (scene == PK_WIDE_SCENE_FIELD || (text && scene == PK_WIDE_SCENE_TEXT)) &&
          amb_outdoors();
 }
 static bool amb_field(void) { return amb_field_or_text(false); }
@@ -3479,7 +3113,7 @@ static void amb_after_run(void) {
   // The map's colours: in on the field outdoors (eased, mostly while a door's or a menu's fade comes back), off at once
   // elsewhere (a menu's own green windows are BG palettes too). A new season on the field fades the old one out first.
   // In a battle outdoors its backdrop takes the season too (its grass, trees and the ground under the monster).
-  const bool battleOut = haveGame && PD_BE_IS_GBA() && wideSupported && snap.valid && snap.inBattle && !COMPANION_OVER &&
+  const bool battleOut = haveGame && PD_BE_IS_GBA() && wideSupported && snap.valid && snap.inBattle &&
                          !quickOpen && amb_outdoors();
   const bool colours = season >= 0 && (field || battleOut);
   static bool changing; // a season changing on screen: slowly out and in (about a second), not a door's quick fade

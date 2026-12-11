@@ -89,13 +89,6 @@ struct pd_guide {
     const uint8_t (*regionOrder)[3];
 };
 
-// Whether the boss is beaten on this save (the app's Boss.isDone).
-bool pd_boss_done(const struct pd_boss* b, const struct pd_snapshot* s);
-// The teams a boss shows (its variants, or pickLabels' tables of the picked trainer); NULL = the one picked team.
-const struct pd_variant* pd_boss_variants(const struct pd_guide* gd, const struct pd_boss* b, const struct pd_snapshot* s);
-// The bosses in the order NEXT BOSS walks them for this save (regions); returns how many indexes were written.
-int pd_boss_order(const struct pd_guide* gd, const struct pd_snapshot* s, int* out, int max);
-
 // A Game Boy boss team, embedded (Gen 1's GuideGen1Gen.kt lines); a table ends in n == 0. var: the champion's team byte
 // value that picks it (-1 = always).
 struct pd_gb_mon {
@@ -173,8 +166,6 @@ extern const int pd_areas_firered_count, pd_areas_leafgreen_count, pd_areas_emer
     pd_areas_odyssey_count, pd_areas_sword_shield_count, pd_areas_unbound_count, pd_areas_gaia_count, pd_areas_ghost_grey_count, pd_areas_celia_count,
     pd_areas_amethyst_count, pd_areas_recharged_yellow_count, pd_areas_heart_and_soul_count, pd_areas_ultra_violet_count, pd_areas_lets_go_count, pd_areas_amethyst_v141_count, pd_areas_recharged_yellow_v180_count, pd_areas_recharged_yellow_v190_count, pd_areas_recharged_yellow_v194_count;
 
-// Quetzal's campaigns: a map group's region (34-35 Johto, 36-39 Kanto / Sevii, else Hoenn) and each region's order.
-int pd_quetzal_region(int mapGroup);
 extern const uint8_t pd_quetzal_order[3][3];
 
 extern const struct pd_area_thing pd_areas_gb_yellow[], pd_areas_gb_red[], pd_areas_gb_blue[], pd_areas_gb_yellow_legacy[],
@@ -184,22 +175,6 @@ extern const int pd_areas_gb_yellow_count, pd_areas_gb_red_count, pd_areas_gb_bl
 extern const struct pd_area_thing pd_areas_gb_crystal[];
 extern const int pd_areas_gb_crystal_count;
 
-// The guide and area data for g (NULL / 0 if none).
-const struct pd_guide* pd_guide_for(const struct pd_game* g);
-const struct pd_area_thing* pd_areas_for(const struct pd_game* g, int* count);
-
-// Whether a Have check holds for the save.
-bool pd_guide_has(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_guide_entry* e);
-// The app's areaKey(): upper case, É -> E, letters and digits only.
-void pd_area_key(const char* name, char* out, int len);
-bool pd_entry_in_area(const struct pd_guide_entry* e, const char* key);
-// Whether an area thing is done (the app's areaDone).
-bool pd_area_done(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_area_thing* t);
-
-// Whether a thing is listed under the area the player is in: Gen 1's go by the town map's name, so a town's houses
-// count with the town (gen1Area).
-bool pd_area_here(const struct pd_game* g, const struct pd_snapshot* s, const struct pd_area_thing* t);
-
 // Whether g's ROM has the GUIDE's live tables (the probe trainer's name), or a Game Boy guide its world.
 bool pd_guide_rom_ok(const struct pd_game* g);
 
@@ -208,11 +183,6 @@ struct pd_team_mon {
     int species, level, item;
     int moves[4];
 };
-// The boss's trainer id for this save, and its team from the ROM.
-int pd_boss_trainer(const struct pd_guide* gd, const struct pd_boss* b, const struct pd_snapshot* s);
-int pd_trainer_team(const struct pd_game* g, int trainer, struct pd_team_mon* out);
-// The species' types from the ROM's base stats.
-void pd_species_types(const struct pd_game* g, int species, int* t1, int* t2);
 
 // The wild POKéMON of the player's map, merged per species (the app's
 // merge(): min of mins, max of maxes, odds summed), highest odds first.

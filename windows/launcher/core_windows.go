@@ -73,7 +73,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 	core := &dllCore{procs: map[string]*syscall.Proc{}}
 	for _, name := range []string{"lr_create", "lr_last_error", "lr_destroy", "lr_run_frame", "lr_set_keys",
 		"lr_set_pointer", "lr_video_buffer", "lr_video_width", "lr_video_height", "lr_audio_rate", "lr_frame_rate_milli",
-		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist", "lr_companion_off",
+		"lr_audio_read", "lr_flush_save", "lr_set_panel", "lr_set_language", "lr_assist",
 		"lr_assist_request", "lr_save_state", "lr_load_state", "lr_battle_sprites", "lr_weather_cart", "lr_ambience",
 		"lr_dynamic_weather", "lr_nature", "lr_follower", "lr_scene", "lr_lights", "lr_events", "lr_event_give", "lr_hud_hidden", "lr_zoom", "lr_difficulty",
 		"lr_reset", "lr_action", "lr_ff_sound", "lr_ff_audio", "lr_ff_sprites", "lr_assist_map", "lr_assist_zone", "lr_ds_layout"} {
@@ -240,7 +240,6 @@ func (k *dllCore) assistZone(x, y int, buf []byte) int {
 	return n
 }
 
-func (k *dllCore) companionOff()        { k.call("lr_companion_off", 1) }
 func (k *dllCore) hudHidden(h bool)     { k.call("lr_hud_hidden", boolArg(h)) }
 func (k *dllCore) dsLayout(small bool)  { k.call("lr_ds_layout", boolArg(small)) }
 func (k *dllCore) difficulty(level int) { k.call("lr_difficulty", uintptr(level)) }

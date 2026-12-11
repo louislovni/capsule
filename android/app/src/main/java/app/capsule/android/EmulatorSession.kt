@@ -186,7 +186,6 @@ class EmulatorSession(private val context: Context, val game: Game, private val 
         }
         core = made
         Native.setLanguage(made, if (Locale.getDefault().language == "fr") "fr" else "en")
-        Native.companionOff(made, true) // Capsule's assistant in place of PokeDaisy's companion
         Native.hudHidden(made, hudOn) // Capsule's own HUD (CapsuleHud) in place of the core's
         Native.zoom(made, Settings(context).zoom)
         Native.setKeys(made, keys)
