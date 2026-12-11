@@ -387,6 +387,8 @@ final class EmulatorSession: ObservableObject {
         guard let core = core else { return }
         guard game.is3DS else {
             lr_set_keys(core, touchKeys | controllerKeys | pulseKeys)
+            // a controller's right stick: LOOK AROUND (the core moves its view)
+            lr_set_analog(core, 1, Int32(max(-1, min(1, controllerSticks.2)) * 32767), Int32(max(-1, min(1, controllerSticks.3)) * 32767))
             return
         }
         // A 3DS game: the on-screen cross is its circle pad (fully over, eight ways), a controller's sticks as they are.

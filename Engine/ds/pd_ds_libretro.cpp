@@ -232,6 +232,23 @@ int hudTop=0;                   // DS rows at the top the HUD leaves (the phone'
 // down, it's under the controls.
 int fB=1;
 int sliceB(){return std::min(myB,fB*192-OVERLAP-4);}
+// LOOK AROUND (Capsule, retro_pd_look: the right stick): the screen moved in the frame, the margins on one side grown
+// and on the other shrunk (past nothing: the screen's own edge goes off the frame) - more of the world that way, the
+// frame's size the same. While it's used, all four slices are drawn to their full reach (lookSlices); 3 s after the
+// stick is let go and the view is back, only those the margins need again.
+double lookTX=0,lookTY=0;        // the stick's aim (-1..1, + right / down; set from any thread)
+double lx=0,ly=0;                // the screen's shift now (DS pixels, eased; + the view to the right / down)
+bool lookSlices=false;int lookIdle=0;
+constexpr int LOOK_X=128,LOOK_Y=96;   // the most the view goes (DS pixels): half a screen across, half up and down
+int capB(){return fB*192-OVERLAP-4;}
+int reachX(){return lookSlices?MAX_X:mx;}
+int reachT(){return lookSlices?MAX_Y:myT;}
+int reachB(){return lookSlices?capB():sliceB();}
+// The margins shown now (DS pixels; below 0: the screen's edge that far off the frame)
+int shownL(){return mx-int(std::lround(lx));}
+int shownR(){return mx+int(std::lround(lx));}
+int shownT(){return myT-int(std::lround(ly));}
+int shownB(){return myB+int(std::lround(ly));}
 unsigned outW=512,outH=384;     // the frame
 // 0 left, 1 right, 2 above, 3 below: (sx, sy) where the slice sits
 // ... 4 above left, 5 above right, 6 below left, 7 below right: the corners (ZOOM OUT with margins both ways, on a
@@ -560,8 +577,8 @@ void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool faci
       // Only what the margin shows: the slice's columns (rows) within the margin, a few more for edge marking.
       // Screen x = (x / w + 1) 128, screen y = (1 - y / w) 96.
       // (a corner's: within both)
-      const bool inX=sx<0?x*128>=int64_t(256-OVERLAP-mx-4-128)*w:sx>0?x*128<=int64_t(OVERLAP+mx+4-128)*w:true;
-      const bool inY=sy<0?y*96<=int64_t(96-(192-OVERLAP-myT-4))*w:sy>0?y*96>=int64_t(96-std::min(191,(OVERLAP+sliceB())/fB+4))*w:true;
+      const bool inX=sx<0?x*128>=int64_t(256-OVERLAP-reachX()-4-128)*w:sx>0?x*128<=int64_t(OVERLAP+reachX()+4-128)*w:true;
+      const bool inY=sy<0?y*96<=int64_t(96-(192-OVERLAP-reachT()-4))*w:sy>0?y*96>=int64_t(96-std::min(191,(OVERLAP+reachB())/fB+4))*w:true;
       seen|=inX&&inY;
     }
     if(allL||allR||allT||allB||!seen)continue;
@@ -583,14 +600,14 @@ void start(){
   if(!nds||(mx<=0&&my<=0))return;
   for(int k=0;k<8;++k){
     swapped[k]=false;
-    const bool want=k<2?mx>0:k==2?myT>0:k==3?myB>0:corners&&mx>0&&(SY[k]<0?myT>0:myB>0);
+    const bool want=lookSlices?k<4||corners:k<2?mx>0:k==2?myT>0:k==3?myB>0:corners&&mx>0&&(SY[k]<0?myT>0:myB>0);
     if(want)slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);
   }
   auto& g=nds->gpu3d;
   g.wide.submit=on_submit;g.wide.swap=swap;g.wide.latched=latched;g.wide.user=nullptr;
-  g.wide.box[0]=g.wide.box[1]=mx?mx+4:0;
-  g.wide.box[2]=myT?myT+4:0;
-  g.wide.box[3]=myB?sliceB()+4:0;
+  g.wide.box[0]=g.wide.box[1]=reachX()?reachX()+4:0;
+  g.wide.box[2]=reachT()?reachT()+4:0;
+  g.wide.box[3]=reachB()?reachB()+4:0;
 }
 // The panel asked for now: the frame's shape and the margins, the slices on or off.
 void read_panel(bool force){
@@ -639,6 +656,34 @@ void read_panel(bool force){
   stop();
   if((mx>0||my>0)&&game)start();
 }
+// LOOK AROUND, a frame on: the view eased towards the stick's aim, as far as the slices reach.
+void look_step(){
+  if(mx<=0&&my<=0){lx=ly=0;return;}   // (no wide frame: nothing round the screen to see)
+  const double ax=lookTX,ay=lookTY;
+  const bool active=ax!=0||ay!=0;
+  const double xr=std::max(0,std::min(MAX_X-mx,mx+LOOK_X));
+  const double tx=std::clamp(ax*LOOK_X,-xr,xr);
+  const double yLo=std::min(0,std::max(myT-MAX_Y,-(myB+LOOK_Y))),yHi=std::max(0,std::min(myT+LOOK_Y,capB()-myB));
+  const double ty=std::clamp(ay*LOOK_Y,yLo,yHi);
+  if(active&&!lookSlices&&game){
+    // the slices not there yet made (those there go on: no blank frame on their side), all to their full reach
+    lookSlices=true;
+    for(int k=0;k<8;++k)if(!slices[k]&&(k<4||corners)){swapped[k]=false;slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);}
+    auto& g=nds->gpu3d;
+    g.wide.box[0]=g.wide.box[1]=reachX()+4;g.wide.box[2]=reachT()+4;g.wide.box[3]=reachB()+4;
+  }
+  lx+=(tx-lx)*0.2;ly+=(ty-ly)*0.2;
+  if(std::fabs(tx-lx)<0.3)lx=tx;
+  if(std::fabs(ty-ly)<0.3)ly=ty;
+  if(!active&&lx==0&&ly==0){
+    if(lookSlices&&++lookIdle>180){
+      // back to the slices the margins need
+      lookSlices=false;lookIdle=0;
+      stop();
+      if(game)start();
+    }
+  }else lookIdle=0;
+}
 // A 3D colour (RGB666, alpha in bits 24-28) as the top screen shows it: through engine A's master brightness.
 uint32_t shade(uint32_t c,uint16_t mb){
   uint32_t r=c&63,g=(c>>8)&63,b=(c>>16)&63;
@@ -663,7 +708,7 @@ uint32_t at(int k,int x,int y){
 // darkened, stretched to cover the frame - its colours carried out to the edges instead of black. The screen is
 // averaged down to TW x TH cells, sampled back up bilinearly.
 constexpr int TW=32,TH=24;
-uint32_t ambientRow(const uint32_t* thumb,unsigned W,unsigned H,unsigned Y,unsigned X0,unsigned Y0,uint32_t* row,
+uint32_t ambientRow(const uint32_t* thumb,unsigned W,unsigned H,unsigned Y,int X0,int Y0,uint32_t* row,
                     unsigned from,unsigned to){
   // The thumbnail covers the frame (its shorter side fits), centred on the screen.
   const unsigned S=std::max((W<<16)/TW,(H<<16)/TH);   // frame pixels per cell, 16.16
@@ -693,10 +738,15 @@ extern "C++" { namespace bwb { void draw(uint32_t* buf,unsigned stride,int x,int
 void emit(const uint32_t* px,bool field3D){
   using namespace wide;
   if(mx<=0&&my<=0){geometry(512,384);submit(px,512,384);return;}
-  const unsigned W=outW,H=outH,X0=2*mx,Y0=2*myT;
+  const unsigned W=outW,H=outH;
+  // The margins shown (LOOK AROUND: one side's grown, the other's shrunk, maybe past the screen's edge) and where the
+  // screen's top left is in the frame (frame pixels; may be off it).
+  const int L=shownL(),R=shownR(),T=shownT(),B=shownB();
+  const int X0=2*L,Y0=2*T;
+  const int reachBelow=std::min(B,reachB());
   geometry(W,H);
   // (ZOOM OUT: margins both across and up and down - all their slices)
-  field3D=field3D&&(!mx||(ready(0)&&ready(1)))&&(!myT||ready(2))&&(!myB||ready(3));
+  field3D=field3D&&(L<=0||ready(0))&&(R<=0||ready(1))&&(T<=0||ready(2))&&(B<=0||ready(3));
   uint16_t mb=0;
   bool engineA=true;
   for(int e=0;e<2;++e)if(nds->gpu.engine[e].screen()==0){mb=nds->gpu.engine[e].master_bright();engineA=e==0;}
@@ -727,16 +777,16 @@ void emit(const uint32_t* px,bool field3D){
   if(memo){
     const seen::Geo& G=seen::drawnGeo;
     ++seen::stamp;
-    const int y0=-myT,y1=myB?192+sliceB():192,x0=-mx,x1=256+mx;
-    seen::fillX0=mx;seen::fillY0=myT;seen::fillW=x1-x0;seen::fillH=y1-y0;
+    const int y0=-T,y1=192+std::max(0,reachBelow),x0=-L,x1=256+R;
+    seen::fillX0=L;seen::fillY0=T;seen::fillW=x1-x0;seen::fillH=y1-y0;
     seen::fill.assign(size_t(seen::fillW)*size_t(seen::fillH),seen::UNKNOWN);
     seen::fillGeo=&G;
     // Kept: a quarter of the rows a frame (the same picture, less work).
     for(int y=y0+int(seen::stamp&3);y<y1;y+=4){
       const bool rows=y>=0&&y<192;
-      seen::Row R=seen::row(G,x0+0.5,y+0.5);
-      for(int x=x0;x<x1;++x,seen::next(R)){
-        if(rows&&x==0){x=255;R=seen::row(G,255.5,y+0.5);continue;}   // the screen itself
+      seen::Row Rw=seen::row(G,x0+0.5,y+0.5);
+      for(int x=x0;x<x1;++x,seen::next(Rw)){
+        if(rows&&x>=0&&x<256){x=255;Rw=seen::row(G,255.5,y+0.5);continue;}   // the screen itself
         int k;
         if(rows)k=x<0?0:1;
         else if(x>=0&&x<256)k=y<0?2:3;
@@ -744,7 +794,7 @@ void emit(const uint32_t* px,bool field3D){
         if(!ready(k))continue;
         const uint32_t c=at(k,x,y);
         int u,w;
-        if(drawn(c)&&seen::cell(R,u,w))seen::put(u,w,c);
+        if(drawn(c)&&seen::cell(Rw,u,w))seen::put(u,w,c);
       }
     }
   }
@@ -765,11 +815,11 @@ void emit(const uint32_t* px,bool field3D){
   static int16_t topEdge[(256+2*MAX_X)];   // the topmost drawn DS row reached from the screen without a gap, per column
   static uint32_t topColour[(256+2*MAX_X)];
   // (columns of the screen's own width when there are margins across too: the corners have no slice)
-  const int columns=mx?256:int(W/2);
-  if(field3D&&myT>0&&columns<=int(std::size(topEdge))){
+  const int columns=256;
+  if(field3D&&T>0){
     for(int x=0;x<columns;++x){
       int y=-1;
-      while(y>=-myT&&drawn(at(2,x,y)))--y;
+      while(y>=-T&&drawn(at(2,x,y)))--y;
       topEdge[x]=int16_t(y+1);
       topColour[x]=y+1<0?shade(at(2,x,y+1),mb):0;
     }
@@ -786,43 +836,55 @@ void emit(const uint32_t* px,bool field3D){
     }
     std::memcpy(topColour,soft,sizeof(uint32_t)*columns);
   }
+  // The screen's columns in the frame: [sa, sb) (LOOK AROUND: maybe cut at the frame's edge)
+  const int sa=std::max(0,X0),sb=std::min(int(W),X0+512);
   for(unsigned Y=0;Y<H;++Y){
     uint32_t* row=out+Y*W;
-    const int sy=int(Y)-int(Y0);   // stage row
-    if(sy>=0&&sy<384)std::memcpy(row+X0,px+sy*512,512*4);
+    const int sy=int(Y)-Y0;   // stage row
+    const bool onScreen=sy>=0&&sy<384;
+    if(onScreen&&sb>sa)std::memcpy(row+sa,px+sy*512+(sa-X0),size_t(sb-sa)*4);
     if(!field3D){
-      if(sy<0||sy>=384){ambientRow(thumb,W,H,Y,X0,Y0,row,0,W);continue;}
-      if(X0){ambientRow(thumb,W,H,Y,X0,Y0,row,0,X0);ambientRow(thumb,W,H,Y,X0,Y0,row,X0+512,W);}
+      if(!onScreen){ambientRow(thumb,W,H,Y,X0,Y0,row,0,W);continue;}
+      if(sa>0)ambientRow(thumb,W,H,Y,X0,Y0,row,0,unsigned(sa));
+      if(sb<int(W))ambientRow(thumb,W,H,Y,X0,Y0,row,unsigned(sb),W);
       continue;
     }
-    if(mx&&sy>=0&&sy<384){
+    if(onScreen){
       const int y=sy/2;
-      for(unsigned X=0;X<X0;++X){
-        const uint32_t c=at(0,int(X/2)-mx,y);
-        const uint32_t ml=memo&&!drawn(c)?seen::at_fill(int(X/2)-mx,y):0;
+      for(int X=0;X<sa;++X){
+        const int x=(X-X0)>>1;   // (< 0)
+        const uint32_t c=at(0,x,y);
+        const uint32_t ml=memo&&!drawn(c)?seen::at_fill(x,y):0;
         row[X]=ml?shade(ml,mb):lit(c)?shade(c,mb):back;
-        const uint32_t cr=at(1,256+int(X/2),y);
-        const uint32_t mr=memo&&!drawn(cr)?seen::at_fill(256+int(X/2),y):0;
-        row[X0+512+X]=mr?shade(mr,mb):lit(cr)?shade(cr,mb):back;
+      }
+      for(int X=sb;X<int(W);++X){
+        const int x=(X-X0)>>1;   // (>= 256)
+        const uint32_t cr=at(1,x,y);
+        const uint32_t mr=memo&&!drawn(cr)?seen::at_fill(x,y):0;
+        row[X]=mr?shade(mr,mb):lit(cr)?shade(cr,mb):back;
       }
       // The DS outlines the 3D where the screen cuts it (edge marking): a dark line once the picture goes on past
       // it. The screen's outer column takes the slice's own pixel there - where the next one in shows the slice's
       // colour too, so it's the 3D and not a text box or the HUD over it.
-      const uint32_t in=at(0,1,y),edge=at(0,0,y);
-      if(lit(in)&&lit(edge)&&near(px[sy*512+2],shade(in,mb)))row[X0]=row[X0+1]=shade(edge,mb);
-      const uint32_t inR=at(1,254,y),edgeR=at(1,255,y);
-      if(lit(inR)&&lit(edgeR)&&near(px[sy*512+509],shade(inR,mb)))row[X0+510]=row[X0+511]=shade(edgeR,mb);
-    }else if(sy<0||sy>=384){
-      const int y=sy<0?-((-sy+1)/2):sy/2;   // DS row, floor
+      if(X0>0){
+        const uint32_t in=at(0,1,y),edge=at(0,0,y);
+        if(lit(in)&&lit(edge)&&near(px[sy*512+2],shade(in,mb)))row[X0]=row[X0+1]=shade(edge,mb);
+      }
+      if(X0+512<int(W)){
+        const uint32_t inR=at(1,254,y),edgeR=at(1,255,y);
+        if(lit(inR)&&lit(edgeR)&&near(px[sy*512+509],shade(inR,mb)))row[X0+510]=row[X0+511]=shade(edgeR,mb);
+      }
+    }else{
+      const int y=sy>>1;   // DS row, floor
       const int k=sy<0?2:3;
-      if(y>191+sliceB()||y<-myT){std::fill(row,row+W,0u);continue;}   // past what the slice draws
+      if(y>191+reachBelow||y<-std::max(0,T)||(k==2&&!ready(2))||(k==3&&!ready(3))){std::fill(row,row+W,0u);continue;}   // past what the slice draws
       // Where nothing is drawn, black rather than the backdrop (a sky colour over the whole width), and the margin
       // fading out to its outer edge: what's ahead goes off into the dark instead of stopping at a flat colour.
-      const unsigned span=sy<0?Y0:H-Y0-384,from=sy<0?Y:H-1-Y;   // rows to the outer edge
+      const unsigned span=unsigned(sy<0?Y0:int(H)-Y0-384),from=sy<0?Y:H-1-Y;   // rows to the outer edge
       const unsigned ramp=std::max(1u,span*2/5);
       const unsigned f=from>=ramp?256:256*from/ramp;
       for(unsigned X=0;X<W;++X){
-        const int x=int(X/2)-mx;   // the screen's column (ZOOM OUT: past it, a corner's slice, or dark)
+        const int x=(int(X)-X0)>>1;   // the screen's column (ZOOM OUT: past it, a corner's slice, or dark)
         int kk=k;
         if(x<0||x>=256){
           kk=(k==2?4:6)+(x>=256);
@@ -831,7 +893,7 @@ void emit(const uint32_t* px,bool field3D){
         const uint32_t c=at(kk,x,y);
         const uint32_t mm=memo&&!drawn(c)?seen::at_fill(x,y):0;
         uint32_t o=drawn(c)?shade(c,mb):mm?shade(mm,mb):0;
-        if(kk==2&&!drawn(c)&&!mm&&x<columns&&y<topEdge[x]&&topColour[x]){
+        if(kk==2&&!drawn(c)&&!mm&&T>0&&y<topEdge[x]&&topColour[x]){
           const int gone=topEdge[x]-y;   // rows past the last drawn one
           if(gone<FOG){
             const uint32_t e=topColour[x];
@@ -844,15 +906,20 @@ void emit(const uint32_t* px,bool field3D){
       }
     }
   }
-  if(my&&field3D){
-    // The screen's top and bottom rows, the same outline fix.
+  if(field3D){
+    // The screen's top and bottom rows, the same outline fix (where the margin goes on past them).
     for(int side=0;side<2;++side){
+      if(side?B<=0:T<=0)continue;
       const int k=side?3:2,ey=side?191:0,ny=side?190:1;
-      uint32_t* r0=out+(Y0+ey*2)*W+X0;   // (X0: the screen's left, with margins across too)
+      const int Yr=Y0+ey*2;
+      if(Yr<0||Yr+1>=int(H))continue;
+      uint32_t* r0=out+size_t(Yr)*W;
       uint32_t* r1=r0+W;
       for(int x=0;x<256;++x){
+        const int Xc=X0+2*x;
+        if(Xc<0||Xc+1>=int(W))continue;
         const uint32_t in=at(k,x,ny),edge=at(k,x,ey);
-        if(lit(in)&&lit(edge)&&near(px[(ny*2)*512+x*2],shade(in,mb)))r0[2*x]=r0[2*x+1]=r1[2*x]=r1[2*x+1]=shade(edge,mb);
+        if(lit(in)&&lit(edge)&&near(px[(ny*2)*512+x*2],shade(in,mb)))r0[Xc]=r0[Xc+1]=r1[Xc]=r1[Xc+1]=shade(edge,mb);
       }
     }
   }
@@ -1892,8 +1959,8 @@ int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
     }
     int x=input(p,d,i,RETRO_DEVICE_ID_POINTER_X),y=input(p,d,i,RETRO_DEVICE_ID_POINTER_Y);
     // Over the wide frame (EXPAND), the stage is its middle 512 columns.
-    auto pen=ds_pen(arrangement,int((x+32767)*int64_t(wide::outW)/65535)-2*wide::mx,
-                    int((y+32767)*int64_t(wide::outH)/65535)-2*wide::myT);
+    auto pen=ds_pen(arrangement,int((x+32767)*int64_t(wide::outW)/65535)-2*wide::shownL(),
+                    int((y+32767)*int64_t(wide::outH)/65535)-2*wide::shownT());
     if(id==RETRO_DEVICE_ID_POINTER_PRESSED)return pen.valid?input(p,d,i,id):0;
     if(id==RETRO_DEVICE_ID_POINTER_X)return pen.valid?(pen.x*65535+255)/256-32767:0;
     if(id==RETRO_DEVICE_ID_POINTER_Y)return pen.valid?(pen.y*32768+191)/192:0;
@@ -2790,6 +2857,12 @@ RETRO_API void retro_pd_zoom(int step){
   const double z=step<0?std::min(1.0+0.25*(-step),pd_ds::wide::corners?2.25:1.75):1.0;
   pd_ds::wide::zoom=z;   // (the next frame's read_panel)
 }
+// LOOK AROUND: the right stick (libretro's -32767..32767, + right / down), each frame.
+RETRO_API void retro_pd_look(int x,int y){
+  constexpr int DEAD=6000;
+  auto aim=[](int v){return std::abs(v)<DEAD?0.0:(v-(v>0?DEAD:-DEAD))/double(32767-DEAD);};
+  pd_ds::wide::lookTX=std::clamp(aim(x),-1.0,1.0);pd_ds::wide::lookTY=std::clamp(aim(y),-1.0,1.0);
+}
 RETRO_API void retro_pd_hud_hidden(int hidden){pd_ds::hudHidden=hidden!=0;if(hidden)pd_ds::wide::hudW=pd_ds::wide::hudH=0;}
 // The app's own HUD buttons: 1 = the game's PC. 1 = started, 0 = not here.
 RETRO_API int retro_pd_action(int action){
@@ -3032,11 +3105,12 @@ RETRO_API void retro_pd_ambience(int dsWeather,int){pd_ds::sky::dsWeather=dsWeat
 RETRO_API int retro_pd_ff_audio(int16_t* out,int maxFrames){
   return pd_ds::ffs::on?pd_ds::ffs::audio(out,maxFrames):0;
 }
-RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;pd_ds::coop::zone=-1;for(auto& f:pd_ds::coop::follows)f.key=-1;pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::seen::clear();pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
+RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;pd_ds::coop::zone=-1;for(auto& f:pd_ds::coop::follows)f.key=-1;pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::seen::clear();pd_ds::wide::lookSlices=false;pd_ds::wide::lx=pd_ds::wide::ly=0;pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
 RETRO_API void retro_run(){
   if(!nds)return;
   input_poll_cb();
   if(pd_ds::tick%30==0||pd_ds::wide::zoom!=pd_ds::wide::zoomShown)pd_ds::wide::read_panel(false);   // the phone turned, ZOOM
+  pd_ds::wide::look_step();
   const unsigned previous=pd_ds::old_buttons;
   const bool menuWasOpen=pd_ds::companion || pd_ds::quickOpen || pd_ds::hudCursor>=0;
   pd_ds::controls();
