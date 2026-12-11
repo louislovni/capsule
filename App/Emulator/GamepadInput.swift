@@ -67,12 +67,12 @@ final class GamepadInput: ObservableObject {
         if pad.dpad.left.isPressed || (viaStick && stick.xAxis.value < -0.5) { keys |= PadKey.left }
         if pad.dpad.right.isPressed || (viaStick && stick.xAxis.value > 0.5) { keys |= PadKey.right }
         func dead(_ v: Float) -> Float { abs(v) < 0.15 ? 0 : v }
-        let right = pad.rightThumbstick
+        let rightStick = pad.rightThumbstick
         if sticksAnalog {
-            onSticks?(dead(stick.xAxis.value), -dead(stick.yAxis.value), dead(right.xAxis.value), -dead(right.yAxis.value))
+            onSticks?(dead(stick.xAxis.value), -dead(stick.yAxis.value), dead(rightStick.xAxis.value), -dead(rightStick.yAxis.value))
         } else {
             // the left stick is the cross (above); the right one looks around (a GBA or DS game's LOOK AROUND)
-            onSticks?(0, 0, dead(right.xAxis.value), -dead(right.yAxis.value))
+            onSticks?(0, 0, dead(rightStick.xAxis.value), -dead(rightStick.yAxis.value))
         }
 
         // GameController names the face buttons by place: A bottom, B right, X left, Y top.
