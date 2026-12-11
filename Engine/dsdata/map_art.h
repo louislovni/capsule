@@ -33,3 +33,5 @@ std::vector<uint8_t> ds_move_base_pp(const std::vector<uint8_t>& rom, DsGame gam
 bool ds_origin_read(const std::vector<uint8_t>& rom,DsOrigin& out);
 // Heartfelt Gold's / Chaos Purple's ([chaos]) tables from the player's cart; false when they don't read.
 bool ds_hg_engine_read(const std::vector<uint8_t>& rom,bool chaos,DsOrigin& out);
+// HeartGold's / SoulSilver's wild encounter files (a/0/3/7, a/1/3/6: 196 bytes each) from the cart; empty if they don't read.
+std::vector<std::vector<uint8_t>> ds_johto_encounters(const std::vector<uint8_t>& rom,bool soulSilver);

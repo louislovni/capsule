@@ -555,3 +555,18 @@ bool ds_cart_names(const std::vector<uint8_t>& rom,DsGame game,DsCartNames& out)
   }catch(const std::exception&){out={};return false;}
   return out.species.size()>400 && out.moves.size()>400;
 }
+
+std::vector<std::vector<uint8_t>> ds_johto_encounters(const std::vector<uint8_t>& rom,bool soulSilver){
+  std::vector<std::vector<uint8_t>> out;
+  try{
+    const auto narc=file(rom,soulSilver?"/a/1/3/6":"/a/0/3/7");
+    const size_t fat=u16(narc,12);
+    const unsigned count=u16(narc,fat+8);
+    for(unsigned i=0;i<count;++i){
+      auto m=member(narc,i);
+      if(m.size()<196)m.resize(196,0);
+      out.push_back(std::move(m));
+    }
+  }catch(const std::exception&){out.clear();}
+  return out;
+}

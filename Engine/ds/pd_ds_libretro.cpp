@@ -1141,6 +1141,90 @@ void write32(uint32_t a,uint32_t value) {
   if(nds && a>=0x02000000 && a<=0x023ffffc)nds->bus.dma_write32(ds::Cpu::ARM9,a,value);
 }
 DsOrigin originTables;
+// The hg-engine hacks' own wild monsters (Origin HeartGold): HeartGold's guide isn't their world, so the cart's encounter
+// files, each map's taken from its header (the game's table of 24-byte map headers, the encounter file in the first byte,
+// the day / night music at +0x0C / +0x0E: found in RAM, where the ARM9 has it unpacked).
+std::vector<std::vector<uint8_t>> romEncounters;
+uint32_t headerTable=0;   // its offset in main RAM; 0 = not found yet
+int headerTries=0;
+bool headers_ok(const uint8_t* r,size_t n,uint32_t base,int count){
+  if(base+24ull*count>n)return false;
+  int music=0,ids=0;bool seen[256]{};
+  for(int i=0;i<count;++i){
+    const uint8_t* h=r+base+24*i;
+    if(h[0]!=0xff&&h[0]>=romEncounters.size())return false;
+    if(!seen[h[0]]){seen[h[0]]=true;++ids;}
+    const unsigned d=h[0x0c]|h[0x0d]<<8,nt=h[0x0e]|h[0x0f]<<8;
+    music+=d>=1000&&d<=1400&&nt>=1000&&nt<=1400;
+  }
+  return ids>=20&&music*10>=count*9;
+}
+bool find_headers(){
+  if(!nds||romEncounters.empty())return false;
+  const uint8_t* r=nds->bus.main_ram.get();
+  const size_t n=std::min<size_t>(nds->bus.main_ram_size(),0x400000);
+  if(headerTable&&headers_ok(r,n,headerTable,400))return true;
+  headerTable=0;
+  if(headerTries>=3)return false;   // (a scan of the RAM: a few times at most, the game up)
+  ++headerTries;
+  for(uint32_t base=0;base+24*400<n;base+=4)
+    if(headers_ok(r,n,base,400)){headerTable=base;return true;}
+  return false;
+}
+std::vector<DsGuideEncounter> romWild;
+DsGuideHere rom_wild(int map,int hour){
+  romWild.clear();
+  if(map<0||map>=2000||!find_headers())return {};
+  const uint8_t* r=nds->bus.main_ram.get();
+  if(headerTable+24ull*(map+1)>nds->bus.main_ram_size())return {};
+  const unsigned id=r[headerTable+24*map];
+  if(id==0xff||id>=romEncounters.size())return {};
+  const auto& e=romEncounters[id];
+  auto u16=[&](size_t o){return unsigned(e[o]|e[o+1]<<8);};
+  auto add=[&](int method,unsigned species,int low,int high,int chance){
+    species&=0x7ff;   // (hg-engine: a form in the bits above - Galar's Zigzagoon is 263 | 1 << 11)
+    if(!species||!chance)return;
+    for(auto& w:romWild)
+      if(w.method==method&&w.species==species){
+        w.low=uint8_t(std::min<int>(w.low,low));w.high=uint8_t(std::max<int>(w.high,high));
+        w.chance=uint8_t(std::min(100,w.chance+chance));
+        return;
+      }
+    romWild.push_back({uint8_t(method),uint16_t(species),uint8_t(low),uint8_t(std::max(low,high)),uint8_t(chance)});
+  };
+  // (as ds_guide_here: morning 4-10, day 10-20, night)
+  const int time=hour>=4&&hour<10?0:hour>=10&&hour<20?1:2;
+  static const int land[12]={20,20,10,10,10,10,5,5,4,4,1,1},water[5]={60,30,5,4,1},rod[5]={40,40,15,4,1};
+  if(e[0])for(int i=0;i<12;++i)add(0,u16(20+time*24+2*i),e[8+i],e[8+i],land[i]);
+  auto slots=[&](int method,size_t at,int n,const int* rates,bool on){
+    if(!on)return;
+    for(int i=0;i<n;++i)add(method,u16(at+4*i+2),e[at+4*i],e[at+4*i+1],rates[i]);
+  };
+  static const int smash[2]={90,10};
+  slots(3,100,5,water,e[1]);      // surf
+  slots(9,120,2,smash,e[2]);      // rock smash
+  slots(7,128,5,water,e[3]);      // old rod
+  slots(8,148,5,rod,e[4]);        // good rod
+  slots(5,168,5,rod,e[5]);        // super rod
+  std::stable_sort(romWild.begin(),romWild.end(),[](const DsGuideEncounter& a,const DsGuideEncounter& b){
+    return a.method<b.method||(a.method==b.method&&a.chance>b.chance);});
+  return {romWild.data(),int(romWild.size())};
+}
+// The wild monsters of map [map] at this hour: the cart's own for an hg-engine hack, else Capsule's guide.
+DsGuideHere wild_here(DsGame g,int map,int hour,int month,bool ss){
+  if(ds_origin())return rom_wild(map,hour);
+  return ds_guide_here(g,map,hour,month,ss);
+}
+DsGuideHere wild_here(const DsCompanion& s,bool ss){
+  const auto now=std::time(nullptr);
+  std::tm local{};
+#ifdef _WIN32
+  localtime_s(&local,&now);
+#else
+  localtime_r(&now,&local);
+#endif
+  return wild_here(s.game,s.map,local.tm_hour,local.tm_mon+1,ss);
+}
 void set_wild_rates(){
   const auto now=std::time(nullptr);
   const auto* local=std::localtime(&now);
@@ -2006,11 +2090,11 @@ void present_frame(const void* data) {
     const int steps=snapshot.repelSteps;
     if(!steps)repelFull=0;
     else if(steps>repelFull)repelFull=hud_repel_full(steps);
-    const auto encounters=ds_guide_here(snapshot,soulSilver);
-    // No WILD for the hg-engine hacks: HeartGold's guide isn't their world.
-    int wild=encounters.count && !ds_origin() ? 0 : -1;
+    const auto encounters=wild_here(snapshot,soulSilver);
+    // (the hg-engine hacks': their cart's own, wild_here)
+    int wild=encounters.count ? 0 : -1;
     if(wild>=0){
-      bool counted[650]{};
+      bool counted[2048]{};
       for(int i=0;i<encounters.count;++i){
         const unsigned id=encounters.entries[i].species;
         if(!id || id>=std::size(counted) || counted[id])continue;
@@ -2421,6 +2505,8 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
       pd_ds::hudItemIcons=ds_hud_item_icons(rom,pd_ds::companionGame);
       ds_battle_set_base_pp(ds_move_base_pp(rom,pd_ds::companionGame));
       pd_ds_assist_names(rom); // Capsule's assistant: the cart's own names
+      pd_ds::romEncounters=ds_origin()?ds_johto_encounters(rom,pd_ds::soulSilver):std::vector<std::vector<uint8_t>>{};
+      pd_ds::headerTable=0;pd_ds::headerTries=0;
     }
   }
   const auto old_layout=opt("pokedaisy_ds_layout");
@@ -3114,7 +3200,7 @@ RETRO_API int retro_pd_assist(char* out,int cap){
     if(open>=0)b.raw("]}");
   }
   b.raw("],\"wild\":[");
-  const auto here=ds_guide_here(s,soulSilver);
+  const auto here=wild_here(s,soulSilver);
   int open=-1;
   std::vector<int> missing;
   for(int i=0;i<here.count;++i){
@@ -3202,7 +3288,7 @@ RETRO_API int retro_pd_assist_zone(int x,int y,char* out,int cap){
   localtime_r(&now,&local);
 #endif
   for(int id:maps){
-    const auto here=ds_guide_here(companionGame,id,local.tm_hour,local.tm_mon+1,soulSilver);
+    const auto here=wild_here(companionGame,id,local.tm_hour,local.tm_mon+1,soulSilver);
     for(int i=0;i<here.count;++i){
       const auto& e=here.entries[i];
       auto it=std::find_if(wild.begin(),wild.end(),[&](const W& w){return w.method==e.method&&w.species==e.species;});
