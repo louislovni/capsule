@@ -234,6 +234,10 @@ double lx=0,ly=0;                // the screen's shift now (DS pixels, eased; + 
 bool lookSlices=false;int lookIdle=0;
 // PICTURE IN PICTURE on the wide frame: its touch screen drawn by emit in the frame's corner, there (frame pixels)
 bool pipCorner=false;int pipX=0,pipY=0,pipW=0,pipH=0;
+// In a battle the screen grows to fill the frame's width (or height), the margins blurred round it, instead of staying
+// its field size in the middle of them. Where the stage then is in the frame (its top left, its scale), for the pen.
+bool battleFill=false;
+double stageX=0,stageY=0,stageS=1;
 constexpr int LOOK_X=128,LOOK_Y=96;   // the most the view goes (DS pixels): half a screen across, half up and down
 int capB(){return fB*192-OVERLAP-4;}
 int reachX(){return lookSlices?MAX_X:mx;}
@@ -873,7 +877,7 @@ void emit(const uint32_t* px,bool field3D){
     }
     px=smoothStage;
   }
-  if(mx<=0&&my<=0){geometry(512,384);submit(px,512,384);return;}
+  if(mx<=0&&my<=0){stageX=stageY=0;stageS=1;geometry(512,384);submit(px,512,384);return;}
   const unsigned W=outW,H=outH;
   // The margins shown (LOOK AROUND: one side's grown, the other's shrunk, maybe past the screen's edge) and where the
   // screen's top left is in the frame (frame pixels; may be off it).
@@ -974,6 +978,28 @@ void emit(const uint32_t* px,bool field3D){
   }
   // The screen's columns in the frame: [sa, sb) (LOOK AROUND: maybe cut at the frame's edge)
   const int sa=std::max(0,X0),sb=std::min(int(W),X0+512);
+  stageX=X0;stageY=Y0;stageS=1;
+  if(!field3D&&battleFill){
+    // The battle filling the frame: as wide as it is (or as tall), at the height the screen was, kept on the frame.
+    const double sc=std::min(double(W)/512,double(H)/384);
+    if(sc>1.01){
+      const int sw=int(512*sc),sh=int(384*sc);
+      const int top=std::clamp(Y0+192-sh/2,0,std::max(0,int(H)-sh)),left=(int(W)-sw)/2;
+      stageX=left;stageY=top;stageS=sc;
+      static int16_t mapX[(512+4*248)];
+      for(int X=0;X<sw&&X<int(W);++X)mapX[X]=int16_t(std::min(511,int(X/sc)));
+      for(unsigned Y=0;Y<H;++Y){
+        uint32_t* row=out+Y*W;
+        const int ry=int(Y)-top;
+        if(ry<0||ry>=sh){ambientRow(thumb,W,H,Y,X0,Y0,row,0,W);continue;}
+        const uint32_t* src=px+std::min(383,int(ry/sc))*512;
+        if(left>0)ambientRow(thumb,W,H,Y,X0,Y0,row,0,unsigned(left));
+        for(int X=0;X<sw;++X)row[left+X]=src[mapX[X]];
+        if(left+sw<int(W))ambientRow(thumb,W,H,Y,X0,Y0,row,unsigned(left+sw),W);
+      }
+      goto framed;
+    }
+  }
   for(unsigned Y=0;Y<H;++Y){
     uint32_t* row=out+Y*W;
     const int sy=int(Y)-Y0;   // stage row
@@ -1087,6 +1113,7 @@ void emit(const uint32_t* px,bool field3D){
       }
     }
   }
+framed:
   if(field3D&&sky::shown)sky::draw(out,W,0,0,int(W),int(H),2,float(X0+256),float(Y0+196));
   if(hudW==int(W/2)&&hudH>0&&unsigned(2*(hudH+hudTop))<=H){
     for(unsigned y=0;y<unsigned(2*hudH);++y){
@@ -2189,6 +2216,7 @@ void present_frame(const void* data) {
   const bool field3D=game && arrangement.top.x==0 && arrangement.top.y==0 && arrangement.top.w==512 &&
     arrangement.top.h==384 && (arrangement.touch.w==0||pip_inset(arrangement)) && !arrangement.floating && !arrangement.modal &&
     !battleActive && !wasInBattle && !scene.dark && scene.hud;
+  wide::battleFill=battleActive||wasInBattle;
   emit(stage,field3D);
   arrangement.touch=pipTouch;
 }
@@ -2231,8 +2259,9 @@ int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
     }
     int x=input(p,d,i,RETRO_DEVICE_ID_POINTER_X),y=input(p,d,i,RETRO_DEVICE_ID_POINTER_Y);
     // Over the wide frame (EXPAND), the stage is its middle 512 columns.
-    auto pen=ds_pen(arrangement,int((x+32767)*int64_t(wide::outW)/65535)-2*wide::shownL(),
-                    int((y+32767)*int64_t(wide::outH)/65535)-2*wide::shownT());
+    // (the stage's place in the frame: its middle, or grown to fill it in a battle)
+    auto pen=ds_pen(arrangement,int(((x+32767)*double(wide::outW)/65535-wide::stageX)/wide::stageS),
+                    int(((y+32767)*double(wide::outH)/65535-wide::stageY)/wide::stageS));
     if(wide::pipCorner&&wide::pipW>0){
       // the touch screen in the wide frame's corner
       const int fx=int((x+32767)*int64_t(wide::outW)/65535)-wide::pipX,fy=int((y+32767)*int64_t(wide::outH)/65535)-wide::pipY;
