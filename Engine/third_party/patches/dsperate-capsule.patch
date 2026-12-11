@@ -128,10 +128,10 @@ index 01112906..9401dfd9 100644
    if (!render_on_.load(std::memory_order_relaxed)) return;
    render_xpos_ = (render_xpos_ & ~mask) | (value & mask & 0x1FF);
 diff --git a/src/core/gpu/gpu3d.h b/src/core/gpu/gpu3d.h
-index 66a770de..1798789f 100644
+index 66a770de..58a7736c 100644
 --- a/src/core/gpu/gpu3d.h
 +++ b/src/core/gpu/gpu3d.h
-@@ -120,6 +120,32 @@ public:
+@@ -120,6 +120,35 @@ public:
    bool idle() const { return !geometry_on_ || flush_request_ || cmd_n_ == 0; }
    bool swap_pending() const { return flush_request_ != 0 || swap_wait_; }
  
@@ -160,11 +160,14 @@ index 66a770de..1798789f 100644
 +  void wide_render(const Gpu3D& src);
 +  const u32* wide_line(u32 y) const { return wide_frame_.line(y); }
 +  bool wide_ready() const { return wide_frame_.out != nullptr; }
++  // The projection and position matrices now (20.12, row vectors: view = v * pos, clip = view * proj).
++  const s32* wide_proj() const { return proj_.data(); }
++  const s32* wide_pos() const { return pos_.data(); }
 +
    void vblank();            // VCount 192: latch registers, sort, swap buffers
    void render_frame();      // VCount 215: rasterise the latched frame
    // Force next frame to rasterise even if unchanged (frameskip left the picture stale).
-@@ -437,6 +463,8 @@ private:
+@@ -437,6 +466,8 @@ private:
    void pos_test();
    void vec_test(u32 param);
    void reset_render_state();

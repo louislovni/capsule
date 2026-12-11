@@ -14,6 +14,11 @@
 #define retro_set_audio_sample_batch ds_set_audio_sample_batch
 #include "src/libretro.cpp"
 #include <chrono>
+#include <unordered_map>
+#include <vector>
+#include <array>
+#include <cmath>
+#include <memory>
 #undef retro_set_environment
 #undef retro_set_video_refresh
 #undef retro_set_input_state
@@ -252,7 +257,289 @@ uint32_t out[OUT_MAX];
 uint32_t hud[(256+2*MAX_X)*(192+2*MAX_Y)];
 int hudW=0,hudH=0;   // its size in DS pixels; from the frame's top left
 
+// SEEN: what the margins showed, kept on the ground where it was. HeartGold keeps only the 2 x 2 map blocks round the
+// player loaded (pret/pokeplatinum's docs/maps/loading_maps.md: a hard limit of the game's): walk away and a block the
+// margin showed a moment ago is dropped, black. Each frame's polygons give the camera: their view-space positions come
+// back from clip space through the projection, the ground is the plane most flat polygons lie on, and the camera's
+// step is the one every model that stays put in the world makes in view space (their matrices' translations, all
+// moved alike). A margin pixel the game draws is kept at its spot on the ground (world units, one per cell); one it no
+// longer draws takes what was kept there. Flat: a tree or a roof is kept where its ray meets the ground, so seen from
+// elsewhere it leans a little - in the margins, faded towards the edge, that's fine.
+namespace seen {
+struct Poly{double nx,ny,nz,area,ax,ay,az;};
+std::vector<Poly> polys;
+struct T{int32_t x,y,z;};
+std::vector<T> cur,ref;           // the models' translations this frame, and in the last frame matched
+int32_t lastPos[3]={0,0,0};bool lastPosSet=false;
+double P[16],Pi[16];bool pOk=false,started=false;
+double up[3]={0,0,0};int upVotes=0;         // the models' up (their matrices' Y row) the most polygons share
+std::vector<std::pair<std::array<double,3>,int>> ups;
+double refUp[3]={0,0,0};bool refUpSet=false;
+double C[3]={0,0,0};                        // the camera's steps since the cache began (view units)
+bool fieldShown=false;                      // the last frame out was the field (emit)
+struct Geo{bool ok=false;double H[9];double Mw[3];};   // screen (DS px) -> ground cell (homogeneous); clip w on the ground
+Geo swappedGeo,drawnGeo;
+constexpr int PAGE=64;
+struct Page{uint32_t c[PAGE*PAGE];uint32_t stamp;};
+std::unordered_map<uint64_t,std::unique_ptr<Page>> pages;
+uint32_t stamp=0;
+struct Slot{uint64_t key=~0ull;Page* p=nullptr;uint32_t gen=0;};
+Slot slots[512];
+uint32_t gen=1;
+uint64_t lastKey=~0ull;Page* lastPage=nullptr;   // (the page the pixel before used: most use the same)
+constexpr size_t MAX_PAGES=768;   // 12 MB
+void clear(){pages.clear();lastPage=nullptr;lastKey=~0ull;++gen;C[0]=C[1]=C[2]=0;ref.clear();refUpSet=false;drawnGeo.ok=swappedGeo.ok=false;}
+
+bool invert4(const double* m,double* o){
+  double inv[16];
+  inv[0]=m[5]*m[10]*m[15]-m[5]*m[11]*m[14]-m[9]*m[6]*m[15]+m[9]*m[7]*m[14]+m[13]*m[6]*m[11]-m[13]*m[7]*m[10];
+  inv[4]=-m[4]*m[10]*m[15]+m[4]*m[11]*m[14]+m[8]*m[6]*m[15]-m[8]*m[7]*m[14]-m[12]*m[6]*m[11]+m[12]*m[7]*m[10];
+  inv[8]=m[4]*m[9]*m[15]-m[4]*m[11]*m[13]-m[8]*m[5]*m[15]+m[8]*m[7]*m[13]+m[12]*m[5]*m[11]-m[12]*m[7]*m[9];
+  inv[12]=-m[4]*m[9]*m[14]+m[4]*m[10]*m[13]+m[8]*m[5]*m[14]-m[8]*m[6]*m[13]-m[12]*m[5]*m[10]+m[12]*m[6]*m[9];
+  inv[1]=-m[1]*m[10]*m[15]+m[1]*m[11]*m[14]+m[9]*m[2]*m[15]-m[9]*m[3]*m[14]-m[13]*m[2]*m[11]+m[13]*m[3]*m[10];
+  inv[5]=m[0]*m[10]*m[15]-m[0]*m[11]*m[14]-m[8]*m[2]*m[15]+m[8]*m[3]*m[14]+m[12]*m[2]*m[11]-m[12]*m[3]*m[10];
+  inv[9]=-m[0]*m[9]*m[15]+m[0]*m[11]*m[13]+m[8]*m[1]*m[15]-m[8]*m[3]*m[13]-m[12]*m[1]*m[11]+m[12]*m[3]*m[9];
+  inv[13]=m[0]*m[9]*m[14]-m[0]*m[10]*m[13]-m[8]*m[1]*m[14]+m[8]*m[2]*m[13]+m[12]*m[1]*m[10]-m[12]*m[2]*m[9];
+  inv[2]=m[1]*m[6]*m[15]-m[1]*m[7]*m[14]-m[5]*m[2]*m[15]+m[5]*m[3]*m[14]+m[13]*m[2]*m[7]-m[13]*m[3]*m[6];
+  inv[6]=-m[0]*m[6]*m[15]+m[0]*m[7]*m[14]+m[4]*m[2]*m[15]-m[4]*m[3]*m[14]-m[12]*m[2]*m[7]+m[12]*m[3]*m[6];
+  inv[10]=m[0]*m[5]*m[15]-m[0]*m[7]*m[13]-m[4]*m[1]*m[15]+m[4]*m[3]*m[13]+m[12]*m[1]*m[7]-m[12]*m[3]*m[5];
+  inv[14]=-m[0]*m[5]*m[14]+m[0]*m[6]*m[13]+m[4]*m[1]*m[14]-m[4]*m[2]*m[13]-m[12]*m[1]*m[6]+m[12]*m[2]*m[5];
+  inv[3]=-m[1]*m[6]*m[11]+m[1]*m[7]*m[10]+m[5]*m[2]*m[11]-m[5]*m[3]*m[10]-m[9]*m[2]*m[7]+m[9]*m[3]*m[6];
+  inv[7]=m[0]*m[6]*m[11]-m[0]*m[7]*m[10]-m[4]*m[2]*m[11]+m[4]*m[3]*m[10]+m[8]*m[2]*m[7]-m[8]*m[3]*m[6];
+  inv[11]=-m[0]*m[5]*m[11]+m[0]*m[7]*m[9]+m[4]*m[1]*m[11]-m[4]*m[3]*m[9]-m[8]*m[1]*m[7]+m[8]*m[3]*m[5];
+  inv[15]=m[0]*m[5]*m[10]-m[0]*m[6]*m[9]-m[4]*m[1]*m[10]+m[4]*m[2]*m[9]+m[8]*m[1]*m[6]-m[8]*m[2]*m[5];
+  const double det=m[0]*inv[0]+m[1]*inv[4]+m[2]*inv[8]+m[3]*inv[12];
+  if(std::fabs(det)<1e-12)return false;
+  for(int i=0;i<16;++i)o[i]=inv[i]/det;
+  return true;
+}
+bool invert3(const double* m,double* o){
+  const double a=m[4]*m[8]-m[5]*m[7],b=m[5]*m[6]-m[3]*m[8],c=m[3]*m[7]-m[4]*m[6];
+  const double det=m[0]*a+m[1]*b+m[2]*c;
+  if(std::fabs(det)<1e-12)return false;
+  o[0]=a/det;o[1]=(m[2]*m[7]-m[1]*m[8])/det;o[2]=(m[1]*m[5]-m[2]*m[4])/det;
+  o[3]=b/det;o[4]=(m[0]*m[8]-m[2]*m[6])/det;o[5]=(m[2]*m[3]-m[0]*m[5])/det;
+  o[6]=c/det;o[7]=(m[1]*m[6]-m[0]*m[7])/det;o[8]=(m[0]*m[4]-m[1]*m[3])/det;
+  return true;
+}
+// A polygon the game submits (clip space, before the slices move it).
+void see(const ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n){
+  if(!started){
+    started=true;
+    const int32_t* p=g.wide_proj();
+    for(int i=0;i<16;++i)P[i]=p[i]/4096.0;
+    pOk=invert4(P,Pi);
+  }
+  if(!pOk||n<3)return;
+  const int32_t* m=g.wide_pos();
+  if(!lastPosSet||m[12]!=lastPos[0]||m[13]!=lastPos[1]||m[14]!=lastPos[2]){
+    lastPos[0]=m[12];lastPos[1]=m[13];lastPos[2]=m[14];lastPosSet=true;
+    if(cur.size()<512){
+      bool dup=false;
+      for(const T& t:cur)if(t.x==m[12]&&t.y==m[13]&&t.z==m[14]){dup=true;break;}
+      if(!dup)cur.push_back({m[12],m[13],m[14]});
+    }
+  }
+  {
+    // (the model's Y axis in view space, normalised: its scale aside)
+    const double yx=m[4],yy=m[5],yz=m[6],l=std::sqrt(yx*yx+yy*yy+yz*yz);
+    if(l>0){
+      const std::array<double,3> u{yx/l,yy/l,yz/l};
+      bool hit=false;
+      for(auto& e:ups)if(e.first[0]*u[0]+e.first[1]*u[1]+e.first[2]*u[2]>0.99999){++e.second;hit=true;break;}
+      if(!hit&&ups.size()<16)ups.push_back({u,1});
+    }
+  }
+  if(polys.size()>=16384)return;
+  double q[3][3];
+  for(int k=0;k<3;++k){
+    const double c[4]={v[k]->pos[0]/4096.0,v[k]->pos[1]/4096.0,v[k]->pos[2]/4096.0,v[k]->pos[3]/4096.0};
+    double o[4];
+    for(int j=0;j<4;++j)o[j]=c[0]*Pi[j]+c[1]*Pi[4+j]+c[2]*Pi[8+j]+c[3]*Pi[12+j];
+    if(std::fabs(o[3])<1e-9)return;
+    q[k][0]=o[0]/o[3];q[k][1]=o[1]/o[3];q[k][2]=o[2]/o[3];
+  }
+  const double ax=q[1][0]-q[0][0],ay=q[1][1]-q[0][1],az=q[1][2]-q[0][2];
+  const double bx=q[2][0]-q[0][0],by=q[2][1]-q[0][1],bz=q[2][2]-q[0][2];
+  const double nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx,l=std::sqrt(nx*nx+ny*ny+nz*nz);
+  if(l<1e-6)return;
+  polys.push_back({nx/l,ny/l,nz/l,l,q[0][0],q[0][1],q[0][2]});
+}
+// The list is done (SWAP_BUFFERS): this frame's camera.
+void end_frame(){
+  Geo geo;
+  const bool any=started&&pOk&&!polys.empty()&&!ups.empty();
+  started=false;lastPosSet=false;
+  if(any){
+    int best=0;
+    for(size_t i=1;i<ups.size();++i)if(ups[i].second>ups[best].second)best=int(i);
+    up[0]=ups[best].first[0];up[1]=ups[best].first[1];up[2]=ups[best].first[2];
+    // The ground: the height (along up) the most flat polygon area lies at, half a unit bins.
+    std::unordered_map<int64_t,double> bins;
+    for(const Poly& p:polys){
+      if(std::fabs(p.nx*up[0]+p.ny*up[1]+p.nz*up[2])<0.995)continue;
+      bins[int64_t(std::floor((p.ax*up[0]+p.ay*up[1]+p.az*up[2])*2))]+=p.area;
+    }
+    int64_t dBin=0;double dA=0;
+    for(auto& b:bins)if(b.second>dA){dA=b.second;dBin=b.first;}
+    // The camera's step: the translation shift the most models share (1/256 unit bins).
+    bool matched=false;double D[3]={0,0,0};
+    if(!ref.empty()&&!cur.empty()){
+      std::unordered_map<uint64_t,int> votes;
+      uint64_t bestKey=0;int bestN=0;
+      for(const T& a:ref)for(const T& b:cur){
+        const int dx=(b.x-a.x)>>4,dy=(b.y-a.y)>>4,dz=(b.z-a.z)>>4;
+        if(std::abs(dx)>4096||std::abs(dy)>4096||std::abs(dz)>4096)continue;   // (16 units a frame at most)
+        const uint64_t key=(uint64_t(uint16_t(dx))<<32)|(uint64_t(uint16_t(dy))<<16)|uint16_t(dz);
+        const int c=++votes[key];
+        if(c>bestN){bestN=c;bestKey=key;}
+      }
+      if(bestN>=3&&bestN*4>=int(std::min(ref.size(),cur.size()))){
+        int n=0;
+        const int kx=int16_t(bestKey>>32),ky=int16_t(bestKey>>16),kz=int16_t(bestKey);
+        for(const T& a:ref)for(const T& b:cur){
+          const int dx=(b.x-a.x)>>4,dy=(b.y-a.y)>>4,dz=(b.z-a.z)>>4;
+          if(std::abs(dx-kx)>1||std::abs(dy-ky)>1||std::abs(dz-kz)>1)continue;
+          D[0]+=b.x-a.x;D[1]+=b.y-a.y;D[2]+=b.z-a.z;++n;
+        }
+        for(double& d:D)d/=n*4096.0;
+        matched=true;
+      }
+    }
+    const bool turned=refUpSet&&up[0]*refUp[0]+up[1]*refUp[1]+up[2]*refUp[2]<0.9995;
+    if(ref.empty()||turned||(!matched&&fieldShown)){
+      // A new scene (a warp, the camera turned): what was kept is somewhere else now.
+      pages.clear();lastPage=nullptr;lastKey=~0ull;++gen;C[0]=C[1]=C[2]=0;ref=cur;
+      refUp[0]=up[0];refUp[1]=up[1];refUp[2]=up[2];refUpSet=true;
+      matched=true;
+    }else if(matched){
+      C[0]+=D[0];C[1]+=D[1];C[2]+=D[2];ref=cur;
+    }
+    if(matched&&dA>0){
+      // Plane axes: e1, e2 across the ground (fixed while the camera doesn't turn), p0 its point along up.
+      double e1[3];
+      {
+        const double a[3]={0,0,1};
+        double c[3]={up[1]*a[2]-up[2]*a[1],up[2]*a[0]-up[0]*a[2],up[0]*a[1]-up[1]*a[0]};
+        double l=std::sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);
+        if(l<0.1){const double b[3]={1,0,0};c[0]=up[1]*b[2]-up[2]*b[1];c[1]=up[2]*b[0]-up[0]*b[2];c[2]=up[0]*b[1]-up[1]*b[0];l=std::sqrt(c[0]*c[0]+c[1]*c[1]+c[2]*c[2]);}
+        for(int i=0;i<3;++i)e1[i]=c[i]/l;
+      }
+      const double e2[3]={up[1]*e1[2]-up[2]*e1[1],up[2]*e1[0]-up[0]*e1[2],up[0]*e1[1]-up[1]*e1[0]};
+      const double d=(dBin+0.5)/2;
+      const double p0[3]={up[0]*d,up[1]*d,up[2]*d};
+      // clip_j(u, w) = u (e1 . P_j) + w (e2 . P_j) + (p0 . P_j + P_3j), j = x, y, w
+      double M[3][3];
+      const int cols[3]={0,1,3};
+      for(int r=0;r<3;++r){
+        const int j=cols[r];
+        M[r][0]=e1[0]*P[j]+e1[1]*P[4+j]+e1[2]*P[8+j];
+        M[r][1]=e2[0]*P[j]+e2[1]*P[4+j]+e2[2]*P[8+j];
+        M[r][2]=p0[0]*P[j]+p0[1]*P[4+j]+p0[2]*P[8+j]+P[12+j];
+      }
+      // screen x = 128 (cx / cw + 1), y = 96 (1 - cy / cw)
+      double S[9];
+      for(int c=0;c<3;++c){
+        S[c]=128*M[0][c]+128*M[2][c];
+        S[3+c]=-96*M[1][c]+96*M[2][c];
+        S[6+c]=M[2][c];
+      }
+      double Si[9];
+      if(invert3(S,Si)){
+        // ... and the camera's steps taken off: cells fixed in the world.
+        const double cu=e1[0]*C[0]+e1[1]*C[1]+e1[2]*C[2],cw=e2[0]*C[0]+e2[1]*C[1]+e2[2]*C[2];
+        for(int c=0;c<3;++c){
+          geo.H[c]=Si[c]-cu*Si[6+c];
+          geo.H[3+c]=Si[3+c]-cw*Si[6+c];
+          geo.H[6+c]=Si[6+c];
+        }
+        // clip w at the ground point, from (u, w, 1) before the shift: Mw . Si (x, y, 1)
+        for(int c=0;c<3;++c)geo.Mw[c]=M[2][0]*Si[c]+M[2][1]*Si[3+c]+M[2][2]*Si[6+c];
+        geo.ok=true;
+      }
+    }
+  }
+  swappedGeo=geo;
+  polys.clear();cur.clear();ups.clear();
+}
+// The slices drew the list swapped last.
+void drawn_now(){drawnGeo=swappedGeo;}
+
+// Pages looked up lately, found or not (a margin's dark part asks for pages never kept, pixel after pixel): direct
+// mapped, all forgotten once a page comes or goes.
+Page* page(int pu,int pw,bool make){
+  const uint64_t key=(uint64_t(uint32_t(pu))<<32)|uint32_t(pw);
+  if(key==lastKey&&lastPage)return lastPage;
+  Slot& sl=slots[(uint32_t(pu)*73856093u^uint32_t(pw)*19349663u)&511];
+  Page* found;
+  if(sl.key==key&&sl.gen==gen)found=sl.p;
+  else{
+    auto it=pages.find(key);
+    found=it!=pages.end()?it->second.get():nullptr;
+    sl.key=key;sl.p=found;sl.gen=gen;
+  }
+  if(found){found->stamp=stamp;lastKey=key;return lastPage=found;}
+  if(!make)return nullptr;
+  if(pages.size()>=MAX_PAGES){
+    auto old=pages.begin();
+    for(auto i=pages.begin();i!=pages.end();++i)if(i->second->stamp<old->second->stamp)old=i;
+    pages.erase(old);
+  }
+  auto p=std::make_unique<Page>();
+  std::memset(p->c,0,sizeof p->c);p->stamp=stamp;
+  Page* r=p.get();pages.emplace(key,std::move(p));
+  ++gen;
+  lastKey=key;return lastPage=r;
+}
+// The cells along one screen row (DS pixels, the screen's top left at 0): U / h, W / h, the clip w / h step along x.
+struct Row{double u,w,h,cw,du,dw,dh,dcw;};
+inline Row row(const Geo& g,double x,double y){
+  return {(g.H[0]*x+g.H[1]*y+g.H[2]),(g.H[3]*x+g.H[4]*y+g.H[5]),(g.H[6]*x+g.H[7]*y+g.H[8]),
+          (g.Mw[0]*x+g.Mw[1]*y+g.Mw[2]),(g.H[0]),(g.H[3]),(g.H[6]),(g.Mw[0])};
+}
+// The row's cell at the pixel it's at, or false past the horizon (behind the camera); next() moves it a pixel on.
+inline bool cell(const Row& r,int& u,int& w){
+  if(std::fabs(r.h)<1e-12||r.cw/r.h<=0.01)return false;
+  const double i=1/r.h,iu=r.u*i,iw=r.w*i;
+  if(std::fabs(iu)>1e7||std::fabs(iw)>1e7)return false;
+  u=int(std::floor(iu));w=int(std::floor(iw));
+  return true;
+}
+inline void next(Row& r){r.u+=r.du;r.w+=r.dw;r.h+=r.dh;r.cw+=r.dcw;}
+void put(int u,int w,uint32_t c){
+  Page* p=page(u>>6,w>>6,true);
+  p->c[(w&63)*PAGE+(u&63)]=c;
+}
+uint32_t get(int u,int w){
+  static const int8_t ring[5][2]={{0,0},{1,0},{-1,0},{0,1},{0,-1}};
+  for(auto& r:ring){
+    const int uu=u+r[0],ww=w+r[1];
+    Page* p=page(uu>>6,ww>>6,false);
+    if(p&&p->c[(ww&63)*PAGE+(uu&63)])return p->c[(ww&63)*PAGE+(uu&63)];
+  }
+  return 0;
+}
+// This frame's margins (DS pixels), filled where the slices drew nothing: 0 = nothing kept (or drawn).
+std::vector<uint32_t> fill;
+int fillX0=0,fillY0=0,fillW=0,fillH=0;
+const Geo* fillGeo=nullptr;
+constexpr uint32_t UNKNOWN=1;   // (no colour kept has alpha 0)
+// What was kept under margin pixel (x, y) (DS pixels) the slices drew nothing at: 0 = nothing. Worked out once a frame
+// a pixel (the frame's 2 x 2 per DS pixel ask it four times).
+inline uint32_t at_fill(int x,int y){
+  const int fx=x+fillX0,fy=y+fillY0;
+  if(fx<0||fx>=fillW||fy<0||fy>=fillH||!fillGeo)return 0;
+  uint32_t& f=fill[size_t(fy)*size_t(fillW)+size_t(fx)];
+  if(f==UNKNOWN){
+    const Row r=row(*fillGeo,x+0.5,y+0.5);
+    int u,w;
+    f=cell(r,u,w)?get(u,w):0;
+  }
+  return f;
+}
+}
 void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool facing,void*){
+  seen::see(g,v,n);
   for(int k=0;k<8;++k){
     if(!slices[k])continue;
     const int sx=SX[k],sy=SY[k];
@@ -283,9 +570,9 @@ void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool faci
 }
 // A slice is drawn once it has had a swap (one started mid-game - the phone turned, ZOOM - has no lists before)
 bool swapped[8];
-void swap(ds::gpu::Gpu3D& g,void*){for(int k=0;k<8;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}}
+void swap(ds::gpu::Gpu3D& g,void*){seen::end_frame();for(int k=0;k<8;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}}
 // A frame DSperate won't draw (frame skip, FF's frames between two shown) draws no slices either.
-void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(int k=0;k<8;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);}
+void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(int k=0;k<8;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);seen::drawn_now();}
 
 void stop(){
   if(nds){auto& g=nds->gpu3d;const auto w=g.wide.watch;void* wu=g.wide.watch_user;g.wide=ds::gpu::Gpu3D::WideHooks{};g.wide.watch=w;g.wide.watch_user=wu;}
@@ -434,6 +721,33 @@ void emit(const uint32_t* px,bool field3D){
     clear=ch(0)|(ch(4)<<8)|(ch(9)<<16)|(((a>>16)&31)<<24);
   }
   auto drawn=[&](uint32_t c){return lit(c)&&(c&0x1F3F3F3Fu)!=clear;};
+  // SEEN: the margins' pixels the game draws kept on the ground, those it no longer draws filled from there.
+  seen::fieldShown=field3D;
+  const bool memo=field3D&&seen::drawnGeo.ok;
+  if(memo){
+    const seen::Geo& G=seen::drawnGeo;
+    ++seen::stamp;
+    const int y0=-myT,y1=myB?192+sliceB():192,x0=-mx,x1=256+mx;
+    seen::fillX0=mx;seen::fillY0=myT;seen::fillW=x1-x0;seen::fillH=y1-y0;
+    seen::fill.assign(size_t(seen::fillW)*size_t(seen::fillH),seen::UNKNOWN);
+    seen::fillGeo=&G;
+    // Kept: a quarter of the rows a frame (the same picture, less work).
+    for(int y=y0+int(seen::stamp&3);y<y1;y+=4){
+      const bool rows=y>=0&&y<192;
+      seen::Row R=seen::row(G,x0+0.5,y+0.5);
+      for(int x=x0;x<x1;++x,seen::next(R)){
+        if(rows&&x==0){x=255;R=seen::row(G,255.5,y+0.5);continue;}   // the screen itself
+        int k;
+        if(rows)k=x<0?0:1;
+        else if(x>=0&&x<256)k=y<0?2:3;
+        else k=(y<0?4:6)+(x>=256);
+        if(!ready(k))continue;
+        const uint32_t c=at(k,x,y);
+        int u,w;
+        if(drawn(c)&&seen::cell(R,u,w))seen::put(u,w,c);
+      }
+    }
+  }
   uint32_t thumb[TW*TH];
   if(!field3D){
     for(int ty=0;ty<TH;++ty)for(int tx=0;tx<TW;++tx){
@@ -485,9 +799,11 @@ void emit(const uint32_t* px,bool field3D){
       const int y=sy/2;
       for(unsigned X=0;X<X0;++X){
         const uint32_t c=at(0,int(X/2)-mx,y);
-        row[X]=lit(c)?shade(c,mb):back;
+        const uint32_t ml=memo&&!drawn(c)?seen::at_fill(int(X/2)-mx,y):0;
+        row[X]=ml?shade(ml,mb):lit(c)?shade(c,mb):back;
         const uint32_t cr=at(1,256+int(X/2),y);
-        row[X0+512+X]=lit(cr)?shade(cr,mb):back;
+        const uint32_t mr=memo&&!drawn(cr)?seen::at_fill(256+int(X/2),y):0;
+        row[X0+512+X]=mr?shade(mr,mb):lit(cr)?shade(cr,mb):back;
       }
       // The DS outlines the 3D where the screen cuts it (edge marking): a dark line once the picture goes on past
       // it. The screen's outer column takes the slice's own pixel there - where the next one in shows the slice's
@@ -513,8 +829,9 @@ void emit(const uint32_t* px,bool field3D){
           if(!ready(kk)){row[X]=0;continue;}
         }
         const uint32_t c=at(kk,x,y);
-        uint32_t o=drawn(c)?shade(c,mb):0;
-        if(kk==2&&!drawn(c)&&x<columns&&y<topEdge[x]&&topColour[x]){
+        const uint32_t mm=memo&&!drawn(c)?seen::at_fill(x,y):0;
+        uint32_t o=drawn(c)?shade(c,mb):mm?shade(mm,mb):0;
+        if(kk==2&&!drawn(c)&&!mm&&x<columns&&y<topEdge[x]&&topColour[x]){
           const int gone=topEdge[x]-y;   // rows past the last drawn one
           if(gone<FOG){
             const uint32_t e=topColour[x];
@@ -1921,10 +2238,12 @@ RETRO_API int retro_pd_coop_battle_out(int* type,uint8_t* out,int cap){return pd
 RETRO_API void retro_pd_coop_battle_link(int connected){pd_ds::coop::battle_link(connected!=0);}
 RETRO_API int retro_pd_coop_focus(){return pd_ds::coop::focus;}
 RETRO_API void retro_reset(){
+  pd_ds::wide::seen::clear();
   pd_ds::clear_battle();pd_ds::reset_skip();pd_ds::noticeFrames=0;
   ds_reset();pd_ds::clear_hud_focus();pd_ds::stageReady=false;pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::companion=pd_ds::quickOpen=false;pd_ds::shell.picker=-1;pd_ds::shell.summary=false;pd_ds::shell.details=false;pd_ds::shell.dexEntry=0;pd_ds::shell.guideLoadedPage=-1;pd_ui_guide_reset(&pd_ds::shell.frame);pd_ds::shell.placeRow=pd_ds::shell.mapAction=-1;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;
 }
 RETRO_API bool retro_unserialize(const void* data,size_t n){
+  pd_ds::wide::seen::clear();
   pd_ds::clear_battle();
   // A DSperate state carries the cart's save memory: loading one would put the state's (maybe older) save over the
   // battery save the frontend then writes to its .srm. States never carry the save here, as the Linux host's
@@ -2713,7 +3032,7 @@ RETRO_API void retro_pd_ambience(int dsWeather,int){pd_ds::sky::dsWeather=dsWeat
 RETRO_API int retro_pd_ff_audio(int16_t* out,int maxFrames){
   return pd_ds::ffs::on?pd_ds::ffs::audio(out,maxFrames):0;
 }
-RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;pd_ds::coop::zone=-1;for(auto& f:pd_ds::coop::follows)f.key=-1;pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
+RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;pd_ds::coop::zone=-1;for(auto& f:pd_ds::coop::follows)f.key=-1;pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::seen::clear();pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
 RETRO_API void retro_run(){
   if(!nds)return;
   input_poll_cb();
