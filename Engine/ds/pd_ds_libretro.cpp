@@ -239,6 +239,8 @@ int sliceB(){return std::min(myB,fB*192-OVERLAP-4);}
 double lookTX=0,lookTY=0;        // the stick's aim (-1..1, + right / down; set from any thread)
 double lx=0,ly=0;                // the screen's shift now (DS pixels, eased; + the view to the right / down)
 bool lookSlices=false;int lookIdle=0;
+// PICTURE IN PICTURE on the wide frame: its touch screen drawn by emit in the frame's corner, there (frame pixels)
+bool pipCorner=false;int pipX=0,pipY=0,pipW=0,pipH=0;
 constexpr int LOOK_X=128,LOOK_Y=96;   // the most the view goes (DS pixels): half a screen across, half up and down
 int capB(){return fB*192-OVERLAP-4;}
 int reachX(){return lookSlices?MAX_X:mx;}
@@ -735,6 +737,7 @@ uint32_t ambientRow(const uint32_t* thumb,unsigned W,unsigned H,unsigned Y,int X
 
 namespace sky { void draw(uint32_t* buf,unsigned stride,int x,int y,int w,int h,int scale,float feetX,float feetY); extern bool shown; }
 extern "C++" { namespace bwb { void draw(uint32_t* buf,unsigned stride,int x,int y,int w,int h); } }
+bool pip_inset(const DsArrangement& a);
 void emit(const uint32_t* px,bool field3D){
   using namespace wide;
   if(mx<=0&&my<=0){geometry(512,384);submit(px,512,384);return;}
@@ -937,6 +940,31 @@ void emit(const uint32_t* px,bool field3D){
         const unsigned g=(((p>>8)&255)*a+((old>>8)&255)*(255-a))/255;
         const unsigned b=((p&255)*a+(old&255)*(255-a))/255;
         row[x]=(r<<16)|(g<<8)|b;
+      }
+    }
+  }
+  if(pipCorner){
+    // PICTURE IN PICTURE on the wide frame: the touch screen in its bottom right corner, about its own size, above
+    // the HUD's buttons there; a thin frame round it.
+    int iw=std::clamp(int(W)/4,122,512),ih=iw*3/4;
+    if(ih>int(H)/2){ih=int(H)/2;iw=ih*4/3;}
+    int bottom=int(H)-12;
+    if(hudW==int(W/2))
+      for(int i=0;i<hudHits.n;++i){
+        const auto& a=hudHits.at[i];
+        const int fx1=2*(a.x+a.w),fy0=2*(a.y+hudTop);
+        if(fx1>int(W)-iw-24&&fy0>int(H)/2)bottom=std::min(bottom,fy0-8);
+      }
+    pipX=int(W)-iw-12;pipY=std::max(8,bottom-ih);pipW=iw;pipH=ih;
+    const uint32_t* bot=nds->gpu.framebuffer(1);
+    for(int y=-2;y<ih+2;++y){
+      const int fy=pipY+y;
+      if(fy<0||fy>=int(H))continue;
+      uint32_t* row=out+size_t(fy)*W;
+      for(int x=-2;x<iw+2;++x){
+        const int fx=pipX+x;
+        if(fx<0||fx>=int(W))continue;
+        row[fx]=x<0||y<0||x>=iw||y>=ih?0xE8E8E8u:bot[(y*192/ih)*256+x*256/iw]&0xffffff;
       }
     }
   }
@@ -1169,6 +1197,12 @@ void choose_layout() {
   if((battleActive || between) && !scene.dark)arrangement={{0,0,512,384},{}};
   layout=mode==DS_BOTTOM?1:mode==DS_SIDE?2:mode==DS_STACKED?3:0;
   if(scene.hud&&!scene.dark&&!(bits&PK_NDS_FIELD_LOCKED)){std::memcpy(fieldFrame,nds->gpu.framebuffer(0),sizeof fieldFrame);fieldValid=true;++fieldRevision;}
+}
+// PICTURE IN PICTURE's touch screen, small in the top one's corner: the wide frame (EXPAND, ZOOM, LOOK AROUND) goes on
+// round it - one wide screen, the touch screen at hand in its corner.
+bool pip_inset(const DsArrangement& a){
+  return !a.floating&&!a.modal&&a.top.x==0&&a.top.y==0&&a.top.w==512&&a.top.h==384&&
+         a.touch.x==378&&a.touch.y==280&&a.touch.w==122&&a.touch.h==92;
 }
 void draw_companion() {
   presentedField=false;
@@ -1693,6 +1727,7 @@ void draw_quick() {
   }
   // A refused action leaves the menu open: its answer goes over the menu.
   if(noticeFrames)draw_notice(quick_stage);
+  wide::pipCorner=false;   // (the quick menu over the whole frame)
   emit(quick_stage,false);
 }
 // An overlay that draws nothing: while a notice is up, it keeps ds_compose from holding a popup's backdrop (the notice is
@@ -1737,6 +1772,10 @@ void present_frame(const void* data) {
   }
   repeatedLast=false;
   hudHits.n=0;
+  // PICTURE IN PICTURE with a wide frame: the stage is the top screen alone, its touch screen in the frame's corner
+  const DsRect pipTouch=arrangement.touch;
+  wide::pipCorner=pip_inset(arrangement)&&(wide::mx>0||wide::my>0);
+  if(wide::pipCorner)arrangement.touch={};
   const unsigned w=512,h=384;
   const bool showStrip=holdStrip>0 && !scene.dark && arrangement.top.w==512 && wants_strip();
   // Over the battle sprites (bwb) where nothing else is drawn after it: the strip waits for them.
@@ -1790,7 +1829,8 @@ void present_frame(const void* data) {
     const bool pip=arrangement.touch.w>0 && arrangement.touch.x>top.x && arrangement.touch.x<top.x+top.w;
     // On a wide frame (EXPAND) with the top screen whole on the stage, the HUD spans the frame, to the phone's edges.
     // Upright, it spans the margin above and the screen: the party and the minimap at the phone's top corners.
-    const bool wideHud=(wide::mx>0||wide::my>0) && top.x==0 && top.y==0 && top.w==512 && top.h==384 && arrangement.touch.w==0;
+    const bool wideHud=(wide::mx>0||wide::my>0) && top.x==0 && top.y==0 && top.w==512 && top.h==384 &&
+                       (arrangement.touch.w==0||pip_inset(arrangement));
     const int hudW=wideHud?256+2*wide::mx:256,hudH=wideHud?192+wide::myT+wide::clearBelow-wide::hudTop:192;
     const int hudRight=wideHud?hudW:pip?(arrangement.touch.x-top.x)*256/top.w:256;
     if(wideHud)hudPlace={0,2.0*wide::hudTop,2,2};
@@ -1914,11 +1954,13 @@ void present_frame(const void* data) {
   if(noticeFrames){draw_notice(stage);stageMarked=true;}
   presentedField=true;
   presentedArrangement=arrangement;
+  presentedArrangement.touch=pipTouch;
   // The field on the one screen, whole: the margins go on with its 3D.
   const bool field3D=game && arrangement.top.x==0 && arrangement.top.y==0 && arrangement.top.w==512 &&
-    arrangement.top.h==384 && arrangement.touch.w==0 && !arrangement.floating && !arrangement.modal &&
+    arrangement.top.h==384 && (arrangement.touch.w==0||pip_inset(arrangement)) && !arrangement.floating && !arrangement.modal &&
     !battleActive && !wasInBattle && !scene.dark && scene.hud;
   emit(stage,field3D);
+  arrangement.touch=pipTouch;
 }
 int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
   if(flyCallJob)return 0;
@@ -1961,6 +2003,12 @@ int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
     // Over the wide frame (EXPAND), the stage is its middle 512 columns.
     auto pen=ds_pen(arrangement,int((x+32767)*int64_t(wide::outW)/65535)-2*wide::shownL(),
                     int((y+32767)*int64_t(wide::outH)/65535)-2*wide::shownT());
+    if(wide::pipCorner&&wide::pipW>0){
+      // the touch screen in the wide frame's corner
+      const int fx=int((x+32767)*int64_t(wide::outW)/65535)-wide::pipX,fy=int((y+32767)*int64_t(wide::outH)/65535)-wide::pipY;
+      pen={};
+      if(fx>=0&&fy>=0&&fx<wide::pipW&&fy<wide::pipH)pen={true,std::clamp(fx*256/wide::pipW,0,255),std::clamp(fy*192/wide::pipH,0,191)};
+    }
     if(id==RETRO_DEVICE_ID_POINTER_PRESSED)return pen.valid?input(p,d,i,id):0;
     if(id==RETRO_DEVICE_ID_POINTER_X)return pen.valid?(pen.x*65535+255)/256-32767:0;
     if(id==RETRO_DEVICE_ID_POINTER_Y)return pen.valid?(pen.y*32768+191)/192:0;
