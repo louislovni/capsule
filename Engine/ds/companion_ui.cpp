@@ -11,6 +11,7 @@
 #include "libretro.h"
 #include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -56,7 +57,9 @@ void DsCompanionUi::defaults(){
 void DsCompanionUi::init(const std::string& directory,int legacyLayout,bool legacyHud){
   *this=DsCompanionUi{};defaults();layout=std::clamp(legacyLayout,0,4);settings.hud=legacyHud;
   if(!directory.empty()){
-    const std::string sub=directory+"/pokedaisy-ds";
+    // Capsule: "capsule-ds" (was "pokedaisy-ds": moved over once, as it was)
+    const std::string sub=directory+"/capsule-ds";
+    std::rename((directory+"/pokedaisy-ds").c_str(),sub.c_str());
     if(mkdir(sub.c_str(),0755)==0 || errno==EEXIST)path=sub+"/settings.ini";
   }
   bool loaded=false;
@@ -64,9 +67,13 @@ void DsCompanionUi::init(const std::string& directory,int legacyLayout,bool lega
     std::string loadPath=path;
     // Only migrate a DS-authored legacy file; never import the GB/GBA settings.
     if(access(path.c_str(),F_OK)!=0){
-      const std::string legacy=directory+"/pokedaisy/settings.ini";
-      std::ifstream old(legacy);std::string line;
-      while(std::getline(old,line))if(line.rfind("ds_layout=",0)==0){loadPath=legacy;break;}
+      for(const char* folder:{"/capsule/settings.ini","/pokedaisy/settings.ini"}){
+        const std::string legacy=directory+folder;
+        std::ifstream old(legacy);std::string line;
+        bool found=false;
+        while(std::getline(old,line))if(line.rfind("ds_layout=",0)==0){loadPath=legacy;found=true;break;}
+        if(found)break;
+      }
     }
     loaded=pd_settings_load(&settings,loadPath.c_str());
     if(!loaded){defaults();layout=std::clamp(legacyLayout,0,4);settings.hud=legacyHud;}

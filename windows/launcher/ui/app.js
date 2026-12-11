@@ -163,7 +163,7 @@ function drawHero() {
     d.type = "button";
     d.onclick = async () => {
       if (!confirm("Supprimer la sauvegarde de « " + g.title + " » ?\n\nLa partie repart de zéro, ici et sur ton compte (tes autres appareils aussi). " +
-        "Une copie reste dans saves/pokedaisy-backups.")) return;
+        "Une copie reste dans saves/capsule-backups.")) return;
       const r = await api("/api/deletesave", { file: g.file });
       if (r.error) toast(r.error);
       else toast("Sauvegarde supprimée : lance le jeu pour une nouvelle partie.");

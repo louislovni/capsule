@@ -227,7 +227,7 @@ int main(void) {
 	/* EXPAND on a phone panel, then the phone turned: the canvas follows. */
 	{
 		char dir[1024], ini[1100];
-		snprintf(dir, sizeof dir, "%s/pokedaisy", data);
+		snprintf(dir, sizeof dir, "%s/capsule", data);
 		mkdir(dir, 0755);
 		snprintf(ini, sizeof ini, "%s/settings.ini", dir);
 		FILE* f = fopen(ini, "w");

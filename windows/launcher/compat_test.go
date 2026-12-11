@@ -23,9 +23,9 @@ func TestWriteCompat(t *testing.T) {
 	sum := sha1.Sum(hack)
 	list := `{"games": [
 	 {"title": "Pokémon FireRed", "console": "GBA", "kind": "official", "version": "", "code": "BPRE", "revisions": [0, 1],
-	  "sha1": [], "companion": true, "pokedaisy": true, "bank": "yes"},
+	  "sha1": [], "companion": true, "assistant": true, "bank": "yes"},
 	 {"title": "Pokémon Hack", "console": "GBA", "kind": "hack", "version": "1.0", "sha1": ["` + hex.EncodeToString(sum[:]) + `"],
-	  "companion": false, "pokedaisy": true, "bank": "likely", "base": {"code": "BPRE", "rev": 0, "title": "Pokémon FireRed (USA)"}}
+	  "companion": false, "assistant": true, "bank": "likely", "base": {"code": "BPRE", "rev": 0, "title": "Pokémon FireRed (USA)"}}
 	]}`
 	os.WriteFile(filepath.Join(dir, "compat.json"), []byte(list), 0o644)
 	if err := writeCompat(dir); err != nil {

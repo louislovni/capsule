@@ -98,11 +98,11 @@ final class EmulatorSession: ObservableObject {
     private var pending: [(OpaquePointer) -> Void] = []
 
     /// Where the core keeps its own files (the companion's settings).
-    static let dataDirectory = Storage.documents.appendingPathComponent("PokeDaisy", isDirectory: true)
+    static let dataDirectory = Storage.settings
 
-    /// A fixed panel set by hand (UserDefaults "pokedaisyPanel"), or nil to follow the phone.
+    /// A fixed panel set by hand (UserDefaults "capsulePanel", once "pokedaisyPanel"), or nil to follow the phone.
     private static var panelOverride: String? {
-        UserDefaults.standard.string(forKey: "pokedaisyPanel")
+        UserDefaults.standard.string(forKey: "capsulePanel") ?? UserDefaults.standard.string(forKey: "pokedaisyPanel")
     }
 
     /// Upright, the part of the screen the picture gets (above the controls), in pixels; nil
@@ -154,11 +154,11 @@ final class EmulatorSession: ObservableObject {
         return Orientation.panel(landscape: landscape)
     }
 
-    /// PokeDaisy's companion settings start with EXPAND (the map drawn to the edges of
+    /// The companion's settings start with EXPAND (the map drawn to the edges of
     /// a wide screen, as on Android) rather than the game's bare picture. Only when
     /// there are no settings yet: a choice made in the companion stays.
     static func prepareCompanionSettings() {
-        let folder = dataDirectory.appendingPathComponent("pokedaisy", isDirectory: true)
+        let folder = dataDirectory.appendingPathComponent("capsule", isDirectory: true)
         let file = folder.appendingPathComponent("settings.ini")
         guard !FileManager.default.fileExists(atPath: file.path) else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -3,7 +3,7 @@ package main
 // The game played inside Capsule's window, as on the phones: the core runs here (core.go: the bridge), its frames go to
 // the page's canvas over a WebSocket (/ws/game, pagews.go), the page sends the keys, the mouse on a DS's touch screen and
 // fast-forward back, the sound goes out here (audio_*.go) and paces the game. Saves: the same file as pokedaisy.exe's
-// (saves/<game>.sav, the phones' name), kept in saves/pokedaisy-backups first, written as the game saves.
+// (saves/<game>.sav, the phones' name), kept in saves/capsule-backups first, written as the game saves.
 
 import (
 	"bytes"
@@ -101,14 +101,14 @@ func savePath(dir, file string) string {
 	return filepath.Join(dir, "saves", strings.TrimSuffix(file, filepath.Ext(file))+".sav")
 }
 
-// backupSave: the save as it is, kept in saves/pokedaisy-backups (the newest 20 per game; not twice the same), as
+// backupSave: the save as it is, kept in saves/capsule-backups (the newest 20 per game; not twice the same), as
 // pokedaisy.exe keeps them.
 func backupSave(sav string) {
 	d, err := os.ReadFile(sav)
 	if err != nil || len(d) == 0 {
 		return
 	}
-	dir := filepath.Join(filepath.Dir(sav), "pokedaisy-backups")
+	dir := filepath.Join(filepath.Dir(sav), "capsule-backups")
 	os.MkdirAll(dir, 0o755)
 	stem := strings.TrimSuffix(filepath.Base(sav), filepath.Ext(sav)) + ".backup-"
 	entries, _ := os.ReadDir(dir)
@@ -603,12 +603,12 @@ func (p *player) setPanel(w, h int) {
 	p.panel.Store(&s)
 }
 
-// expandSettings: the core's settings (saves/pokedaisy/settings.ini) with EXPAND, the map drawn to the edges of the
+// expandSettings: the core's settings (saves/capsule/settings.ini) with EXPAND, the map drawn to the edges of the
 // game's slot, as the phones start it (EmulatorSession.swift's prepareCompanionSettings): without it the PC showed the
 // game's bare picture, never wider, and its zoom did nothing. The PC has no menu to pick another, so ORIGINAL (0)
 // left by the old separate player becomes EXPAND too; the file's other lines are kept.
 func expandSettings(dataDir string) {
-	path := filepath.Join(dataDir, "pokedaisy", "settings.ini")
+	path := filepath.Join(dataDir, "capsule", "settings.ini")
 	d, _ := os.ReadFile(path)
 	var out []string
 	found := false

@@ -14,7 +14,7 @@ struct CompatGame: Decodable, Identifiable {
     /// Capsule's companion on iPhone (and PC: the same cores).
     let companion: Bool
     /// PokeDaisy's own companion: the PokeDaisy app, and Capsule for Android, which is built from it.
-    let pokedaisy: Bool
+    let assistant: Bool
     let bank: String
     let unverified: Bool?
     let note: String?
@@ -116,14 +116,14 @@ struct CompatView: View {
     }
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "Tous", official = "Officiels", hacks = "Hacks", pokedaisy = "Assistant"
+        case all = "Tous", official = "Officiels", hacks = "Hacks", assistant = "Assistant"
         var id: String { rawValue }
     }
 
     private var shown: [CompatGame] {
         let query = search.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         return CompatGame.all.filter { game in
-            (filter == .all || (filter == .pokedaisy ? game.pokedaisy : (filter == .hacks) == game.isHack))
+            (filter == .all || (filter == .assistant ? game.assistant : (filter == .hacks) == game.isHack))
                 && (console == "Toutes" || game.console == console)
                 && (query.isEmpty || game.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).contains(query))
         }
@@ -276,7 +276,7 @@ private struct CompatRow: View {
             }
             HStack(spacing: 12) {
                 CompatBadge(state: game.companion ? .yes : .no, text: "iPhone / PC")
-                CompatBadge(state: game.pokedaisy ? .yes : .no, text: "Assistant")
+                CompatBadge(state: game.assistant ? .yes : .no, text: "Assistant")
                 CompatBadge(state: game.bank == "yes" ? .yes : game.bank == "likely" ? .likely : .no, text: "Banque")
             }
             if let base = game.base {

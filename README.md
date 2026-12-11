@@ -27,7 +27,7 @@ propres copies de tes jeux, et tes propres sauvegardes.
 Si tu veux utiliser les fichiers de ta propre console (le menu du firmware DS, par exemple), place
 `bios9.bin`, `bios7.bin` et `firmware.bin`, extraits de ta console, dans le dossier des données du cœur :
 
-- **iPhone** : `Sur mon iPhone > Capsule > PokeDaisy` (app Fichiers) ;
+- **iPhone** : `Sur mon iPhone > Capsule > Settings` (app Fichiers) ;
 - **PC** : le dossier `saves` à côté de `Capsule.exe` ;
 - **Android** : pas encore possible (le dossier du cœur est interne à l'app).
 
@@ -55,7 +55,7 @@ Les sauvegardes se synchronisent entre les trois par le cloud de Capsule (compte
 - **GBA** : l'affichage démarre en EXPAND, la carte dessinée jusqu'aux bords de l'écran (réglable :
   ORIGINAL, EXPAND, ZOOM OUT). L'assistant, le HUD et EXPAND ne marchent que sur les fichiers que le moteur
   reconnaît à leur empreinte exacte : au lancement, Capsule affiche son verdict (aussi dans le menu « … »),
-  et le journal des cœurs est dans `PokeDaisy/journal.txt`.
+  et le journal des cœurs est dans `Settings/journal.txt` (celui de la fois d'avant dans `journal-precedent.txt`).
 - **DS en plein écran** : sur les jeux reconnus, la 3D de la carte est dessinée au-delà des bords de
   l'écran DS, jusqu'aux bords du téléphone, avec le HUD dans les coins ; hors de la carte (menus,
   combats), les côtés restent noirs. En mode un seul écran, les commandes de combat s'affichent sous le

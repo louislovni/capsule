@@ -95,7 +95,7 @@ struct DockHandleButton: View {
                 }
             }
         )
-        .accessibilityLabel("Menus PokeDaisy")
+        .accessibilityLabel("Menus du jeu")
     }
 }
 

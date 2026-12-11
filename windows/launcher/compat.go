@@ -34,7 +34,7 @@ type compatGame struct {
 	Revisions  []int       `json:"revisions"`
 	Sha1       []string    `json:"sha1"`
 	Companion  bool        `json:"companion"`
-	Pokedaisy  bool        `json:"pokedaisy"`
+	Assistant  bool        `json:"assistant"`
 	Bank       string      `json:"bank"`
 	Unverified bool        `json:"unverified"`
 	Note       *string     `json:"note"`
@@ -96,7 +96,7 @@ func compatDetails(g compatGame, owned []compatOwned, sha string) string {
 		kind = "Hack"
 	}
 	lines := []string{kind, "Compagnon sur PC : " + yesNo(map[bool]string{true: "yes"}[g.Companion]),
-		"Assistant : " + yesNo(map[bool]string{true: "yes"}[g.Pokedaisy]),
+		"Assistant : " + yesNo(map[bool]string{true: "yes"}[g.Assistant]),
 		"Banque Capsule : " + yesNo(g.Bank)}
 	if g.Base != nil {
 		lines = append(lines, "ROM d'origine : "+g.Base.Title)

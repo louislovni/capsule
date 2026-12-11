@@ -464,7 +464,7 @@ void pd_flight_area_sync(struct mCore *core, bool anywhere, bool standing) {
       anywhereSent = true;
       sent = -1;
       pk_flight_set_area(NULL, 0);
-      fprintf(stderr, "pokedaisy: FLIGHT AREA: anywhere\n");
+      fprintf(stderr, "capsule: FLIGHT AREA: anywhere\n");
     }
     return;
   }
@@ -494,7 +494,7 @@ void pd_flight_area_sync(struct mCore *core, bool anywhere, bool standing) {
   if (seenCount == sent)
     return;
   if (sent < 0)
-    fprintf(stderr, "pokedaisy: FLIGHT AREA: %d maps seen (%s)\n", seenCount, *filePath ? filePath : "not kept");
+    fprintf(stderr, "capsule: FLIGHT AREA: %d maps seen (%s)\n", seenCount, *filePath ? filePath : "not kept");
   sent = seenCount;
   pk_flight_set_area(seen, sizeof seen);
 }

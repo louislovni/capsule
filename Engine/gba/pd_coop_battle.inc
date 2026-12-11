@@ -571,9 +571,9 @@ static uint32_t cbNoticeUntil;
 static void cb_notice(const char *s) {
   snprintf(cbNotice, sizeof cbNotice, "%s", s);
   cbNoticeUntil = cbNow + 4000;
-  fprintf(stderr, "pokedaisy coop: %s\n", s);
+  fprintf(stderr, "capsule coop: %s\n", s);
 }
-static void cb_log(const char *s) { fprintf(stderr, "pokedaisy coop: %s\n", s); }
+static void cb_log(const char *s) { fprintf(stderr, "capsule coop: %s\n", s); }
 
 static void cb_ops_load(const int *ops, int n) {
   cb.opCount = n;

@@ -352,11 +352,11 @@ func TestCloudHistory(t *testing.T) {
 		t.Fatalf("%d versions kept in the cloud", h)
 	}
 	b.sync()
-	backups, _ := filepath.Glob(filepath.Join(b.dir, "saves", "pokedaisy-backups", "Emerald.backup-*.sav"))
+	backups, _ := filepath.Glob(filepath.Join(b.dir, "saves", "capsule-backups", "Emerald.backup-*.sav"))
 	if len(backups) != historyKeep {
 		t.Fatalf("%d versions in b's history", len(backups))
 	}
-	newest := filepath.Join(b.dir, "saves", "pokedaisy-backups", "Emerald.backup-"+start.Add(22*time.Hour).Local().Format("20060102-150405")+".sav")
+	newest := filepath.Join(b.dir, "saves", "capsule-backups", "Emerald.backup-"+start.Add(22*time.Hour).Local().Format("20060102-150405")+".sav")
 	if data, _ := os.ReadFile(newest); !bytes.Equal(data, save(22)) {
 		t.Fatal("the version before the save isn't the newest backup")
 	}
@@ -364,7 +364,7 @@ func TestCloudHistory(t *testing.T) {
 	if r := b.sync(); r != "Tout est déjà à jour." {
 		t.Fatalf("b again: %s", r)
 	}
-	again, _ := filepath.Glob(filepath.Join(b.dir, "saves", "pokedaisy-backups", "*"))
+	again, _ := filepath.Glob(filepath.Join(b.dir, "saves", "capsule-backups", "*"))
 	if len(again) != historyKeep {
 		t.Fatalf("%d files after a second sync", len(again))
 	}

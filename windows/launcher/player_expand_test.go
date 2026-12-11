@@ -9,7 +9,7 @@ import (
 func TestExpandSettings(t *testing.T) {
 	dir := t.TempDir()
 	expandSettings(dir)
-	path := filepath.Join(dir, "pokedaisy", "settings.ini")
+	path := filepath.Join(dir, "capsule", "settings.ini")
 	if d, _ := os.ReadFile(path); string(d) != "aspect=1\n" {
 		t.Fatalf("new: %q", d)
 	}

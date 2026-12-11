@@ -12,7 +12,7 @@
    "code": "BPEE",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -27,7 +27,7 @@
    "code": "BPRE",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -42,7 +42,7 @@
    "code": "BPGE",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -58,7 +58,7 @@
    "code": "AXVE",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -74,7 +74,7 @@
    "code": "AXPE",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -88,7 +88,7 @@
    "code": "BPRF",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -103,7 +103,7 @@
    "code": "AXVF",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -118,7 +118,7 @@
    "code": "AXPF",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -132,7 +132,7 @@
    "code": "BPGF",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -146,7 +146,7 @@
    "code": "BPEF",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -158,7 +158,7 @@
     "f1035f615c13c46394a18fa99181c24c3cd15e12"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -176,7 +176,7 @@
     "b1d5feccdf9f1b2b025c5ff6062ce97134b1d0e7"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "likely",
    "unverified": true,
    "base": {
@@ -194,7 +194,7 @@
     "00e70c0384a5f1698588034201fd5b849d3542e2"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -212,7 +212,7 @@
     "91291aade04b4b111cd03ae7b6e2ff460e1edd8a"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -230,7 +230,7 @@
     "1ee1557db1e4c2e0e94c6306efcc40506bc40cc9"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -248,7 +248,7 @@
     "92ed82145c013069472153391c7aab1cfbf37b75"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -266,7 +266,7 @@
     "3cbd5a2e72ce60cfae1e0c28d83e01f855c51537"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -284,7 +284,7 @@
     "6650b2f7f2b7aa0c880061e0e362bbdb9ab999c6"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "likely",
    "unverified": true,
    "base": {
@@ -302,7 +302,7 @@
     "20e91aecb3243eea7cd610659846f37062f5d709"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -320,7 +320,7 @@
     "5b38a681b6924ef3e0bb9f6cfbf22426c4c4e523"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "BPEE",
@@ -337,7 +337,7 @@
     "2f3e17e55c6afe23da97ec0f96a067eeb142ad15"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "BPEE",
@@ -354,7 +354,7 @@
     "1d20091c4d936f5eb122db8780554dd0829ffb63"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -372,7 +372,7 @@
     "a7c4e34fafb53f2d5283eb6d43dad285c0dd40a8"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -390,7 +390,7 @@
     "cbd71af65ee3dcd53280a6a12014bfb11e8f626a"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -408,7 +408,7 @@
     "7600af1fe08444c850c3c1227fd7dfd81336ae8e"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -426,7 +426,7 @@
     "b9f4d332d30fc88c379f9e037f9eae3b2755ead4"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -444,7 +444,7 @@
     "8decf0571ba3f17d31c76168346e240a14e248ce"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "BPEE",
@@ -461,7 +461,7 @@
     "033d05374ae34eb84fae62c693ca8f3da23dd1bd"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -479,7 +479,7 @@
     "25f8840ecb58e584edf18ffde35f845e94f3f17c"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -497,7 +497,7 @@
     "d5b1e77975fcda831e0e9a7b527906bf3f40ecd0"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -517,7 +517,7 @@
     "0dafc0116b74406a2df491e26ccb40dd362fb0b7"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -535,7 +535,7 @@
     "e10105d8544469c6a11ca2cf510289981df3c3b0"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -553,7 +553,7 @@
     "79ee6df0869c1773c8c6a5f764afc1f8d833d8bb"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -571,7 +571,7 @@
     "7dcdc7e280bc4631487e13dd37e6e0cea04adea6"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -589,7 +589,7 @@
     "4a41d539cbf6108cfe3344db5ba997fc5660d77d"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -607,7 +607,7 @@
     "5b6146adec1a30f88c565e8f555ab7a578825598"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "BPRE",
@@ -624,7 +624,7 @@
     "62bb900925118796fb963b7df92d02cb548c404e"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -642,7 +642,7 @@
     "11f6ee3890a0aaeb95903471ec73413c846e86fc"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "BPRE",
@@ -659,7 +659,7 @@
     "ab3bc012598d73dce965450df79893aeff97c834"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "BPEE",
@@ -676,7 +676,7 @@
     "ae1c4be9be8d706bb989602bc05731203d42860d"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -694,7 +694,7 @@
     "eb660caffbc26e1f09f86714d03af4c3eccd9e4d"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -712,7 +712,7 @@
     "742e62ffa5a8d607171fdb8477eb1f417dc36086"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -730,7 +730,7 @@
     "8745ddbdbfadf6abaf66de4e9055923b62eb4668"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -748,7 +748,7 @@
     "8bac897de515f88e6ce92d0712ce2c018a394b37"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -766,7 +766,7 @@
     "d2e3800e69e44c9649c3d9a15dc1cd12c1d90501"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -784,7 +784,7 @@
     "6806c7146aff457a4be85ef2030e9ddcdb17b665"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -802,7 +802,7 @@
     "d0658315da1e8827f66f15c3d3a000fe747e163e"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -820,7 +820,7 @@
     "c108cec750a35775084c0806cc704d8abd1994e7"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -838,7 +838,7 @@
     "81bd0f4bfa1c04ab2c6faab1bddd10e8a390ea77"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -856,7 +856,7 @@
     "964f951a0fdaf209e4ea1344883ef0d557bb3a80"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -874,7 +874,7 @@
     "67f44fb4cdbb16c0d1a495ac219f2979b1e3005f"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -892,7 +892,7 @@
     "56c9777215f5be627f7c3099e68985aefc10f2b7"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -910,7 +910,7 @@
     "08b9c7903ae4c4e26d80ef945a90c004ae1e0ebb"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -928,7 +928,7 @@
     "be5033598e91d0e80fa93e551406f02a7876d7c2"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -946,7 +946,7 @@
     "ac30d1ed80e75104a3fb92f71e2b9a51c26e80c8"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -964,7 +964,7 @@
     "7d9fae6cf31c07bc7fa5cf7afe137ad5385cefb1"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -982,7 +982,7 @@
     "ed60654d7525ba005bfc8f799bf0ecba2ef08a2e"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1000,7 +1000,7 @@
     "186449f6208675af4d8cfe4ace5afbf5186cea6d"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "likely",
    "unverified": true,
    "base": {
@@ -1018,7 +1018,7 @@
     "ea5d369cc8a31cbf1cfacb7c9470ea670f08957b"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1036,7 +1036,7 @@
     "805d880ee229fb6dc3ce03d7b03baf48f0d759d0"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1054,7 +1054,7 @@
     "32988f918ca09923466ae3bc5bbfe5f2a771c728"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1072,7 +1072,7 @@
     "dacb6e40e7f572ddefd2dfa10e99c0da6835b062"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1090,7 +1090,7 @@
     "5d6a036260fdbde96f85b5c1b92d0256d3aebafb"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1108,7 +1108,7 @@
     "2be7c99aa473308debe1d03ff2015bab7d9addb5"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1126,7 +1126,7 @@
     "afe4c8e0f9c7186860fcea5f25d8318f5d7929b9"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1144,7 +1144,7 @@
     "daa2f89934d2c0447d5271dabeba86bfba04e1fd"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1162,7 +1162,7 @@
     "932323d1fa3732d8673d1319fa86ed4df41087b9"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1180,7 +1180,7 @@
     "4858cc3d7b335bb5eed553861d7a4a17bad9ce2c"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1198,7 +1198,7 @@
     "40780347d0b4df6bf491eaf12603e5422caee677"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -1216,7 +1216,7 @@
     "8a6940ae3fb9a27577ab24833d7c928eb4d8db87"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true,
    "base": {
@@ -1234,7 +1234,7 @@
     "3fa8e61ec1727cc51540c54677623f736a446e1b"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1252,7 +1252,7 @@
     "3b6c51d8fb6b513bdd01b7bda3ed8965bc985d58"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "unverified": false,
    "base": {
@@ -1270,7 +1270,7 @@
     "b4776b82a4c7915d0fadeaa27e013523f99dfd94"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1289,7 +1289,7 @@
     "b37ae6afc77fedb9a8df747f10e0f261ae9e0172"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1307,7 +1307,7 @@
     "60182b934d2e8eb3eef226a9bbc25e5df6becd4f"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1325,7 +1325,7 @@
     "ba1136e01c10ec29afdceb91276548c1c1c04fe7"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true,
    "base": {
@@ -1343,7 +1343,7 @@
     "c2ee8cc6b0a80bde0f4fb0d4a2e1fb984bccec77"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true,
    "base": {
@@ -1361,7 +1361,7 @@
     "43dd208b23eade69aa3384301e934ecafbf6c2b3"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1379,7 +1379,7 @@
     "08d1c275c0ba4d559b33427292702d61ad49fb5c"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1397,7 +1397,7 @@
     "043512c2497871c018df606fb90ffbd4c81430f4"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1415,7 +1415,7 @@
     "831fe0f97301f17b24a9cd4a64ef0520835c4dde"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1433,7 +1433,7 @@
     "06e79d12afa578db97c23c1f7ba771fe2f8fe905"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1451,7 +1451,7 @@
     "d7037c83e1ae5b39bde3c30787637ba1d4c48ce2"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1466,7 +1466,7 @@
     "a0fc810f1d4e124434f7be2c989ab5b5892ddf36"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1479,7 +1479,7 @@
     "d8b8a3600a465308c9953dfa04f0081c05bdcb94"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1492,7 +1492,7 @@
     "ea9bcae617fdf159b045185467ae58b2e4a48b9a"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1505,7 +1505,7 @@
     "49b163f7e57702bc939d642a18f591de55d92dae"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1518,7 +1518,7 @@
     "0aceec0ef7aa2ca5aa831554598d91f61a925591"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1531,7 +1531,7 @@
     "cc7d03262ebfaf2f06772c1a480c7d9d5f4a38e1"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "unverified": false
   },
@@ -1544,7 +1544,7 @@
     "0d96cd8447788dd72392e4983df2115bf40e9315"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true
   },
@@ -1557,7 +1557,7 @@
     "24eeda80ee78fa214a6f4a85164a2492d2b017ad"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "official": "Red",
@@ -1573,7 +1573,7 @@
     "2d6d1f1a6010f578d67045802611a288ebd8748b"
    ],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "official": "Red",
@@ -1592,7 +1592,7 @@
     "534876e4e4d0d79a82fef3bbe5bea11c40451727"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1609,7 +1609,7 @@
     "74a6727e4406c35bc2d4f81347a5c5fdb8970663"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": true,
    "base": {
@@ -1633,7 +1633,7 @@
     "11d461629363402fc15b5005ef51b8f44e726140"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false
   },
@@ -1653,7 +1653,7 @@
     "c0a2c70d73ce68830a891ddd292300c90766acdd"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false
   },
@@ -1666,7 +1666,7 @@
     "752076692ae3387cf426ce5f51a98c6b60e8df6a"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1683,7 +1683,7 @@
     "d419fe244fa17196f7df46ddab47c840e7573652"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1700,7 +1700,7 @@
     "b96ee563112c2b17ce1828e48446e1d71d61e8b5"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true,
    "base": {
@@ -1717,7 +1717,7 @@
     "258ec7fef3d966cfb2a7e16c15fe1a329cf392ce"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true
   },
@@ -1730,7 +1730,7 @@
     "2e94d09c1e16a57eb079404c030f26fdeeac949d"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1747,7 +1747,7 @@
     "60d445d5a38364cc77e8fd1c043157e50e7df209"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true,
    "base": {
@@ -1764,7 +1764,7 @@
     "2ac87de42afc70ef6016805acb3b206644417f97"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "unverified": false,
    "base": {
@@ -1781,7 +1781,7 @@
     "65f409e0677cdb0cfefeb2f981136cc84ba45a1c"
    ],
    "companion": true,
-   "pokedaisy": false,
+   "assistant": false,
    "bank": "no",
    "unverified": true
   },
@@ -1796,7 +1796,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1810,7 +1810,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1824,7 +1824,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1838,7 +1838,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1852,7 +1852,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1866,7 +1866,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1880,7 +1880,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1894,7 +1894,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1908,7 +1908,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1922,7 +1922,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1936,7 +1936,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1950,7 +1950,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1964,7 +1964,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1978,7 +1978,7 @@
    ],
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes"
   },
   {
@@ -1988,7 +1988,7 @@
    "version": "v1.4.1",
    "sha1": [],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "base": {
     "code": "IREO",
@@ -2005,7 +2005,7 @@
     "330d9eb56e069df13c09bbcb3c748c269c94a88e"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "yes",
    "note": "Banque et Pokédex vérifiés sur une sauvegarde ; Pokémon après Arceus réservés aux jeux du même moteur",
    "base": {
@@ -2021,7 +2021,7 @@
    "version": "v1.0.15",
    "sha1": [],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "base": {
     "code": "IPKE",
@@ -2038,7 +2038,7 @@
     "a54a647599d59ed0060dfc4375c289d6e041318a"
    ],
    "companion": true,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "no",
    "base": {
     "code": "IPKJ",
@@ -2053,7 +2053,7 @@
    "version": "v1.3.0",
    "sha1": [],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "base": {
     "code": "CPUE",
@@ -2068,7 +2068,7 @@
    "version": "v1.4.1",
    "sha1": [],
    "companion": false,
-   "pokedaisy": true,
+   "assistant": true,
    "bank": "likely",
    "base": {
     "code": "IRDO",

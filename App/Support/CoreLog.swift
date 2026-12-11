@@ -1,17 +1,23 @@
 import Foundation
 
 /// The cores write what they make of a game to the standard error stream
-/// ("pokedaisy: Unbound, sha1 … ", "PokeDaisy DS: companion enabled…").
-/// The app sends that stream to Documents/PokeDaisy/journal.txt (visible in
+/// ("capsule: Unbound, sha1 … ", "Capsule DS: companion enabled…").
+/// The app sends that stream to Documents/Settings/journal.txt (visible in
 /// the Files app), and reads back what a core said about the game it just loaded.
 enum CoreLog {
-    static let url = Storage.documents
-        .appendingPathComponent("PokeDaisy", isDirectory: true)
-        .appendingPathComponent("journal.txt")
+    static let url = Storage.settings.appendingPathComponent("journal.txt")
+    /// The run before's journal: what happened before the app was opened again (a problem to tell about is usually
+    /// there by the time the journal is looked at).
+    static let previousURL = Storage.settings.appendingPathComponent("journal-precedent.txt")
 
-    /// Starts a fresh journal for this run of the app.
+    /// Starts a fresh journal for this run of the app, the last one kept beside it.
     static func start() {
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue, size > 0 {
+            try? fm.removeItem(at: previousURL)
+            try? fm.moveItem(at: url, to: previousURL)
+        }
         guard freopen(url.path, "w", stderr) != nil else { return }
         setvbuf(stderr, nil, _IONBF, 0)
     }
@@ -35,7 +41,7 @@ enum CoreLog {
             .map(String.init)
     }
 
-    /// PokeDaisy's reasons, in French.
+    /// The cores' reasons, in French.
     private static let reasons = [
         "Not a version the companion knows": "version que le compagnon ne connaît pas",
         "ROM hacks aren't supported on 3DS yet": "hack dont cette version n'est pas reconnue (Capsule identifie chaque hack par l'empreinte exacte de sa ROM)",
@@ -46,17 +52,17 @@ enum CoreLog {
         "Recognised, but its memory layout isn't mapped yet": "jeu reconnu mais pas encore pris en charge",
     ]
 
-    /// What PokeDaisy says about a game it just loaded, in French, or nil when it said nothing.
+    /// What the core says about a game it just loaded, in French, or nil when it said nothing.
     static func companionStatus(lines: [String], isDS: Bool) -> (supported: Bool, text: String)? {
         if isDS {
-            guard let line = lines.last(where: { $0.contains("PokeDaisy DS: companion") }) else { return nil }
+            guard let line = lines.last(where: { $0.contains("Capsule DS: companion") || $0.contains("PokeDaisy DS: companion") }) else { return nil }
             return line.contains("enabled")
                 ? (true, "Jeu reconnu : HUD et assistant actifs")
                 : (false, "Capsule ne connaît pas cette cartouche : le jeu tourne sans HUD ni assistant")
         }
-        // "pokedaisy: TITLE, sha1 HEX" then " - REASON" when the companion can't read the game.
-        guard let line = lines.last(where: { $0.hasPrefix("pokedaisy: ") }) else { return nil }
-        let body = line.dropFirst("pokedaisy: ".count)
+        // "capsule: TITLE, sha1 HEX" then " - REASON" when the companion can't read the game.
+        guard let line = lines.last(where: { $0.hasPrefix("capsule: ") && $0.contains(", sha1 ") }) else { return nil }
+        let body = line.dropFirst("capsule: ".count)
         let parts = body.components(separatedBy: ", sha1 ")
         let title = parts.first ?? ""
         let rest = parts.count > 1 ? parts[1] : ""

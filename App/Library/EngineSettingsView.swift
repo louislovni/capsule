@@ -59,13 +59,13 @@ final class EngineINI: ObservableObject {
     }
 }
 
-/// PokeDaisy's own options, reachable from the app (the same ones its companion's
+/// The cores' own options, reachable from the app (the same ones its companion's
 /// SETTINGS tab changes in game).
 struct EngineSettingsView: View {
     @StateObject private var gba = EngineINI(url: EmulatorSession.dataDirectory
-        .appendingPathComponent("pokedaisy/settings.ini"))
+        .appendingPathComponent("capsule/settings.ini"))
     @StateObject private var ds = EngineINI(url: EmulatorSession.dataDirectory
-        .appendingPathComponent("pokedaisy-ds/settings.ini"))
+        .appendingPathComponent("capsule-ds/settings.ini"))
 
     var body: some View {
         Form {

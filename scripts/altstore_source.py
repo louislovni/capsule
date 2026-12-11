@@ -16,7 +16,7 @@ repo = "https://raw.githubusercontent.com/louislovni/capsule/main"
 source = {
     "name": "Capsule",
     "identifier": "app.capsule.source",
-    "subtitle": "GBA, Game Boy et DS, avec le moteur de PokeDaisy et une banque de sauvegardes.",
+    "subtitle": "GBA, Game Boy, DS et 3DS, avec un assistant de jeu et une banque de sauvegardes.",
     "description": "Les versions de Capsule, compilées par GitHub Actions depuis github.com/louislovni/capsule.",
     "iconURL": f"{repo}/assets/icon.png",
     "website": "https://github.com/louislovni/capsule",

@@ -225,7 +225,7 @@ func (s store) upload(name, file string, data []byte, hash string, modified time
 const historyKeep = 20
 
 // syncHistory: the cloud's history for the games here (older versions of their saves, from any device) comes down
-// into the local backups SAVE HISTORY lists (DATA/saves/pokedaisy-backups, named by when each was saved), each once;
+// into the local backups SAVE HISTORY lists (DATA/saves/capsule-backups, named by when each was saved), each once;
 // one already here (the same core as a local backup or the save) is skipped. Past [historyKeep] a game's oldest go.
 func syncHistory(s store, dir string, fileOf map[string]string, manifest map[string]string) {
 	entries, err := s.list("history")
@@ -236,7 +236,7 @@ func syncHistory(s store, dir string, fileOf map[string]string, manifest map[str
 	for _, d := range entries {
 		byKey[d.str("name")] = append(byKey[d.str("name")], d)
 	}
-	backups := filepath.Join(dir, "saves", "pokedaisy-backups")
+	backups := filepath.Join(dir, "saves", "capsule-backups")
 	for key, list := range byKey {
 		sort.Slice(list, func(i, j int) bool { return list[i].time("modifiedAt").After(list[j].time("modifiedAt")) })
 		for _, d := range list[min(len(list), historyKeep):] {
@@ -485,7 +485,7 @@ func storeDeleted(dir string, names []string) {
 	os.WriteFile(deletedPath(dir), data, 0o644)
 }
 
-// deleteSave: [rom]'s save (saves/<its name>.sav) moved to saves/pokedaisy-backups, and gone from the account at the next
+// deleteSave: [rom]'s save (saves/<its name>.sav) moved to saves/capsule-backups, and gone from the account at the next
 // sync. Under the sync's lock: not while one runs.
 func deleteSave(dir, rom string) error {
 	saveSync.Lock()
@@ -495,7 +495,7 @@ func deleteSave(dir, rom string) error {
 	if _, err := os.Stat(from); err != nil {
 		return fmt.Errorf("pas de sauvegarde pour ce jeu")
 	}
-	folder := filepath.Join(dir, "saves", "pokedaisy-backups")
+	folder := filepath.Join(dir, "saves", "capsule-backups")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}

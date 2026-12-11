@@ -4,7 +4,7 @@
   python3 tools/gen_compat.py <PokeDaisy fork checkout>
 
 What each game gets in Capsule:
-- pokedaisy: PokeDaisy's own companion (the Android app, and Capsule for Android, built from it) recognises it: the
+- assistant: PokeDaisy's own companion (the Android app, and Capsule for Android, built from it) recognises it: the
   site's compat.json (retail codes, hack / Game Boy SHA-1s, DS codes and hacks);
 - companion: the iPhone cores' companion recognises it (3ds/core/pd_game.c for GBA / Game Boy by SHA-1 or cart code,
   linux/dsperate/companion.cpp for DS: the US carts by SHA-1, the French ones by header);
@@ -85,12 +85,12 @@ def add(**g):
 # Game Boy Advance, official carts (every language the companion has a config for).
 for r in site["retail"]:
     add(title=r["title"], console="GBA", kind="official", version="", revisions=r["revs"], code=r["code"],
-        sha1=[], companion=True, pokedaisy=True, bank="yes")
+        sha1=[], companion=True, assistant=True, bank="yes")
 
 # The English FireRed and Emerald: the site keeps them apart, as the hacks' bases.
 for code, title in site["baseCodes"].items():
     add(title=title, console="GBA", kind="official", version="", revisions=[0, 1] if code == "BPRE" else [0],
-        code=code, sha1=[], companion=True, pokedaisy=True, bank="yes")
+        code=code, sha1=[], companion=True, assistant=True, bank="yes")
 
 # Game Boy Advance hacks (by SHA-1).
 hacks = {}
@@ -98,15 +98,15 @@ for sha, cfg, kind, title in re.findall(r'\{"([0-9a-f]{40})", &(PD_CONFIG_\w+), 
     name, unverified = clean(title)
     key = (name, versions.get(sha, ""))
     entry = hacks.setdefault(key, dict(title=name, console="GBA", kind="hack", version=versions.get(sha, ""),
-                                       sha1=[], companion=True, pokedaisy=False,
+                                       sha1=[], companion=True, assistant=False,
                                        bank="likely" if cfg in IN_PLACE else "no", unverified=unverified,
                                        base=base_for(cfg, kind, name)))
     entry["sha1"].append(sha)
-    entry["pokedaisy"] = entry["pokedaisy"] or sha in pd_hacks
+    entry["assistant"] = entry["assistant"] or sha in pd_hacks
 games += hacks.values()
 # Éclat Pourpre: built on the French FireRed (pd_game.c's eclat_build, its tables read from the ROM as it loads).
 add(title="Pokémon Éclat Pourpre", console="GBA", kind="hack", version="V2.0.0",
-    sha1=["ba1136e01c10ec29afdceb91276548c1c1c04fe7"], companion=True, pokedaisy=False, bank="no", unverified=True,
+    sha1=["ba1136e01c10ec29afdceb91276548c1c1c04fe7"], companion=True, assistant=False, bank="no", unverified=True,
     base=dict(code="BPRF", rev=0, title="Pokémon Version Rouge Feu (France)"))
 # Hacks only PokeDaisy's (Android) companion knows.
 ios_gba = {sha for g in hacks.values() for sha in g["sha1"]}
@@ -116,7 +116,7 @@ for h in site["hacks"]:
         continue
     key = (h["title"], h.get("version", ""))
     entry = android_only.setdefault(key, dict(title=h["title"], console="GBA", kind="hack", version=h.get("version", ""),
-                                              sha1=[], companion=False, pokedaisy=True, bank="no",
+                                              sha1=[], companion=False, assistant=True, bank="no",
                                               base=title_base(h["title"])))
     entry["sha1"].append(h["sha1"])
 games += android_only.values()
@@ -129,10 +129,10 @@ for sha, _cfg, title in re.findall(r'\{"([0-9a-f]{40})", &(PD_GB_CONFIG_\w+), "(
     name, unverified = clean(title)
     official = name in OFFICIAL_GB or any(word in name for word in ("Gelbe", "Jaune", "Gialla", "Amarilla"))
     entry = gb.setdefault(name, dict(title=name, console="GB", kind="official" if official else "hack", version="",
-                                      sha1=[], companion=True, pokedaisy=False, bank="yes" if official else "no",
+                                      sha1=[], companion=True, assistant=False, bank="yes" if official else "no",
                                       unverified=unverified, base=None if official else title_base(name)))
     entry["sha1"].append(sha)
-    entry["pokedaisy"] = entry["pokedaisy"] or sha in pd_gb
+    entry["assistant"] = entry["assistant"] or sha in pd_gb
 games += gb.values()
 ios_gb = {sha for g in gb.values() for sha in g["sha1"]}
 for g in site["gameBoy"]:
@@ -144,7 +144,7 @@ for g in site["gameBoy"]:
                                              "Versione Rossa", "Versione Blu", "Versione Oro", "Versione Argento",
                                              "Edición Roja", "Edición Azul", "Edición Oro", "Edición Plata"))
     add(title=g["title"], console="GB", kind="official" if official else "hack", version="", sha1=[g["sha1"]],
-        companion=False, pokedaisy=True, bank="likely" if official else "no",
+        companion=False, assistant=True, bank="likely" if official else "no",
         base=None if official else title_base(g["title"]))
 
 # DS: the companion on iPhone knows the US carts (by SHA-1) and the French ones (by header); the others play without
@@ -158,7 +158,7 @@ for r in site["ds"]:
         continue
     seen.add(r["code"])
     add(title=r["title"], console="DS", kind="official", version="", code=r["code"], revisions=[r["rev"]], sha1=[],
-        companion=r["code"] in US or r["code"] in FR, pokedaisy=r["code"] in pd_ds_codes, bank="yes")
+        companion=r["code"] in US or r["code"] in FR, assistant=r["code"] in pd_ds_codes, bank="yes")
 for h in site["dsHacks"]:
     if h["title"] == "Pokémon Chaos Purple":
         continue   # added below, with its SHA-1 and save notes
@@ -170,9 +170,9 @@ for h in site["dsHacks"]:
     heartfelt = h["title"] == "Pokémon Heartfelt Gold"
     add(title=h["title"], console="DS", kind="hack", version=h.get("version", ""),
         sha1=["a54a647599d59ed0060dfc4375c289d6e041318a"] if origin else [], companion=origin or heartfelt,
-        pokedaisy=True, bank=bank, base=BASES.get(DS_BASES.get(h["title"], "")))
+        assistant=True, bank=bank, base=BASES.get(DS_BASES.get(h["title"], "")))
 add(title="Pokémon Chaos Purple", console="DS", kind="hack", version="démo (Silph Co. fix)",
-    sha1=["330d9eb56e069df13c09bbcb3c748c269c94a88e"], companion=True, pokedaisy=True, bank="yes",
+    sha1=["330d9eb56e069df13c09bbcb3c748c269c94a88e"], companion=True, assistant=True, bank="yes",
     note="Banque et Pokédex vérifiés sur une sauvegarde ; Pokémon après Arceus réservés aux jeux du même moteur",
     base=BASES["IPKE"])
 

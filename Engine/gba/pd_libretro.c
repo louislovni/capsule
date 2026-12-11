@@ -221,7 +221,7 @@ static int messageFrames;
 static void notice(const char *s) {
   snprintf(message, sizeof message, "%s", s);
   messageFrames = 90;
-  fprintf(stderr, "pokedaisy: %s\n", s);
+  fprintf(stderr, "capsule: %s\n", s);
 }
 
 static inline uint32_t from565(uint16_t p) {
@@ -262,14 +262,14 @@ static void pf_add(int i, double ms) {
 static void pf_frame(void) {
   if (++pfFrames < 600)
     return;
-  fprintf(stderr, "pokedaisy: prof %d frames (%d skipped), ms avg/max: mgba %.2f/%.1f  wide %.2f/%.1f  draw %.2f/%.1f  present %.2f/%.1f  total %.2f/%.1f\n", pfFrames, pfLate,
+  fprintf(stderr, "capsule: prof %d frames (%d skipped), ms avg/max: mgba %.2f/%.1f  wide %.2f/%.1f  draw %.2f/%.1f  present %.2f/%.1f  total %.2f/%.1f\n", pfFrames, pfLate,
           pfSum[PF_RUN] / pfFrames, pfMax[PF_RUN], pfSum[PF_WIDE] / pfFrames, pfMax[PF_WIDE], pfSum[PF_DRAW] / pfFrames, pfMax[PF_DRAW],
           pfSum[PF_PRESENT] / pfFrames, pfMax[PF_PRESENT], pfSum[PF_TOTAL] / pfFrames, pfMax[PF_TOTAL]);
-  fprintf(stderr, "pokedaisy: prof core-ms hist <10:%d 10-13:%d 13-15:%d 15-16.7:%d 16.7-20:%d >20:%d | call-gap <15:%d 15-18.5:%d 18.5-25:%d 25-40:%d >40:%d\n", pfHist[0], pfHist[1], pfHist[2], pfHist[3], pfHist[4], pfHist[5],
+  fprintf(stderr, "capsule: prof core-ms hist <10:%d 10-13:%d 13-15:%d 15-16.7:%d 16.7-20:%d >20:%d | call-gap <15:%d 15-18.5:%d 18.5-25:%d 25-40:%d >40:%d\n", pfHist[0], pfHist[1], pfHist[2], pfHist[3], pfHist[4], pfHist[5],
           pfGap[0], pfGap[1], pfGap[2], pfGap[3], pfGap[4]);
   memset(pfHist, 0, sizeof pfHist);
   memset(pfGap, 0, sizeof pfGap);
-  fprintf(stderr, "pokedaisy: prof detail ms avg: wide-convert %.2f  pk_wide_view %.2f\n", pfSum[PF_CONV] / pfFrames, pfSum[PF_VIEW] / pfFrames);
+  fprintf(stderr, "capsule: prof detail ms avg: wide-convert %.2f  pk_wide_view %.2f\n", pfSum[PF_CONV] / pfFrames, pfSum[PF_VIEW] / pfFrames);
   memset(pfSum, 0, sizeof pfSum);
   memset(pfMax, 0, sizeof pfMax);
   pfFrames = 0;
@@ -582,7 +582,7 @@ static void poll_keys(void) {
     logFrame++;
     for (int k = 0; k < NKEYS; k++)
       if ((pressedKeys | (prevHeld & ~held)) >> k & 1)
-        fprintf(stderr, "pokedaisy: key %d %s (poll %d)\n", k, (held >> k & 1) ? "down" : "up", logFrame);
+        fprintf(stderr, "capsule: key %d %s (poll %d)\n", k, (held >> k & 1) ? "down" : "up", logFrame);
   }
 #endif
   for (int k = 0; k < NKEYS; k++) {
@@ -1042,10 +1042,10 @@ static void wide_check(unsigned fw, unsigned fh, struct PkWideView v) {
   }
 }
 static void wide_check_report(void) {
-  fprintf(stderr, "pokedaisy: widecheck frames %u, field frames %u, frames with a differing middle %u, worst %u px%s\n", wcAll,
+  fprintf(stderr, "capsule: widecheck frames %u, field frames %u, frames with a differing middle %u, worst %u px%s\n", wcAll,
           wcField, wcBad, wcWorst, wcFirstFrame < 0 ? "" : " (first: see below)");
   if (wcFirstFrame >= 0)
-    fprintf(stderr, "pokedaisy: widecheck first difference: frame %d at (%d,%d)\n", wcFirstFrame, wcFirstX, wcFirstY);
+    fprintf(stderr, "capsule: widecheck first difference: frame %d at (%d,%d)\n", wcFirstFrame, wcFirstX, wcFirstY);
 }
 #define WIDE_CHECK(fw, fh, v) wide_check((fw), (fh), (v))
 #define WIDE_CHECK_REPORT() wide_check_report()
@@ -1074,7 +1074,7 @@ static void call_test(bool busy, bool battle) {
   /* PC anywhere: the game's own PC menu, opened by a script written to EWRAM and run by the game (pc_open). Once, frame 3000. */
   if (flyCfg && ctFrame == 3000) {
     enum item_result r = pc_open(core, game.cfg, romData, romLen, busy, battle);
-    fprintf(stderr, "pokedaisy: calltest frame %d pc_open -> %d (%ld steps), busy %d\n", ctFrame, (int)r, CT_STEPS(), busy);
+    fprintf(stderr, "capsule: calltest frame %d pc_open -> %d (%ld steps), busy %d\n", ctFrame, (int)r, CT_STEPS(), busy);
   }
   return;
 #endif
@@ -1084,7 +1084,7 @@ static void call_test(bool busy, bool battle) {
     snapshot();
     fly_targets(core, flyCfg, romData, romLen, &snap, busy, battle, &ctT);
     ctCalls++;
-    fprintf(stderr, "pokedaisy: calltest frame %d busy %d: result %d flyer %d towns %d first %d (last call %ld steps)\n", ctFrame,
+    fprintf(stderr, "capsule: calltest frame %d busy %d: result %d flyer %d towns %d first %d (last call %ld steps)\n", ctFrame,
             busy, (int)ctT.result, ctT.flyerSlot, ctT.count, ctT.count ? ctT.towns[0] : -1, CT_STEPS());
     if (ctT.result == FLY_OK && ctT.count) {
       ctMapsec = ctT.towns[0];
@@ -1093,20 +1093,20 @@ static void call_test(bool busy, bool battle) {
   } else if (ctStage == 1 && !busy) { /* FLY's first step: the checks again, then the Fly map closing: controls locked, a fade */
     snapshot();
     enum fly_result r = fly_start(core, flyCfg, romData, romLen, &snap, ctMapsec, &ctT, busy, battle);
-    fprintf(stderr, "pokedaisy: calltest frame %d fly_start -> %d (%ld steps), from map %d.%d (%d,%d)\n", ctFrame, (int)r, CT_STEPS(),
+    fprintf(stderr, "capsule: calltest frame %d fly_start -> %d (%ld steps), from map %d.%d (%d,%d)\n", ctFrame, (int)r, CT_STEPS(),
             snap.mapGroup, snap.mapNum, snap.x, snap.y);
     ctCallback = fly_main_callback(core, flyCfg);
     ctWait = 0;
     ctStage = r == FLY_OK ? 2 : 3;
   } else if (ctStage == 2 && ++ctWait >= FLY_FADE_FRAMES) { /* the second: the game flies */
     bool ok = fly_finish(core, flyCfg, romData, romLen, ctMapsec, &ctT, fly_main_callback(core, flyCfg) != ctCallback);
-    fprintf(stderr, "pokedaisy: calltest frame %d fly_finish -> %d (%ld steps)\n", ctFrame, ok, CT_STEPS());
+    fprintf(stderr, "capsule: calltest frame %d fly_finish -> %d (%ld steps)\n", ctFrame, ok, CT_STEPS());
     ctStage = 3;
   }
 }
 static void call_test_report(void) {
   snapshot();
-  fprintf(stderr, "pokedaisy: calltest calls %d, stage %d, player at map %d.%d (%d,%d)\n", ctCalls, ctStage, snap.mapGroup,
+  fprintf(stderr, "capsule: calltest calls %d, stage %d, player at map %d.%d (%d,%d)\n", ctCalls, ctStage, snap.mapGroup,
           snap.mapNum, snap.x, snap.y);
 }
 #define CALL_TEST(busy, battle) call_test((busy), (battle))
@@ -1374,18 +1374,22 @@ RETRO_API bool retro_load_game(const struct retro_game_info *g) {
   game.rom = rom;
   game.romSize = len;
   pd_game_identify(&game);
-  fprintf(stderr, "pokedaisy: %s, sha1 %s%s%s\n", game.title ? game.title : "?", game.sha1[0] ? game.sha1 : "-",
+  fprintf(stderr, "capsule: %s, sha1 %s%s%s\n", game.title ? game.title : "?", game.sha1[0] ? game.sha1 : "-",
           game.unsupported ? " - " : "", game.unsupported ? game.unsupported : "");
   if (PD_BE_IS_GBA())
     pd_romart_scan(&game);
   const char *dir = NULL;
   if (realEnv(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &dir) && dir && *dir) {
-    snprintf(pdDir, sizeof pdDir, "%s/pokedaisy", dir);
+    // Capsule: its folder beside the saves is "capsule" (was "pokedaisy": moved over once, as it was)
+    char oldDir[sizeof pdDir];
+    snprintf(oldDir, sizeof oldDir, "%s/pokedaisy", dir);
+    snprintf(pdDir, sizeof pdDir, "%s/capsule", dir);
+    rename(oldDir, pdDir);
     mkdir(pdDir, 0755);
     snprintf(settingsPath, sizeof settingsPath, "%s/settings.ini", pdDir);
   } else {
     *pdDir = 0;
-    snprintf(settingsPath, sizeof settingsPath, "pokedaisy-settings.ini");
+    snprintf(settingsPath, sizeof settingsPath, "capsule-settings.ini");
   }
   pd_settings_load(&settings, settingsPath);
   settings.wildOff = false; // Capsule: WILD left the ring, so wild monster are always on (none left switched off)

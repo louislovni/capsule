@@ -93,7 +93,7 @@ void reset_skip(){frameDebt=0;skipRun=0;}
 void perf_report(){
   if(!perfOn || ++perfFrames<300)return;
   const double n=perfFrames;
-  std::fprintf(stderr,"PokeDaisy DS perf: emulation %.2f ms, present %.2f ms (layout %.2f, compose %.2f, rgb565 %.2f, hud %.2f) per frame, %d of %d frames skipped%s\n",
+  std::fprintf(stderr,"Capsule DS perf: emulation %.2f ms, present %.2f ms (layout %.2f, compose %.2f, rgb565 %.2f, hud %.2f) per frame, %d of %d frames skipped%s\n",
                (perfRun-perfPresent)/n,perfPresent/n,perfLayout/n,perfCompose/n,perfConvert/n,perfHud/n,
                perfSkipped,perfFrames,ownSkip?" (the core's own timing)":"");
   perfRun=perfPresent=perfCompose=perfConvert=perfHud=perfLayout=0;perfFrames=perfSkipped=0;
@@ -2391,7 +2391,7 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
     if(f){auto size=f.tellg();if(size>0){rom.resize(size_t(size));f.seekg(0);
       if(!f.read(reinterpret_cast<char*>(rom.data()),size))rom.clear();}}
   }catch(const std::exception&){rom.clear();rom.shrink_to_fit();
-    log(RETRO_LOG_WARN,"PokeDaisy DS: couldn't read the ROM for the companion\n");}
+    log(RETRO_LOG_WARN,"Capsule DS: couldn't read the ROM for the companion\n");}
   DsDexArt dexArt;
   if(rom.size()>=512) {
     // Preserve the existing exact-ROM guard: offsets and art are rev-specific.
@@ -2423,7 +2423,7 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
       pd_ds::companionGame=DsGame::Johto;pd_ds::soulSilver=false;
       pd_ds::battleStyle=ds_battle_style(pd_ds_data::heartGoldSha1);
       pd_ds::game=pk_nds_field_game_rom(rom.data(),uint32_t(rom.size()));
-      log(RETRO_LOG_INFO,"PokeDaisy DS: Origin HeartGold\n");
+      log(RETRO_LOG_INFO,"Capsule DS: Origin HeartGold\n");
     }
     // Heartfelt Gold / Chaos Purple: hg-engine over the US HeartGold, its RAM and battle system; its species, moves,
     // save offsets and art its own, read from the cart.
@@ -2434,7 +2434,7 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
       pd_ds::companionGame=DsGame::Johto;pd_ds::soulSilver=false;
       pd_ds::battleStyle=ds_battle_style(pd_ds_data::heartGoldSha1);
       pd_ds::game=pk_nds_field_game(reinterpret_cast<const char*>(rom.data()+12),rom[30]);
-      log(RETRO_LOG_INFO,"PokeDaisy DS: %s\n",pd_ds::originTables.title);
+      log(RETRO_LOG_INFO,"Capsule DS: %s\n",pd_ds::originTables.title);
     }
     ds_battle_set_base_pp({});
     if(pd_ds::battleStyle && !ds_origin())
@@ -2454,7 +2454,7 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
   pd_ds::shell.set_game(pd_ds::companionGame,pd_ds::soulSilver);
   pd_ds::set_wild_rates();
   pd_ds::shell.dexArt=std::move(dexArt);
-  log(RETRO_LOG_INFO,"PokeDaisy DS: companion %s\n",pd_ds::companionGame!=DsGame::Unsupported?"enabled":"unavailable for this ROM");
+  log(RETRO_LOG_INFO,"Capsule DS: companion %s\n",pd_ds::companionGame!=DsGame::Unsupported?"enabled":"unavailable for this ROM");
   pd_ds::wide::panel="?";pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;
   pd_ds::wide::read_panel(true);
   return true;
@@ -2504,7 +2504,7 @@ RETRO_API bool retro_unserialize(const void* data,size_t n){
     auto& sram=nds->cart->sram();
     if(sram.size()==battery.size())std::memcpy(sram.data(),battery.data(),battery.size());else sram=battery;
     if(!dirty)nds->cart->clear_sram_dirty();
-    if(sram.data()!=frontendSave)log(RETRO_LOG_WARN,"PokeDaisy DS: the save buffer moved on a state load\n");
+    if(sram.data()!=frontendSave)log(RETRO_LOG_WARN,"Capsule DS: the save buffer moved on a state load\n");
   }
   if(ok){pd_ds::reset_skip();pd_ds::noticeFrames=0;pd_ds::shell.battle={};pd_ds::shell.update_battle();pd_ds::stageReady=false;pd_ds::restoreGrace=4;pd_ds::set_wild_rates();}
   if(ok){pd_ds::clear_hud_focus();pd_ds::clear_field_actions();pd_ds::flyJob={};pd_ds::flyPicker=pd_ds::heldQuickConfirm=false;pd_ds::companion=pd_ds::quickOpen=false;pd_ds::shell.picker=-1;pd_ds::shell.summary=false;pd_ds::shell.details=false;pd_ds::shell.dexEntry=0;pd_ds::shell.guideLoadedPage=-1;pd_ui_guide_reset(&pd_ds::shell.frame);pd_ds::shell.placeRow=pd_ds::shell.mapAction=-1;pd_ds::screen_override=0;pd_ds::snapshot={};pd_ds::repelFull=0;pd_ds::tick=0;pd_ds::scene.reset();pd_ds::arrangement={};pd_ds::manualTouch=pd_ds::fieldValid=pd_ds::fieldMenuFlow=false;pd_ds::companionHold=0;}
@@ -2630,7 +2630,7 @@ bool begin(){
   if(!nds->save_state(w,err))return false;
   ds::state::Reader r(w.data().data(),w.data().size());
   if(!copy->load_state(r,err)){
-    log(RETRO_LOG_WARN,"PokeDaisy DS: FF sound copy refused: %s\n",err.c_str());
+    log(RETRO_LOG_WARN,"Capsule DS: FF sound copy refused: %s\n",err.c_str());
     copy.reset();
     return false;
   }

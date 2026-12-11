@@ -26,7 +26,16 @@ class GameLibrary(private val context: Context) {
     val statesDir = File(context.filesDir, "states").apply { mkdirs() }
     val dataDir = File(context.filesDir, "core").apply { mkdirs() }
 
-    /** PokeDaisy's companion settings start with EXPAND (the map drawn to the screen's edges, upright to its bottom)
+    init {
+        // The cores' folders from PokeDaisy's names moved over once to Capsule's (before a core or the app writes them).
+        for ((from, to) in listOf("pokedaisy" to "capsule", "pokedaisy-ds" to "capsule-ds")) {
+            val a = File(dataDir, from)
+            val b = File(dataDir, to)
+            if (a.isDirectory && !b.exists()) a.renameTo(b)
+        }
+    }
+
+    /** The companion's settings start with EXPAND (the map drawn to the screen's edges, upright to its bottom)
      * rather than the game's bare picture, as on iPhone (EmulatorSession.prepareCompanionSettings). Only when no
      * aspect was chosen yet: a choice made in the companion stays. */
     fun prepareCompanionSettings() {
@@ -34,7 +43,7 @@ class GameLibrary(private val context: Context) {
         // changes, so an "aspect=" line isn't a choice made. After this, its own choice stays.
         val marker = File(dataDir, ".capsule-expand")
         if (marker.exists()) return
-        val file = File(dataDir, "pokedaisy/settings.ini")
+        val file = File(dataDir, "capsule/settings.ini")
         val kept = if (file.isFile) file.readLines().filter { !it.trim().startsWith("aspect=") && it.isNotBlank() } else emptyList()
         file.parentFile?.mkdirs()
         file.writeText((kept + "aspect=1").joinToString("\n") + "\n")
