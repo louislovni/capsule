@@ -111,9 +111,9 @@ l'APK Android et le zip Windows.
 App/            l'app iOS (SwiftUI)
 android/        l'app Android (Kotlin)
 windows/        Capsule pour Windows : launcher/ (Capsule.exe, Go + WebView2 : bibliothèque, compte,
-                cloud, jeu dans la fenêtre) et l'ancien lecteur SDL (pokedaisy.exe, coop_pc.c)
+                cloud, jeu dans la fenêtre) et le jeu à deux sur PC (coop_pc.c, dans capsule_bridge.dll)
 Engine/         le moteur (venu de PokeDaisy) : gba/ (cœur mGBA), ds/ et dsdata/ (cœur DSperate),
-                native/ (EXPAND), ui/ (HUD, assistant, tables), shell/ (lecteur SDL) ;
+                native/ (EXPAND), ui/ (HUD, assistant, tables), shell/ (HUD, menu rapide, terrain) ;
                 third_party/ : mGBA et DSperate (sous-modules git)
 Core/bridge/    le pont C entre les cœurs libretro (mGBA, DSperate) et les apps (iOS, Android, PC)
 Core/pkcore/    sauvegardes, structures des créatures, recherche en mémoire (C portable)

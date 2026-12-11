@@ -86,15 +86,13 @@ function drawPlay() {
     hud.append(s);
   }
 
-  // the middle: the game itself - drawn here (state.inPage: played by Capsule, game.* below), or pokedaisy.exe's window
-  // over the slot (embed_windows.go) - else where it is or the foe in a battle
+  // the middle: the game itself, drawn here (state.inPage: played by Capsule, game.* below)
   const c = $("playCenter");
   const inPage = !!(state && state.inPage);
-  const inside = inPage || !!(state && state.embedded);
-  c.parentElement.classList.toggle("ingame", inside);
-  $("view-play").classList.toggle("ingame", inside);
-  $("playFloat").textContent = inPage ? "Quitter le jeu" : inside ? "Fenêtre séparée" : "Dans Capsule";
-  $("playFloat").hidden = !(state && state.playing);
+  c.parentElement.classList.toggle("ingame", inPage);
+  $("view-play").classList.toggle("ingame", inPage);
+  $("playFloat").textContent = "Quitter le jeu";
+  $("playFloat").hidden = !inPage;
   if (inPage) {
     if (!c.contains(game.canvas)) {
       c.textContent = "";
@@ -105,16 +103,7 @@ function drawPlay() {
   } else {
     game.disconnect();
     c.textContent = "";
-    if (inside) {
-      c.append(el("div", "small", "Le jeu s'affiche ici…"));
-    } else if (d && d.foe) {
-      c.append(sprImg(d.foe.national, d.foe.shiny));
-      c.append(el("div", "big", (d.wildBattle ? "Sauvage : " : "En face : ") + (d.foe.nickname || d.foe.name) + " N. " + d.foe.level));
-      if (d.foe.ivs) c.append(el("div", "small", "IV " + d.foe.ivs.reduce((a, b) => a + b, 0) + (d.foe.nature ? " · " + d.foe.nature : "") + " — détails à droite"));
-    } else {
-      c.append(el("div", "big", "Le jeu est dans sa fenêtre"));
-      c.append(el("div", "small", "Joue dans la fenêtre du jeu : ici, l'équipe et l'assistant suivent en direct. « Dans Capsule » le ramène ici. Ferme le jeu pour revenir à tes jeux (tes sauvegardes partent dans le cloud)."));
-    }
+    if (state && state.playing) c.append(el("div", "small", "Le jeu s'affiche ici…"));
   }
   const keys = $("playKeys");
   // the keys: behind "Touches" (shown or not, kept)
@@ -393,12 +382,12 @@ async function playTick() {
 }
 setInterval(playTick, 500);
 
-// The game's slot, told to Capsule.exe whenever it moves or shows / hides: its window follows it (in the page's
-// pixels, with the page's devicePixelRatio for the window's). Hidden (another page, no game, the game apart): w = 0.
+// The game's slot, told to Capsule.exe whenever it moves or shows / hides: the game's picture is made for its size (in the page's
+// pixels, with the page's devicePixelRatio). Hidden (another page, no game): w = 0.
 let slotSent = "";
 function sendSlot() {
   const slot = $("playCenter");
-  const shown = window.capsuleView === "play" && state && state.playing && (state.embedded || state.inPage) && !document.hidden;
+  const shown = window.capsuleView === "play" && state && state.playing && state.inPage && !document.hidden;
   const r = slot.getBoundingClientRect();
   const v = shown && r.width > 0 ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } : { x: 0, y: 0, w: 0, h: 0 };
   const body = { x: String(v.x), y: String(v.y), w: String(v.w), h: String(v.h), scale: String(Math.round((window.devicePixelRatio || 1) * 1000)) };
@@ -412,17 +401,8 @@ window.addEventListener("resize", sendSlot);
 document.addEventListener("visibilitychange", sendSlot);
 setInterval(sendSlot, 250); // the page changed, a game started or ended: cheap, only sent when it changed
 
-$("playFloat").onclick = async () => {
-  if (state && state.inPage) { // "Quitter le jeu": its save written, then sent up
-    await api("/api/stop", {});
-    return;
-  }
-  const float = !!(state && state.embedded);
-  await api("/api/gamewin", { mode: float ? "float" : "embed" });
-  if (state) state.embedded = !float;
-  slotSent = "";
-  drawPlay();
-  sendSlot();
+$("playFloat").onclick = async () => { // "Quitter le jeu": its save written, then sent up
+  await api("/api/stop", {});
 };
 
 
@@ -1354,7 +1334,7 @@ let full = false;
 let big = false, fullBeforeBig = false;
 let bigHintTimer = 0;
 function bigAllowed() {
-  return window.capsuleView === "play" && !!state && !!state.playing && !!(state.embedded || state.inPage);
+  return window.capsuleView === "play" && !!state && !!state.playing && !!state.inPage;
 }
 function hint(text) {
   const h = $("bigHint");

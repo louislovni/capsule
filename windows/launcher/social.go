@@ -40,7 +40,6 @@ type Social struct {
 	rom, key, title string
 	playing         bool
 	out             net.Conn
-	onAssist        func(json []byte) // the game's companion data (relay.go's "i"), to Capsule's window
 	answered        map[string]bool
 	shown           map[string]bool
 }

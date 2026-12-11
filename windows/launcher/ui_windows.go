@@ -3,7 +3,7 @@
 package main
 
 // Capsule's window on Windows: the home screen (ui/, served by app.go) in WebView2, the Edge engine Windows 10 and 11
-// ship. Without it (an old Windows without the runtime), false: the console's flow runs as before.
+// ship. Without it (an old Windows without the runtime), false: main says what to install.
 
 import (
 	"os"
@@ -37,8 +37,7 @@ func runWindow(dir string, offline bool) bool {
 	}
 	defer w.Destroy()
 	w.SetSize(1000, 640, webview2.HintMin)
-	app.fullscreen = fullscreener(uintptr(w.Window()))        // "Grand écran" (fullscreen_windows.go)
-	app.embed = newEmbedder(uintptr(w.Window()), dir).hooks() // pokedaisy.exe's game inside this window (embed_windows.go)
+	app.fullscreen = fullscreener(uintptr(w.Window())) // "Grand écran" (fullscreen_windows.go)
 	// the game played in this window when its core is here (player.go)
 	app.inPage = func(file string) bool {
 		_, err1 := os.Stat(filepath.Join(dir, "capsule_bridge.dll"))
@@ -49,8 +48,7 @@ func runWindow(dir string, offline bool) bool {
 	w.Navigate(addr)
 	w.Run()
 	app.stopGame() // the game played here closes with the window (its save written, then sent up)
-	// Closed while a game runs: the game inside closes too (embed_windows.go; one put apart goes on); its saves go up
-	// once it is closed (the watcher's last push).
+	// Closed while a game runs: its saves go up once it is closed (the watcher's last push).
 	for i := 0; i < 600 && app.isPlaying(); i++ {
 		time.Sleep(time.Second)
 	}

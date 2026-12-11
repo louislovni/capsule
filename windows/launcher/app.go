@@ -14,7 +14,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -29,7 +28,7 @@ type App struct {
 	dir     string
 	offline bool
 	social  *Social
-	bridge  int // the co-op relay and friends' port for pokedaisy.exe (relay.go)
+	bridge  int // the co-op relay and friends' port (relay.go)
 
 	mu       sync.Mutex
 	account  *Account
@@ -39,9 +38,9 @@ type App struct {
 	playing  string // the ROM file being played, "" = none
 	friends  []friendInfo
 	friendAt time.Time
-	launch   func(app *App, file, join string) error // starts pokedaisy.exe (a test's own); join: a friend's uid to ask
+	launch   func(app *App, file, join string) error // starts the game (a test's own); join: a friend's uid to ask
 
-	// the game's companion data (pokedaisy.exe, twice a second while it runs) and when it came
+	// the running game's assistant data and when it came
 	assist   []byte
 	assistAt time.Time
 	// the assistant's map (setAssistMap): a PNG and how many have come (the page asks for a new one when it grew)
@@ -56,24 +55,12 @@ type App struct {
 	collectionAt    time.Time
 	fetchCollection func(account *Account) (bank, dex []byte, err error)
 
-	// The game's window inside this one (embed_windows.go; nil elsewhere): the game's process (0 = it ended), where the
-	// page's game slot is (the page's pixels and its scale; w = 0: not shown), and the game in a window of its own.
-	embed *gameEmbed
-	float bool // "Fenêtre séparée": the game in its own window
-
-	// The game played in this window, as on the phones (player.go; nil: none, or pokedaisy.exe's): its core runs here.
+	// The game played in this window, as on the phones (player.go; nil: none): its core runs here.
 	player *player
-	// inPage: games are played here when the bridge and its core are beside Capsule.exe (Windows), not in pokedaisy.exe.
+	// inPage: games can be played when the bridge and its core are beside Capsule.exe (Windows).
 	inPage func(file string) bool
 	// fullscreen: the window over the whole screen, or back as it was ("Grand écran"; Windows, ui_windows.go)
 	fullscreen func(on bool)
-}
-
-// gameEmbed: what the window does with the game's (ui_windows.go fills it in).
-type gameEmbed struct {
-	started func(pid int)
-	place   func(x, y, w, h, scale int) // scale: the page's devicePixelRatio, in thousandths
-	free    func(float bool)
 }
 
 // setAssistMap: the running game's assistant map (a PNG), for the page's Carte tab.
@@ -84,7 +71,7 @@ func (a *App) setAssistMap(b []byte) {
 	a.mu.Unlock()
 }
 
-// setAssist: the running game's assistant data (its JSON), from pokedaisy.exe or the player here.
+// setAssist: the running game's assistant data (its JSON), from the player here or a friend's.
 func (a *App) setAssist(b []byte) {
 	if !json.Valid(b) {
 		return
@@ -96,7 +83,6 @@ func (a *App) setAssist(b []byte) {
 
 func newApp(dir string, offline bool) *App {
 	a := &App{dir: dir, offline: offline, social: newSocial(nil), phase: "connexion", launch: startGame, fetchCollection: cloudCollection}
-	a.social.onAssist = a.setAssist
 	relayLog.Lock()
 	relayLog.path = filepath.Join(dir, "coop", "relais.txt")
 	relayLog.Unlock()
@@ -114,7 +100,7 @@ func (a *App) checkForUpdate() {
 	}
 	a.mu.Lock()
 	a.update, a.updateVersion = "telechargement", latest
-	for a.playing != "" { // pokedaisy.exe can't be replaced while it runs
+	for a.playing != "" { // not replaced while a game runs (its cores are in use)
 		a.mu.Unlock()
 		time.Sleep(5 * time.Second)
 		a.mu.Lock()
@@ -275,8 +261,7 @@ type stateJSON struct {
 	SignedIn bool         `json:"signedIn"`
 	Update   string       `json:"update"`
 	UpdateTo string       `json:"updateTo"`
-	Embedded bool         `json:"embedded"` // the game shows inside this window (not in one of its own)
-	InPage   bool         `json:"inPage"`   // ...played by this program itself, drawn in the page's canvas (/ws/game)
+	InPage   bool         `json:"inPage"` // a game played by this program, drawn in the page's canvas (/ws/game)
 }
 
 func (a *App) state() stateJSON {
@@ -295,7 +280,7 @@ func (a *App) state() stateJSON {
 	defer a.mu.Unlock()
 	s := stateJSON{Version: version, Phase: a.phase, Message: a.message, Playing: a.playing, Games: games, Friends: friends,
 		Folder: filepath.Join(a.dir, "roms"), Offline: a.offline, SignedIn: a.account != nil,
-		Update: a.update, UpdateTo: a.updateVersion, Embedded: a.embed != nil && !a.float, InPage: a.player != nil}
+		Update: a.update, UpdateTo: a.updateVersion, InPage: a.player != nil}
 	if a.account != nil {
 		s.Account = a.account.Email
 	}
@@ -340,75 +325,19 @@ func (a *App) play(file, join string) error {
 	return nil
 }
 
-// startGame: the game played in this window (startPlayer, its co-op too) when it can be, else pokedaisy.exe beside this
-// program, straight into the game; the window is told when it's closed. join: a friend's join request to answer.
+// startGame: the game played in this window (startPlayer, its co-op too); the window is told when it's closed. join: a
+// friend's join request to answer.
 func startGame(a *App, file, join string) error {
-	var inPageErr error
-	if a.inPage != nil && a.inPage(file) {
-		if inPageErr = a.startPlayer(file, join); inPageErr == nil {
-			return nil
-		}
-	}
-	// The old separate player, only where it's still there (it no longer comes with Capsule).
-	if _, err := os.Stat(filepath.Join(a.dir, "pokedaisy.exe")); err != nil {
-		if inPageErr != nil {
-			return fmt.Errorf("le jeu ne démarre pas : %v", inPageErr)
-		}
+	if a.inPage == nil || !a.inPage(file) {
 		return fmt.Errorf("le jeu ne démarre pas : il manque des fichiers de Capsule, retélécharge-le")
 	}
-	cmd := exec.Command(filepath.Join(a.dir, "pokedaisy.exe"), "--data", a.dir, filepath.Join(a.dir, "roms", file))
-	cmd.Dir = a.dir
-	cmd.Env = os.Environ()
-	if a.bridge != 0 {
-		cmd.Env = append(cmd.Env, fmt.Sprintf("CAPSULE_BRIDGE=%d", a.bridge))
-	}
-	if join != "" { // Rejoindre: the game asks that friend as soon as it's up (coop_pc.c)
-		cmd.Env = append(cmd.Env, "CAPSULE_JOIN="+join)
-	}
-	a.mu.Lock()
-	embed := a.embed
-	if embed != nil {
-		// the game's window inside this one (main.c's embed_tick), unless the player wants it apart
-		cmd.Env = append(cmd.Env, "CAPSULE_EMBED=1")
-		a.float = false
-	}
-	a.mu.Unlock()
-	if err := cmd.Start(); err != nil {
+	if err := a.startPlayer(file, join); err != nil {
 		return fmt.Errorf("le jeu ne démarre pas : %v", err)
 	}
-	if embed != nil {
-		embed.started(cmd.Process.Pid)
-	}
-	a.mu.Lock()
-	account := a.account
-	a.mu.Unlock()
-	done := make(chan struct{})
-	watching := make(chan struct{})
-	if account != nil {
-		go func() {
-			watchSaves(a.dir, account, 10*time.Second, 5*time.Second, done)
-			close(watching)
-		}()
-	} else {
-		close(watching)
-	}
-	go func() {
-		cmd.Wait()
-		if embed != nil {
-			embed.started(0)
-		}
-		close(done)
-		<-watching
-		a.sync("Envoi des sauvegardes…") // before the game counts as over: closing the window waits for it
-		a.mu.Lock()
-		a.playing = ""
-		a.mu.Unlock()
-	}()
 	return nil
 }
 
-// startPlayer: the game played here (player.go), its saves watched and sent up as pokedaisy.exe's are. An error: the
-// core didn't open (pokedaisy.exe then takes the game).
+// startPlayer: the game played here (player.go), its saves watched and sent up. An error: the core didn't open.
 func (a *App) startPlayer(file, join string) error {
 	p := newPlayer()
 	p.launcherPort, p.join = a.bridge, join
@@ -458,7 +387,7 @@ func (a *App) startPlayer(file, join string) error {
 	return nil
 }
 
-// stopGame: the game played here closed (its save written); pokedaisy.exe's closes itself.
+// stopGame: the game played here closed (its save written).
 func (a *App) stopGame() {
 	a.mu.Lock()
 	p := a.player
@@ -711,9 +640,6 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("/api/gamerect", post(func(r *http.Request) (any, error) {
 		b := body(r)
 		n := func(k string) int { v, _ := strconv.Atoi(b[k]); return v }
-		if a.embed != nil {
-			a.embed.place(n("x"), n("y"), n("w"), n("h"), n("scale"))
-		}
 		a.mu.Lock()
 		p := a.player
 		a.mu.Unlock()
@@ -723,17 +649,6 @@ func (a *App) handler() http.Handler {
 				s = 1
 			}
 			p.setPanel(int(float64(n("w"))*s+0.5), int(float64(n("h"))*s+0.5))
-		}
-		return map[string]bool{"ok": true}, nil
-	}))
-	// "Fenêtre séparée" / "Dans Capsule": the game in a window of its own, or back in this one.
-	mux.HandleFunc("/api/gamewin", post(func(r *http.Request) (any, error) {
-		float := body(r)["mode"] == "float"
-		a.mu.Lock()
-		a.float = float
-		a.mu.Unlock()
-		if a.embed != nil {
-			a.embed.free(float)
 		}
 		return map[string]bool{"ok": true}, nil
 	}))

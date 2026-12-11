@@ -5,12 +5,11 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-// compat.txt: an official cart recognised by its header, a hack by its SHA-1 with its base in the library, an unknown file.
-func TestWriteCompat(t *testing.T) {
+// The player's games: an official cart recognised by its header, a hack by its SHA-1, an unknown file.
+func TestIdentifyRoms(t *testing.T) {
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "roms"), 0o755)
 	cart := make([]byte, 0x400)
@@ -28,26 +27,25 @@ func TestWriteCompat(t *testing.T) {
 	  "companion": false, "assistant": true, "bank": "likely", "base": {"code": "BPRE", "rev": 0, "title": "Pokémon FireRed (USA)"}}
 	]}`
 	os.WriteFile(filepath.Join(dir, "compat.json"), []byte(list), 0o644)
-	if err := writeCompat(dir); err != nil {
+	_, games, owned, err := identifyRoms(dir)
+	if err != nil {
 		t.Fatal(err)
 	}
-	data, _ := os.ReadFile(filepath.Join(dir, "capsule", "compat.txt"))
-	text := string(data)
-	for _, want := range []string{
-		"G\t+ FireRed.gba\tReconnu : Pokémon FireRed\\nJeu officiel",
-		"G\t  Hack.gba\tReconnu : Pokémon Hack (1.0)\\nHack",
-		"Banque Capsule : probable",
-		"Tu as une autre révision (1) : ce hack demande celle indiquée.", // FireRed rev 1 in the library, the hack wants rev 0
-		"G\t  Other.gba\tVersion inconnue",
-		"H\tGAME BOY ADVANCE · 2\t",
-		"G\t  Pokémon Hack (1.0)  [hack]\t",
-		"H\tLa liste dit ce que Capsule reconnait, jamais ou trouver un jeu.\t", // the font's missing accents
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("missing %q in:\n%s", want, text)
+	got := map[string]string{}
+	for _, m := range games {
+		if m.match != nil {
+			got[m.file] = m.match.Title
+		} else {
+			got[m.file] = ""
 		}
 	}
-	if strings.Count(text, "\n") != strings.Count(text, "\t")/2 {
-		t.Errorf("a row with a tab or a new line of its own:\n%s", text)
+	if got["FireRed.gba"] != "Pokémon FireRed" || got["Hack.gba"] != "Pokémon Hack" || got["Other.gba"] != "" || len(got) != 3 {
+		t.Errorf("games: %v", got)
+	}
+	if len(owned) != 1 || owned[0].code != "BPRE" || owned[0].rev != 1 {
+		t.Errorf("owned: %+v", owned)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "capsule", "sha1.json")); err != nil {
+		t.Errorf("the SHA-1s aren't kept: %v", err)
 	}
 }

@@ -38,8 +38,6 @@ void capsule_coop_game_end(void);
 void capsule_coop_poll(void);
 /* After each frame the core ran: the player's presence out, the partner's in. */
 void capsule_coop_after_run(void);
-/* The companion's data (retro_pd_assist's JSON), twice a second: on to Capsule's window, its "En jeu" page. */
-void capsule_coop_assist(const char* json);
 /* A notice to show ("" = none), once. */
 const char* capsule_coop_notice(void);
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// gameOptions: the extras pokedaisy.exe's menu sets (host.ini beside Capsule.exe, its keys and defaults: main.c's
+// gameOptions: the extras the old player's menu sets (host.ini beside Capsule.exe, its keys and defaults: main.c's
 // hostSet), for the game played in this window: the "Options" panel over the game ("o <json>" to the page) changes them.
 type gameOptions struct {
 	BattleSprites bool `json:"battleSprites"` // animated battle pictures (a 5th-generation DS cart)
@@ -105,7 +105,7 @@ func loadOptions(dir string) gameOptions {
 
 func b2s(b bool) string { return strconv.Itoa(b2i(b)) }
 
-// save: these keys in host.ini, its other lines kept (pokedaisy.exe's keys, hotkeys...).
+// save: these keys in host.ini, its other lines kept (the old player's keys, hotkeys...).
 func (o gameOptions) save(dir string) {
 	path := filepath.Join(dir, "host.ini")
 	d, _ := os.ReadFile(path)
@@ -209,7 +209,7 @@ func (o gameOptions) note() string {
 }
 
 // findCart: the first .nds in dir whose header's game code starts with "I" + [series] and whose region letter is one of
-// [kinds] (pokedaisy.exe's fx_find_bw / fx_find_hgss): "" when none.
+// [kinds] (the old player's fx_find_bw / fx_find_hgss): "" when none.
 func findCart(dir string, series byte, kinds string) string {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
@@ -231,7 +231,7 @@ func findCart(dir string, series byte, kinds string) string {
 	return ""
 }
 
-// applyOptions: the extras on the core, from the carts in roms/ (as pokedaisy.exe's battle_sprites_follow and
+// applyOptions: the extras on the core, from the carts in roms/ (as the old player's battle_sprites_follow and
 // ambience_follow: DYNAMIC WEATHER is drawn with DS WEATHER's cart, and only while DS WEATHER is on).
 func applyOptions(core gameCore, o *gameOptions, roms string) {
 	bw, hgss := findCart(roms, 'R', "BAED"), findCart(roms, 'P', "KG")

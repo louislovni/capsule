@@ -2,7 +2,7 @@ package main
 
 // The game played inside Capsule's window, as on the phones: the core runs here (core.go: the bridge), its frames go to
 // the page's canvas over a WebSocket (/ws/game, pagews.go), the page sends the keys, the mouse on a DS's touch screen and
-// fast-forward back, the sound goes out here (audio_*.go) and paces the game. Saves: the same file as pokedaisy.exe's
+// fast-forward back, the sound goes out here (audio_*.go) and paces the game. Saves: the same file as the old player's
 // (saves/<game>.sav, the phones' name), kept in saves/capsule-backups first, written as the game saves.
 
 import (
@@ -31,7 +31,7 @@ type audioOut interface {
 
 type player struct {
 	keys    atomic.Uint32
-	state   atomic.Int32 // a save state asked for: 1 save, 2 load (F2 / F4, pokedaisy.exe's keys)
+	state   atomic.Int32 // a save state asked for: 1 save, 2 load (F2 / F4, the old player's keys)
 	speed   atomic.Int32 // VITESSE: frames per tick, 1 (normal) to 4 (the page's x1..x4)
 	stopped atomic.Bool
 	panel   atomic.Pointer[string] // a new screen size for the core, picked up between frames
@@ -96,13 +96,13 @@ func coreFor(dir, file string) string {
 	return filepath.Join(dir, name)
 }
 
-// savePath: "Game.sav" for "Game.gba" in saves/, as pokedaisy.exe and the phones name it.
+// savePath: "Game.sav" for "Game.gba" in saves/, as the old player and the phones name it.
 func savePath(dir, file string) string {
 	return filepath.Join(dir, "saves", strings.TrimSuffix(file, filepath.Ext(file))+".sav")
 }
 
 // backupSave: the save as it is, kept in saves/capsule-backups (the newest 20 per game; not twice the same), as
-// pokedaisy.exe keeps them.
+// the old player keeps them.
 func backupSave(sav string) {
 	d, err := os.ReadFile(sav)
 	if err != nil || len(d) == 0 {

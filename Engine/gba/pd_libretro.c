@@ -33,7 +33,6 @@
 #include "pd_font.h"
 #include "pd_gb.h"
 #include "pd_map.h"
-#include "pd_menu.h"
 #include "pd_romart.h"
 #include "pd_settings.h"
 #include "pd_ui.h"
