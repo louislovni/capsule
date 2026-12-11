@@ -295,9 +295,11 @@ double up[3]={0,0,0};int upVotes=0;         // the models' up (their matrices' Y
 std::vector<std::pair<std::array<double,3>,int>> ups;
 double refUp[3]={0,0,0};bool refUpSet=false;
 double C[3]={0,0,0};                        // the camera's steps since the cache began (view units)
+double step[3]={0,0,0};bool stepOk=false;      // the last list's camera step (SMOOTH)
 bool fieldShown=false;                      // the last frame out was the field (emit)
 struct Geo{bool ok=false;double H[9];double Mw[3];};   // screen (DS px) -> ground cell (homogeneous); clip w on the ground
-Geo swappedGeo,drawnGeo;
+Geo swappedGeo,drawnGeo,swappedGeoMid,drawnGeoMid;
+double guessD[3]={0,0,0};   // SMOOTH: the half step its guess of this list moves on (view units)
 constexpr int PAGE=64;
 struct Page{uint32_t c[PAGE*PAGE];uint32_t stamp;};
 std::unordered_map<uint64_t,std::unique_ptr<Page>> pages;
@@ -307,7 +309,7 @@ Slot slots[512];
 uint32_t gen=1;
 uint64_t lastKey=~0ull;Page* lastPage=nullptr;   // (the page the pixel before used: most use the same)
 constexpr size_t MAX_PAGES=768;   // 12 MB
-void clear(){pages.clear();lastPage=nullptr;lastKey=~0ull;++gen;C[0]=C[1]=C[2]=0;ref.clear();refUpSet=false;drawnGeo.ok=swappedGeo.ok=false;}
+void clear(){pages.clear();lastPage=nullptr;lastKey=~0ull;++gen;C[0]=C[1]=C[2]=0;ref.clear();refUpSet=false;drawnGeo.ok=swappedGeo.ok=drawnGeoMid.ok=swappedGeoMid.ok=false;}
 
 bool invert4(const double* m,double* o){
   double inv[16];
@@ -386,7 +388,8 @@ void see(const ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n){
 }
 // The list is done (SWAP_BUFFERS): this frame's camera.
 void end_frame(){
-  Geo geo;
+  Geo geo,geoMid;
+  stepOk=false;
   const bool any=started&&pOk&&!polys.empty()&&!ups.empty();
   started=false;lastPosSet=false;
   if(any){
@@ -426,6 +429,8 @@ void end_frame(){
       }
     }
     const bool turned=refUpSet&&up[0]*refUp[0]+up[1]*refUp[1]+up[2]*refUp[2]<0.9995;
+    stepOk=matched&&!ref.empty()&&!turned;
+    if(stepOk){step[0]=D[0];step[1]=D[1];step[2]=D[2];}
     if(ref.empty()||turned||(!matched&&fieldShown)){
       // A new scene (a warp, the camera turned): what was kept is somewhere else now.
       pages.clear();lastPage=nullptr;lastKey=~0ull;++gen;C[0]=C[1]=C[2]=0;ref=cur;
@@ -445,7 +450,9 @@ void end_frame(){
         for(int i=0;i<3;++i)e1[i]=c[i]/l;
       }
       const double e2[3]={up[1]*e1[2]-up[2]*e1[1],up[2]*e1[0]-up[0]*e1[2],up[0]*e1[1]-up[1]*e1[0]};
-      const double d=(dBin+0.5)/2;
+      // (SMOOTH's guess: everything that stays put moved on by g in view space - the camera's steps and the ground with it)
+      auto build=[&](const double* g,Geo& geo){
+      const double d=(dBin+0.5)/2+up[0]*g[0]+up[1]*g[1]+up[2]*g[2];
       const double p0[3]={up[0]*d,up[1]*d,up[2]*d};
       // clip_j(u, w) = u (e1 . P_j) + w (e2 . P_j) + (p0 . P_j + P_3j), j = x, y, w
       double M[3][3];
@@ -466,7 +473,8 @@ void end_frame(){
       double Si[9];
       if(invert3(S,Si)){
         // ... and the camera's steps taken off: cells fixed in the world.
-        const double cu=e1[0]*C[0]+e1[1]*C[1]+e1[2]*C[2],cw=e2[0]*C[0]+e2[1]*C[1]+e2[2]*C[2];
+        const double Cg[3]={C[0]+g[0],C[1]+g[1],C[2]+g[2]};
+        const double cu=e1[0]*Cg[0]+e1[1]*Cg[1]+e1[2]*Cg[2],cw=e2[0]*Cg[0]+e2[1]*Cg[1]+e2[2]*Cg[2];
         for(int c=0;c<3;++c){
           geo.H[c]=Si[c]-cu*Si[6+c];
           geo.H[3+c]=Si[3+c]-cw*Si[6+c];
@@ -476,9 +484,13 @@ void end_frame(){
         for(int c=0;c<3;++c)geo.Mw[c]=M[2][0]*Si[c]+M[2][1]*Si[3+c]+M[2][2]*Si[6+c];
         geo.ok=true;
       }
+      };
+      const double none[3]={0,0,0};
+      build(none,geo);
+      build(guessD,geoMid);
     }
   }
-  swappedGeo=geo;
+  swappedGeo=geo;swappedGeoMid=geoMid;
   polys.clear();cur.clear();ups.clear();
 }
 // The slices drew the list swapped last.
@@ -557,54 +569,146 @@ inline uint32_t at_fill(int x,int y){
   return f;
 }
 }
+// SMOOTH (60 fps): HeartGold, SoulSilver, Platinum draw their field's 3D every other frame (30 a second), each picture
+// shown twice. On the second, Capsule shows the next step guessed instead: the same polygons, those that stay put in
+// the world moved on by half the camera's last step (the models whose matrices moved with the camera last list: the
+// map, the buildings, the trees, a still NPC), drawn by engines of its own - the screen's (mid[8]) and each slice's
+// (mid[k]); the 3D on the screen is swapped for that where the top screen shows the 3D itself (a text box, the HUD over
+// it stay). The player and those walking keep their place: no step is guessed for them. The camera's step comes from
+// SEEN's matching (seen::end_frame).
+bool smooth=!getenv("PD_NOSMOOTH");
+std::unique_ptr<ds::gpu::Gpu3D> mid[9];
+bool midSwapped[9];
+bool newList=false,midPending=false,midShow=false;
+int32_t shiftClip[4]={0,0,0,0};   // half the camera's last step, in clip space (20.12)
+bool shiftOn=false;
+double lastD[3]={0,0,0};
+// Does a model at this translation stay put in the world (moved with the camera last list)?
+int32_t stillLast[3];bool stillLastValue=false,stillLastSet=false;
+bool still_model(const int32_t* m){
+  int32_t (&last)[3]=stillLast;bool& lastStill=stillLastValue;bool& lastSet=stillLastSet;
+  if(lastSet&&m[12]==last[0]&&m[13]==last[1]&&m[14]==last[2])return lastStill;
+  last[0]=m[12];last[1]=m[13];last[2]=m[14];lastSet=true;
+  lastStill=false;
+  const double dx=lastD[0]*4096,dy=lastD[1]*4096,dz=lastD[2]*4096;
+  const double tol=std::max(1024.0,std::sqrt(dx*dx+dy*dy+dz*dz)/4);
+  for(const auto& r:seen::ref){
+    if(std::fabs(m[12]-r.x-dx)<tol&&std::fabs(m[13]-r.y-dy)<tol&&std::fabs(m[14]-r.z-dz)<tol){lastStill=true;break;}
+  }
+  return lastStill;
+}
+// A polygon onto engine [dst] as slice k shows it (k = 8: the screen itself); false: not in it.
+void add_to(ds::gpu::Gpu3D& dst,ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool facing,int k,const int32_t* shift){
+  const int sx=k<8?SX[k]:0,sy=k<8?SY[k]:0;
+  ds::gpu::Vertex cv[4];
+  bool allL=true,allR=true,allT=true,allB=true,seen=false;
+  for(int i=0;i<n;++i){
+    cv[i]=*v[i];
+    if(shift)for(int j=0;j<4;++j)cv[i].pos[j]+=shift[j];
+    if(k==8){seen=true;allL=allR=allT=allB=false;continue;}
+    const int64_t w=cv[i].pos[3]&0x00FFFFFF;
+    // The slice left of the screen is clip-space x in [-3w,-w]: moved by +2w (a little less: OVERLAP pixels) it's
+    // [-w,w]. Above / below the same in y, which runs up the screen.
+    const int64_t x=int64_t(cv[i].pos[0])-sx*(w*(256-OVERLAP)/128);
+    // Screen row r = (1 - y / w) 96; the slice below shows rows (r - (192 - OVERLAP)) / fB of it.
+    const int64_t y=sy>0&&fB>1?w-(96*(w-int64_t(cv[i].pos[1]))-(192-OVERLAP)*w)/(96*fB)
+                              :int64_t(cv[i].pos[1])+sy*(w*(192-OVERLAP)/96);
+    cv[i].pos[0]=int32_t(x);cv[i].pos[1]=int32_t(y);
+    if(w<=0){allL=allR=allT=allB=false;seen=true;continue;}
+    allL&=x<-w; allR&=x>w; allB&=y<-w; allT&=y>w;
+    // Only what the margin shows: the slice's columns (rows) within the margin, a few more for edge marking.
+    // Screen x = (x / w + 1) 128, screen y = (1 - y / w) 96.
+    // (a corner's: within both)
+    const bool inX=sx<0?x*128>=int64_t(256-OVERLAP-reachX()-4-128)*w:sx>0?x*128<=int64_t(OVERLAP+reachX()+4-128)*w:true;
+    const bool inY=sy<0?y*96<=int64_t(96-(192-OVERLAP-reachT()-4))*w:sy>0?y*96>=int64_t(96-std::min(191,(OVERLAP+reachB())/fB+4))*w:true;
+    seen|=inX&&inY;
+  }
+  if(allL||allR||allT||allB||!seen)return;
+  dst.wide_add(g,cv,n,facing);
+}
 void on_submit(ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* v,int n,bool facing,void*){
   seen::see(g,v,n);
-  for(int k=0;k<8;++k){
-    if(!slices[k])continue;
-    const int sx=SX[k],sy=SY[k];
-    ds::gpu::Vertex cv[4];
-    bool allL=true,allR=true,allT=true,allB=true,seen=false;
-    for(int i=0;i<n;++i){
-      cv[i]=*v[i];
-      const int64_t w=cv[i].pos[3]&0x00FFFFFF;
-      // The slice left of the screen is clip-space x in [-3w,-w]: moved by +2w (a little less: OVERLAP pixels) it's
-      // [-w,w]. Above / below the same in y, which runs up the screen.
-      const int64_t x=int64_t(cv[i].pos[0])-sx*(w*(256-OVERLAP)/128);
-      // Screen row r = (1 - y / w) 96; the slice below shows rows (r - (192 - OVERLAP)) / fB of it.
-      const int64_t y=sy>0&&fB>1?w-(96*(w-int64_t(cv[i].pos[1]))-(192-OVERLAP)*w)/(96*fB)
-                                :int64_t(cv[i].pos[1])+sy*(w*(192-OVERLAP)/96);
-      cv[i].pos[0]=int32_t(x);cv[i].pos[1]=int32_t(y);
-      if(w<=0){allL=allR=allT=allB=false;seen=true;continue;}
-      allL&=x<-w; allR&=x>w; allB&=y<-w; allT&=y>w;
-      // Only what the margin shows: the slice's columns (rows) within the margin, a few more for edge marking.
-      // Screen x = (x / w + 1) 128, screen y = (1 - y / w) 96.
-      // (a corner's: within both)
-      const bool inX=sx<0?x*128>=int64_t(256-OVERLAP-reachX()-4-128)*w:sx>0?x*128<=int64_t(OVERLAP+reachX()+4-128)*w:true;
-      const bool inY=sy<0?y*96<=int64_t(96-(192-OVERLAP-reachT()-4))*w:sy>0?y*96>=int64_t(96-std::min(191,(OVERLAP+reachB())/fB+4))*w:true;
-      seen|=inX&&inY;
-    }
-    if(allL||allR||allT||allB||!seen)continue;
-    slices[k]->wide_add(g,cv,n,facing);
+  for(int k=0;k<8;++k)if(slices[k])add_to(*slices[k],g,v,n,facing,k,nullptr);
+  if(mid[8]){
+    const int32_t* shift=shiftOn&&still_model(g.wide_pos())?shiftClip:nullptr;
+    for(int k=0;k<9;++k)if(mid[k])add_to(*mid[k],g,v,n,facing,k,shift);
   }
 }
 // A slice is drawn once it has had a swap (one started mid-game - the phone turned, ZOOM - has no lists before)
 bool swapped[8];
-void swap(ds::gpu::Gpu3D& g,void*){seen::end_frame();for(int k=0;k<8;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}}
-// A frame DSperate won't draw (frame skip, FF's frames between two shown) draws no slices either.
-void latched(ds::gpu::Gpu3D& g,void*){if(nds->gpu.will_skip_frame())return;for(int k=0;k<8;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);seen::drawn_now();}
+// The game's 3D list is drawn by the DS during the frame after its swap, and shown at that frame's end: the slices
+// (and SMOOTH's guess) wait for it the same way - drawn at the next VBlank, not this one (they were a frame ahead of the
+// screen while walking: the margins' picture a step on from the screen's at their seam).
+bool deferred=false,midReady=false;
+uint32_t shownNow[256*192];   // the screen's 3D the guess replaces (SMOOTH)
+seen::Geo deferredGeo,deferredGeoMid;
+void render_slices(ds::gpu::Gpu3D& g){
+  for(int k=0;k<8;++k)if(slices[k]&&swapped[k])slices[k]->wide_render(g);
+  seen::drawnGeo=deferredGeo;seen::drawnGeoMid=deferredGeoMid;
+}
+void render_mid(ds::gpu::Gpu3D& g){for(int k=0;k<9;++k)if(mid[k]&&midSwapped[k])mid[k]->wide_render(g);}
+void swap(ds::gpu::Gpu3D& g,void*){
+  // (a list that hasn't had its VBlank yet - a game drawing every frame - drawn before the next one takes its place)
+  if(deferred){render_slices(g);deferred=false;}
+  if(midPending){if(smooth&&mid[8]){render_mid(g);midReady=true;}midPending=false;}
+  for(int i=0;i<3;++i)seen::guessD[i]=shiftOn?lastD[i]*0.5:0;   // (the shift this list's guess was given)
+  seen::end_frame();
+  for(int k=0;k<8;++k)if(slices[k]){slices[k]->wide_swap(g);swapped[k]=true;}
+  for(int k=0;k<9;++k)if(mid[k]){mid[k]->wide_swap(g);midSwapped[k]=true;}
+  newList=true;
+  stillLastSet=false;
+  // the next list's guess: half this camera step on
+  shiftOn=false;
+  if(seen::stepOk){
+    for(int i=0;i<3;++i)lastD[i]=seen::step[i];
+    double c[4];
+    for(int j=0;j<4;++j)c[j]=0.5*(lastD[0]*seen::P[j]+lastD[1]*seen::P[4+j]+lastD[2]*seen::P[8+j])*4096;
+    for(int j=0;j<4;++j)shiftClip[j]=int32_t(std::lround(c[j]));
+    shiftOn=std::fabs(lastD[0])+std::fabs(lastD[1])+std::fabs(lastD[2])>0.01;
+  }else lastD[0]=lastD[1]=lastD[2]=0;
+}
+// VBlank. A frame DSperate won't draw (frame skip, FF's frames between two shown) draws no slices either.
+void latched(ds::gpu::Gpu3D& g,void*){
+  if(nds->gpu.will_skip_frame()){midShow=false;return;}
+  midShow=false;
+  if(deferred){
+    // the list swapped a frame ago: the screen shows it now
+    render_slices(g);deferred=false;
+    midPending=smooth&&mid[8]!=nullptr;   // its guessed next step: for the frame after, if the game draws nothing new
+    if(midPending){
+      // the screen's 3D as shown this frame and the next (the game's drawing of the list after may be done by then):
+      // where the top screen shows it, the guess goes
+      const auto f=g.frame_ref();
+      for(uint32_t y=0;y<192;++y)std::memcpy(shownNow+y*256,g.line(f,y),256*4);
+    }
+  }else if(midReady){
+    midShow=true;midReady=false;          // (drawn at the swap this frame)
+  }else if(midPending){
+    render_mid(g);midShow=true;midPending=false;
+  }
+  if(newList){newList=false;deferred=true;deferredGeo=seen::swappedGeo;deferredGeoMid=seen::swappedGeoMid;}
+}
 
 void stop(){
   if(nds){auto& g=nds->gpu3d;const auto w=g.wide.watch;void* wu=g.wide.watch_user;g.wide=ds::gpu::Gpu3D::WideHooks{};g.wide.watch=w;g.wide.watch_user=wu;}
   if(nds)nds->gpu3d.sync_raster();
   for(auto& s:slices)if(s){s->sync_raster();s.reset();}   // (its raster threads done first)
+  for(auto& s:mid)if(s){s->sync_raster();s.reset();}
+  midShow=midPending=newList=deferred=midReady=false;
+}
+// SMOOTH's engines for the slices there and the screen
+void make_mid(){
+  if(!smooth||!nds)return;
+  for(int k=0;k<9;++k)if(!mid[k]&&(k==8||slices[k])){midSwapped[k]=false;mid[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);}
 }
 void start(){
-  if(!nds||(mx<=0&&my<=0))return;
+  if(!nds||(mx<=0&&my<=0&&!smooth))return;
   for(int k=0;k<8;++k){
     swapped[k]=false;
     const bool want=lookSlices?k<4||corners:k<2?mx>0:k==2?myT>0:k==3?myB>0:corners&&mx>0&&(SY[k]<0?myT>0:myB>0);
     if(want)slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);
   }
+  make_mid();
   auto& g=nds->gpu3d;
   g.wide.submit=on_submit;g.wide.swap=swap;g.wide.latched=latched;g.wide.user=nullptr;
   g.wide.box[0]=g.wide.box[1]=reachX()?reachX()+4:0;
@@ -656,7 +760,7 @@ void read_panel(bool force){
   fB=myB>MAX_Y?2:1;
   outW=512+4*mx;outH=384+2*(myT+myB);
   stop();
-  if((mx>0||my>0)&&game)start();
+  if((mx>0||my>0||smooth)&&game)start();
 }
 // LOOK AROUND, a frame on: the view eased towards the stick's aim, as far as the slices reach.
 void look_step(){
@@ -671,6 +775,7 @@ void look_step(){
     // the slices not there yet made (those there go on: no blank frame on their side), all to their full reach
     lookSlices=true;
     for(int k=0;k<8;++k)if(!slices[k]&&(k<4||corners)){swapped[k]=false;slices[k]=std::make_unique<ds::gpu::Gpu3D>(*nds);}
+    make_mid();
     auto& g=nds->gpu3d;
     g.wide.box[0]=g.wide.box[1]=reachX()+4;g.wide.box[2]=reachT()+4;g.wide.box[3]=reachB()+4;
   }
@@ -694,14 +799,16 @@ uint32_t shade(uint32_t c,uint16_t mb){
   else if(mode==2){r-=(r*f+15)>>4;g-=(g*f+15)>>4;b-=(b*f+15)>>4;}
   return (((r<<2)|(r>>4))<<16)|(((g<<2)|(g>>4))<<8)|((b<<2)|(b>>4));
 }
-bool ready(int k){return slices[k]&&slices[k]->wide_ready();}
+// (SMOOTH: the guessed picture's engines on the frames it's shown)
+ds::gpu::Gpu3D* eng(int k){return midShow&&mid[k]&&mid[k]->wide_ready()?mid[k].get():slices[k].get();}
+bool ready(int k){return slices[k]&&eng(k)->wide_ready();}
 // The slice's pixel at screen pixel (x, y) (DS pixels, the screen's (0, 0) at its top left).
 uint32_t at(int k,int x,int y){
   // (a slice's own outer pixels - where the DS outlines the 3D it cuts, a dark line where two slices meet - its next
   // ones in)
   const int px=std::clamp(x-SX[k]*(256-OVERLAP),1,254);
   const int py=std::clamp(SY[k]>0?(y-(192-OVERLAP))/fB:y-SY[k]*(192-OVERLAP),1,190);
-  return slices[k]->wide_line(py)[px];
+  return eng(k)->wide_line(py)[px];
 }
 }
 
@@ -740,6 +847,32 @@ extern "C++" { namespace bwb { void draw(uint32_t* buf,unsigned stride,int x,int
 bool pip_inset(const DsArrangement& a);
 void emit(const uint32_t* px,bool field3D){
   using namespace wide;
+  if(midShow&&field3D&&mid[8]&&mid[8]->wide_ready()){
+    // SMOOTH: the guessed next step's 3D where the top screen shows the 3D itself
+    static uint32_t smoothStage[512*384];
+    std::memcpy(smoothStage,px,sizeof smoothStage);
+    uint16_t mb=0;
+    for(int e=0;e<2;++e)if(nds->gpu.engine[e].screen()==0)mb=nds->gpu.engine[e].master_bright();
+    const uint32_t* top=nds->gpu.framebuffer(0);
+    auto near=[](uint32_t a,uint32_t b){
+      const int dr=int((a>>16)&255)-int((b>>16)&255),dg=int((a>>8)&255)-int((b>>8)&255),db=int(a&255)-int(b&255);
+      return std::abs(dr)<=12&&std::abs(dg)<=12&&std::abs(db)<=12;
+    };
+    for(int y=0;y<192;++y){
+      const uint32_t* now=shownNow+size_t(y)*256;
+      const uint32_t* guess=mid[8]->wide_line(uint32_t(y));
+      uint32_t* r0=smoothStage+size_t(2*y)*512;
+      uint32_t* r1=r0+512;
+      for(int x=0;x<256;++x){
+        const uint32_t m=now[x],t=top[y*256+x]&0xffffff,b=guess[x];
+        if(!((m>>24)&31)||!((b>>24)&31))continue;      // no 3D there now, or in the guess
+        if(!near(t,shade(m,mb))||!near(r0[2*x],t))continue;   // the 2D over it (a text box), or the HUD
+        const uint32_t c=shade(b,mb);
+        r0[2*x]=r0[2*x+1]=r1[2*x]=r1[2*x+1]=c;
+      }
+    }
+    px=smoothStage;
+  }
   if(mx<=0&&my<=0){geometry(512,384);submit(px,512,384);return;}
   const unsigned W=outW,H=outH;
   // The margins shown (LOOK AROUND: one side's grown, the other's shrunk, maybe past the screen's edge) and where the
@@ -776,9 +909,9 @@ void emit(const uint32_t* px,bool field3D){
   auto drawn=[&](uint32_t c){return lit(c)&&(c&0x1F3F3F3Fu)!=clear;};
   // SEEN: the margins' pixels the game draws kept on the ground, those it no longer draws filled from there.
   seen::fieldShown=field3D;
-  const bool memo=field3D&&seen::drawnGeo.ok;
+  const seen::Geo& G=midShow?seen::drawnGeoMid:seen::drawnGeo;   // (SMOOTH: the guess's)
+  const bool memo=field3D&&G.ok;
   if(memo){
-    const seen::Geo& G=seen::drawnGeo;
     ++seen::stamp;
     const int y0=-T,y1=192+std::max(0,reachBelow),x0=-L,x1=256+R;
     seen::fillX0=L;seen::fillY0=T;seen::fillW=x1-x0;seen::fillH=y1-y0;
