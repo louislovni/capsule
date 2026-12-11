@@ -6,6 +6,7 @@ extern "C" {
 #include "pd_snapshot.h"
 }
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 
 bool DsBattleView::enabled(int slot) const {
@@ -153,7 +154,24 @@ DsBattlePanel managed_panel(const uint32_t* lower){
 DsBattleView read_managed(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),const uint32_t* lower){
   if(pk_nds_battle_command(game,read32)!=PK_NDS_BATTLE_SELECTING)return {};
   const auto panel=managed_panel(lower);
-  if(panel==DsBattlePanel::Native)return {};
+  if(panel==DsBattlePanel::Native){
+    // (the journal: the points the panels are told by, when the touch screen is neither - once for each new look of
+    // them, to tell a version whose panels differ)
+    if(lower){
+      static const int pts[][2]={{128,60},{128,100},{128,172},{128,176},{128,8},{64,42}};
+      static uint32_t lastKey;
+      static int told;
+      uint32_t key=2166136261u;
+      for(const auto& q:pts)key=(key^(lower[q[1]*256+q[0]]&0xfcfcfc))*16777619u;
+      if(key!=lastKey&&told<40){
+        lastKey=key;++told;
+        std::fprintf(stderr,"Capsule DS: battle panel not told:");
+        for(const auto& q:pts)std::fprintf(stderr," %d,%d=%06X",q[0],q[1],unsigned(lower[q[1]*256+q[0]]&0xffffff));
+        std::fprintf(stderr,"\n");
+      }
+    }
+    return {};
+  }
   const auto mgr=read32(game->battleManagerPtr);
   if(!in_ram(mgr,0x7c))return {};
   const auto active=read32(mgr+0x58), setup=read32(mgr+0x10);
