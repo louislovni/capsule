@@ -14,7 +14,6 @@ struct GameView: View {
     @AppStorage(PadSkin.storageKey) private var skinName = PadSkin.capsule.rawValue
     @AppStorage(ScreenLook.storageKey) private var screenLook = ScreenLook.original.rawValue
     @AppStorage(ScreenLook.effectsKey) private var weatherEffects = true
-    @AppStorage(ScreenLook.reliefKey) private var relief3D = false
     @AppStorage(BattleSprites.key) private var battleSprites = true
     @AppStorage(DSWeather.key) private var dsWeather = true
     /// A 3DS game on one screen at a time (its L3 swaps which)
@@ -774,12 +773,6 @@ struct GameView: View {
         let noCart = DSWeather.cartURL() == nil
         Toggle(isOn: $weatherEffects) {
             Label("Météo et lumières", systemImage: "sun.haze")
-        }
-        if !session.game.isDS {
-            // VUE 3D (an essay): the map raised in relief, seen at an angle, its shadows. Off: the picture as ever.
-            Toggle(isOn: $relief3D) {
-                Label("Vue 3D (essai)", systemImage: "cube")
-            }
         }
         if session.game.isDS {
             // HeartGold / SoulSilver / Platinum: on the game's fine days outdoors, rain, storms or (in a winter) snow.

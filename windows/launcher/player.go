@@ -33,7 +33,6 @@ type player struct {
 	keys    atomic.Uint32
 	state   atomic.Int32 // a save state asked for: 1 save, 2 load (F2 / F4, the old player's keys)
 	speed   atomic.Int32 // VITESSE: frames per tick, 1 (normal) to 4 (the page's x1..x4)
-	relief  atomic.Bool  // VUE 3D (an essay): the page wants the map's relief with each frame ("r 1")
 	stopped atomic.Bool
 	panel   atomic.Pointer[string] // a new screen size for the core, picked up between frames
 
@@ -201,8 +200,6 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 	samples := make([]int16, 8192)
 	var scene [10]int32
 	var lights [32 * 5]float32
-	var reliefBuf []byte
-	var reliefRect [4]float32
 	assist := make([]byte, 256<<10)
 	zone := make([]byte, 64<<10)
 	var mapBuf []uint32
@@ -381,15 +378,7 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			if sn >= 4 && scene[3] != 0 {
 				nl = core.lights(lights[:])
 			}
-			// VUE 3D: the map's relief, when the page asks for it and the field is on screen
-			rw, rh := 0, 0
-			if p.relief.Load() && sn >= 4 && scene[3] != 0 {
-				if reliefBuf == nil {
-					reliefBuf = make([]byte, 1024*1024)
-				}
-				rw, rh = core.relief(reliefBuf, &reliefRect)
-			}
-			p.publish(w, h, px, scene[:max(sn, 0)], lights[:max(nl, 0)*5], reliefBuf[:rw*rh], rw, rh, reliefRect)
+			p.publish(w, h, px, scene[:max(sn, 0)], lights[:max(nl, 0)*5])
 		}
 		for {
 			k := core.audioRead(samples)
@@ -460,11 +449,10 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 }
 
 // publish: the frame for the page (its pixels made opaque), then the scene after it: a count and lr_scene's int32s, a
-// count and lr_lights' rects (5 float32s a light), then VUE 3D's relief (width, height, 4 float32s: the frame's 0..1 it
-// covers, its bytes; 0 x 0 none), all little-endian.
-func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32, relief []byte, rw, rh int, rect [4]float32) {
+// count and lr_lights' rects (5 float32s a light), all little-endian.
+func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32) {
 	p.mu.Lock()
-	need := 8 + w*h*4 + 4 + 4*len(scene) + 4 + 4*len(lights) + 8 + 16 + len(relief)
+	need := 8 + w*h*4 + 4 + 4*len(scene) + 4 + 4*len(lights)
 	if cap(p.frame) < need {
 		p.frame = make([]byte, need)
 	}
@@ -488,15 +476,6 @@ func (p *player) publish(w, h int, px []byte, scene []int32, lights []float32, r
 		binary.LittleEndian.PutUint32(f[at:], math.Float32bits(v))
 		at += 4
 	}
-	// VUE 3D: the relief's width and height (0 x 0: none), the frame's 0..1 it covers, its bytes
-	binary.LittleEndian.PutUint32(f[at:], uint32(rw))
-	binary.LittleEndian.PutUint32(f[at+4:], uint32(rh))
-	at += 8
-	for _, v := range rect {
-		binary.LittleEndian.PutUint32(f[at:], math.Float32bits(v))
-		at += 4
-	}
-	copy(f[at:], relief)
 	p.frame = f
 	p.frameNo++
 	p.cond.Broadcast()
@@ -572,8 +551,6 @@ func (p *player) input(msg string) {
 			v = 4
 		}
 		p.speed.Store(int32(v))
-	case "r": // "r <0|1>": VUE 3D's relief with the frames, or not
-		p.relief.Store(n(1) != 0)
 	case "z": // the assistant's map, a place on it: "z <x> <y>" in its picture's pixels
 		select {
 		case p.zoneCmds <- [2]int{n(1), n(2)}:

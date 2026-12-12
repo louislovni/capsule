@@ -460,9 +460,6 @@ const game = (() => {
   const g = fx ? null : canvas.getContext("2d", { alpha: false });
   let frameW = 240, frameH = 160;
   let ws = null, image = null, held = 0, padHeld = 0, sent = -1, speed = 1, sentSpeed = 0, lastFast = 2, mouseDown = false;
-  // VUE 3D (an essay, this page's own setting): a GBA game's map raised in relief, at an angle, with its shadows
-  let relief3D = false, sentRelief = null;
-  try { relief3D = localStorage.getItem("capsuleRelief3D") === "1"; } catch (e) {}
   // JOUER ENSEMBLE (GBA games): the game's co-op page, as the player sends it ("c <json>": offered, row, open, title, rows)
   let coop = { offered: false, open: false, rows: [] }, coopSel = 0;
   // OPTIONS: the extras ("o <json>": options.go's gameOptions), changed with "o <key> <value>"
@@ -510,7 +507,6 @@ const game = (() => {
       { key: "volume", name: "Volume du jeu", value: (opts.volume ?? 100) + " %", hint: "Aussi le curseur « Son » en haut" },
       { key: "zoom", name: "Zoom de l'image", value: (ZOOMS.find((z) => z[0] === (opts.zoom || 0)) || ZOOMS[5])[1], hint: "Sur la carte des jeux GBA et DS · touches - et + · C ou clic du stick droit : dézoomer d'un coup" },
       { key: "weatherFx", name: "Météo et lumières", on: opts.weatherFx, hint: fx ? "Pluie, neige, brume, nuit, fenêtres éclairées" : "Demande WebGL 2" },
-      { key: "relief3D", name: "Vue 3D (essai)", on: relief3D, hint: fx ? "Jeux GBA : la carte en relief, vue de biais, avec ses ombres · un essai, à couper si ça gêne" : "Demande WebGL 2" },
       { key: "battleSprites", name: "Sprites animés en combat", on: opts.battleSprites, hint: bw },
       { key: "follower", name: "Monstre qui suit", on: opts.follower, hint: hg },
       { key: "dsWeather", name: "Météo DS", on: opts.dsWeather, hint: hg },
@@ -542,13 +538,6 @@ const game = (() => {
   }
   function optToggle(it) {
     if (it.key === "bind") { listening = it.action; drawOpts(); return; }
-    if (it.key === "relief3D") {
-      relief3D = !relief3D;
-      try { localStorage.setItem("capsuleRelief3D", relief3D ? "1" : "0"); } catch (e) {}
-      sendKeys();
-      drawOpts();
-      return;
-    }
     if (it.key === "bindsReset") { binds = {}; try { localStorage.removeItem("capsuleKeys"); } catch (e) {} drawOpts(); return; }
     if (it.key === "event") { if (!it.have) send("o events " + it.id); return; }
     if (it.key === "reset") {
@@ -713,7 +702,6 @@ const game = (() => {
     const k = settingsKeys(panelKeys(((held & ~keyStick) | padHeld | (panelActive ? held & keyStick : 0)) & 0xFFFF));
     if (k !== sent) { sent = k; send("k " + k); }
     if (speed !== sentSpeed) { sentSpeed = speed; send("f " + speed); }
-    if (relief3D !== sentRelief && fx) { sentRelief = relief3D; send("r " + (relief3D ? 1 : 0)); }
   }
   // a frame: w, h, its RGBA, then the scene after it (a count and lr_scene's int32s, a count and lr_lights' 5 floats each)
   function draw(buf) {
@@ -724,7 +712,6 @@ const game = (() => {
     if (fx) {
       let at = 8 + w * h * 4;
       const scene = [], lights = [];
-      let relief = null;
       if (buf.byteLength >= at + 4) {
         const n = v.getUint32(at, true); at += 4;
         for (let i = 0; i < n && at + 4 <= buf.byteLength; i++, at += 4) scene.push(v.getInt32(at, true));
@@ -732,16 +719,9 @@ const game = (() => {
           const k = v.getUint32(at, true); at += 4;
           for (let i = 0; i < k * 5 && at + 4 <= buf.byteLength; i++, at += 4) lights.push(v.getFloat32(at, true));
         }
-        // VUE 3D: the relief's size, the frame's 0..1 it covers, its bytes
-        if (at + 24 <= buf.byteLength) {
-          const rw = v.getUint32(at, true), rh = v.getUint32(at + 4, true);
-          const rect = [v.getFloat32(at + 8, true), v.getFloat32(at + 12, true), v.getFloat32(at + 16, true), v.getFloat32(at + 20, true)];
-          at += 24;
-          if (relief3D && rw > 0 && rh > 0 && at + rw * rh <= buf.byteLength) relief = { w: rw, h: rh, rect, bytes: new Uint8Array(buf, at, rw * rh) };
-        }
       }
       fx.sharp = is3DS();
-      fx.draw(w, h, new Uint8Array(buf, 8, w * h * 4), scene, lights, opts ? opts.look : 0, opts ? opts.weatherFx : true, relief);
+      fx.draw(w, h, new Uint8Array(buf, 8, w * h * 4), scene, lights, opts ? opts.look : 0, opts ? opts.weatherFx : true);
       return;
     }
     if (canvas.width !== w || canvas.height !== h || !image) {
@@ -834,7 +814,7 @@ const game = (() => {
     ws = new WebSocket("ws://" + location.host + "/ws/game");
     ws.onerror = () => plog("ws error");
     ws.binaryType = "arraybuffer";
-    ws.onopen = () => { sent = -1; sentSpeed = 0; sentRelief = null; sentStick = ["", ""]; sendKeys(); if (is3DS()) send("one " + (oneScreen() ? 1 : 0)); showOne(); };
+    ws.onopen = () => { sent = -1; sentSpeed = 0; sentStick = ["", ""]; sendKeys(); if (is3DS()) send("one " + (oneScreen() ? 1 : 0)); showOne(); };
     // the pictures in a short queue, one drawn at each refresh of the screen (none skipped when two come within one
     // refresh, as the game's clock and the screen's never tick together); "a" as each comes (app.go lets two be on
     // their way), the queue kept to 3 (the oldest dropped: a page slower than the game)

@@ -83,7 +83,7 @@ func openCore(dir, corePath, rom, sav, dataDir, panel string) (gameCore, error) 
 		}
 		core.procs[name] = p
 	}
-	for _, name := range []string{"lr_set_analog", "lr_set_single_screen", "lr_battle_action", "lr_battle_menu", "lr_debug_dump", "lr_relief"} { // (a newer bridge's)
+	for _, name := range []string{"lr_set_analog", "lr_set_single_screen", "lr_battle_action", "lr_battle_menu", "lr_debug_dump"} { // (a newer bridge's)
 		if p, err := bridgeDLL.FindProc(name); err == nil {
 			core.procs[name] = p
 		}
@@ -318,21 +318,6 @@ func (k *dllCore) lights(out []float32) int {
 	n := int(int32(k.call("lr_lights", uintptr(unsafe.Pointer(&out[0])), uintptr(len(out)/5))))
 	runtime.KeepAlive(out)
 	return n
-}
-
-func (k *dllCore) relief(out []byte, rect *[4]float32) (int, int) {
-	if len(out) == 0 || k.procs["lr_relief"] == nil {
-		return 0, 0
-	}
-	var w, h int32
-	ok := int32(k.call("lr_relief", uintptr(unsafe.Pointer(&out[0])), uintptr(len(out)), uintptr(unsafe.Pointer(&w)),
-		uintptr(unsafe.Pointer(&h)), uintptr(unsafe.Pointer(&rect[0]))))
-	runtime.KeepAlive(out)
-	runtime.KeepAlive(rect)
-	if ok != 1 {
-		return 0, 0
-	}
-	return int(w), int(h)
 }
 
 func (k *dllCore) destroy() {

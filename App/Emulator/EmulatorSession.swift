@@ -803,8 +803,6 @@ final class EmulatorSession: ObservableObject {
     }
 
     private var tintFrames = 0
-    /// VUE 3D: lr_relief's bytes (the largest view's), reused each frame.
-    private var reliefBuffer = [UInt8](repeating: 0, count: Int(LR_RELIEF_MAX))
 
     /// The mean of a grid of 16 × 16 pixels (RGBX bytes), leaving out near-black ones (the
     /// bands and the DS's gaps), which would only grey the tint.
@@ -849,19 +847,6 @@ final class EmulatorSession: ObservableObject {
             var lights = [Float](repeating: 0, count: 5 * Int(LR_LIGHTS_MAX))
             let found = Int(lr_lights(core, &lights, Int32(LR_LIGHTS_MAX)))
             scene.lights = Array(lights.prefix(5 * max(found, 0)))
-            // VUE 3D (an essay): the map's relief under the picture.
-            if ScreenLook.relief {
-                var w: Int32 = 0, h: Int32 = 0
-                var rect = [Float](repeating: 0, count: 4)
-                reliefBuffer.withUnsafeMutableBytes { raw in
-                    let base = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
-                    if lr_relief(core, base, Int32(raw.count), &w, &h, &rect) == 1 {
-                        scene.relief = Data(bytes: base, count: Int(w) * Int(h))
-                        scene.reliefSize = (Int(w), Int(h))
-                        scene.reliefRect = SIMD4<Float>(rect[0], rect[1], rect[2], rect[3])
-                    }
-                }
-            }
         }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }

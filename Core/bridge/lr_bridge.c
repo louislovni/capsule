@@ -112,7 +112,6 @@ typedef struct {
 	void (*pd_language)(const char*); /* PokeDaisy's companion language, NULL elsewhere */
 	int (*pd_scene)(int*, int);       /* the weather / light the frontend's effects follow, NULL elsewhere */
 	int (*pd_lights)(float*, int);    /* the night's lights (doors, windows) on the field, NULL elsewhere */
-	int (*pd_relief)(uint8_t*, int, int*, int*, float*); /* VUE 3D: the map's heights under the picture */
 	void (*pd_battle_sprites)(const char*); /* BATTLE SPRITES' DS cart, NULL elsewhere */
 	int (*pd_assist)(char*, int);            /* Capsule's companion: the game's data as JSON (GBA and DS cores) */
 	int (*pd_assist_map)(uint32_t*, int, int*, int*); /* its map: the region map with the player, as pixels */
@@ -285,7 +284,6 @@ static bool load_api(const char* corePath) {
 	*(void**) &loaded.pd_language = dlsym(h, "retro_pd_language");
 	*(void**) &loaded.pd_scene = dlsym(h, "retro_pd_scene");
 	*(void**) &loaded.pd_lights = dlsym(h, "retro_pd_lights");
-	*(void**) &loaded.pd_relief = dlsym(h, "retro_pd_relief");
 	*(void**) &loaded.pd_battle_sprites = dlsym(h, "retro_pd_battle_sprites");
 	*(void**) &loaded.pd_assist = dlsym(h, "retro_pd_assist");
 	*(void**) &loaded.pd_assist_map = dlsym(h, "retro_pd_assist_map");
@@ -1432,11 +1430,6 @@ int lr_lights(const LRCore* core, float* out, int max) {
 		return 0;
 	}
 	return api.pd_lights(out, max < LR_LIGHTS_MAX ? max : LR_LIGHTS_MAX);
-}
-
-int lr_relief(const LRCore* core, uint8_t* out, int cap, int* w, int* h, float* rect) {
-	if (!core || !api.pd_relief || !w || !h || !rect) return 0;
-	return api.pd_relief(out, cap, w, h, rect);
 }
 
 int lr_assist(LRCore* core, char* out, int cap) {

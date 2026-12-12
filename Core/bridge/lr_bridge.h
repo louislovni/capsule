@@ -204,12 +204,6 @@ bool lr_ff_sound(LRCore* core, bool on);
 void lr_ff_sprites(LRCore* core, bool on);
 void lr_ff_audio(LRCore* core);
 int lr_lights(const LRCore* core, float* out, int max);
-/* VUE 3D (an essay, a GBA game on the field): the map's relief under the last frame, a byte a game pixel, *w x *h - the
- * height in game pixels + 32 (bits 0-6; 32 the usual ground), bit 7 a sprite (it casts a shadow), 0xFF flat (the HUD
- * over it). rect: the frame's 0..1 it covers (x0, y0, x1, y1). 1 = written, -1 = out too small (*w x *h needed), 0 = none
- * (a battle, a menu, another core): the picture flat. Emulation thread, after a frame. */
-#define LR_RELIEF_MAX 1048576 /* 1024 x 1024 */
-int lr_relief(const LRCore* core, uint8_t* out, int cap, int* w, int* h, float* rect);
 
 
 #ifdef __cplusplus

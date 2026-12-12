@@ -12,9 +12,7 @@ struct ScreenUniforms {
     float4 b;
     float4 c;
     float4 d;
-    float4 e; // x: the core drew the weather's particles (MÉTÉO DS): only its colours here; y: a battle; z: VUE 3D on
-    float4 f; // VUE 3D: the frame's 0..1 the relief covers (x0, y0, x1, y1)
-    float4 g; // VUE 3D: the relief's size in game pixels (w, h), the night (0..1)
+    float4 e; // x: the core drew the weather's particles (MÉTÉO DS): only its colours here; y: a battle
 };
 
 struct ScreenOut {
@@ -218,73 +216,14 @@ static float3 weather_fx(float3 color, float2 uv, float2 q, float time, int weat
     return mix(color, out, strength);
 }
 
-// ---- VUE 3D (an essay): the map raised in relief, seen from the south at an angle ----
-// The relief (lr_relief): a byte a game pixel, the height + 32 in bits 0-6 (32 the usual ground), bit 7 a sprite, 255
-// flat (the HUD). A raised block keeps its place on the ground and rises up the screen by its height x TILT (an oblique
-// view: the ground isn't squashed), its front face showing what was drawn there (a house's front, the trees' trunks);
-// the far rows a little narrower (the table seen at an angle); a shadow cast to the south-east by day. Returns the frame's
-// uv to show and the shade on it.
-constant float RELIEF_TILT = 0.75;
-constant float RELIEF_NARROW = 0.15;
-
-static float relief_at(texture2d<float> relief, float2 p, float2 size, thread bool& sprite) {
-    uint2 q = uint2(clamp(p, float2(0), size - 1));
-    float v = relief.read(q).r * 255.0 + 0.5;
-    if (v >= 255.0) { sprite = false; return 0; }
-    sprite = v >= 128.0;
-    return fmod(v, 128.0) - 32.0 - 0.5;
-}
-
-static float2 relief_view(texture2d<float> relief, float4 rect, float2 size, float night, float2 uv, thread float& shade) {
-    shade = 1;
-    float2 span = rect.zw - rect.xy;
-    if (any(span <= float2(0)) || size.x < 1) return uv;
-    float2 r = (uv - rect.xy) / span;
-    if (any(r < float2(0)) || any(r >= float2(1))) return uv;
-    float2 p = r * size;
-    bool sprite;
-    if (relief.read(uint2(p)).r * 255.0 > 254.5) return uv;   // the HUD: flat
-    float cx = size.x * 0.5;
-    float s = 1.0 + RELIEF_NARROW * (p.y / size.y - 0.5);
-    float wx = cx + (p.x - cx) / s;
-    float hitY = p.y, hitH = 0;
-    bool face = false;
-    for (float d = 30.0; d >= -3.0; d -= 1.0) {
-        float h = relief_at(relief, float2(wx, p.y + d), size, sprite);
-        if (h * RELIEF_TILT >= d) {
-            hitY = p.y + d;
-            hitH = h;
-            face = h * RELIEF_TILT - d > 1.5;
-            break;
-        }
-    }
-    float2 at = face ? float2(wx, p.y) : float2(wx, hitY);
-    if (face) shade *= 0.86;
-    // The sun from the north-west: a block or a person (a sprite, as tall as a person) shades the ground south-east of it.
-    if (!face) {
-        float dark = mix(0.66, 0.88, night);
-        for (float t = 1.5; t < 28.0; t += 1.5) {
-            float2 q = float2(wx, hitY) + float2(0.55, 0.85) * t;
-            float h = relief_at(relief, q, size, sprite);
-            if (sprite) h += 14.0;
-            if (h > hitH + t * 0.55) { shade *= dark; break; }
-        }
-    }
-    shade *= 0.93 + 0.07 * saturate(hitH / 20.0);
-    return rect.xy + at / size * span;
-}
-
 // ---- the picture ----
 
 fragment float4 screen_fragment(ScreenOut in [[stage_in]], texture2d<float> frame [[texture(0)]],
-                                constant ScreenUniforms& u [[buffer(0)]], constant float4* lights [[buffer(1)]],
-                                texture2d<float> relief [[texture(1)]]) {
+                                constant ScreenUniforms& u [[buffer(0)]], constant float4* lights [[buffer(1)]]) {
     constexpr sampler nearest(filter::nearest, address::clamp_to_edge);
     constexpr sampler linear(filter::linear, address::clamp_to_edge);
     float2 tex = max(u.a.xy, float2(1));
     float2 uv = in.uv;
-    float reliefShade = 1;
-    if (u.e.z > 0.5) uv = relief_view(relief, u.f, u.g.xy, u.g.z, uv, reliefShade);
     float2 tp = uv * tex;
     float2 texel_size = 1.0 / tex;
     int look = int(u.b.x + 0.5);
@@ -392,5 +331,5 @@ fragment float4 screen_fragment(ScreenOut in [[stage_in]], texture2d<float> fram
             color += float3(0.35, 0.22, 0.08) * smoothstep(0.32, 0.0, d) * cave * 0.35 * strength;
         }
     }
-    return float4(saturate(color * reliefShade), 1);
+    return float4(saturate(color), 1);
 }

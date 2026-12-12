@@ -767,12 +767,9 @@ static int borderAt(const struct Snap* s, uint32_t border, int bw, int bh, int x
     return (int) (r16(border + 2 * (uint32_t) (xp + yp * bw)) & mask);
 }
 
-static uint32_t blockRaw;   // the last blockIn's whole cell: collision (bits 10-11) and elevation (12-15) with the metatile
-
 static int blockIn(const struct Snap* s, int x, int y, int* conn, bool real) {
     uint32_t mask = (uint32_t) C[PK_WIDE_METATILE_MASK], b = mask;
     *conn = -1;
-    blockRaw = 0x0C00;   // (a border's: walls, as the game holds them)
     int lx = x - MAP_OFFSET, ly = y - MAP_OFFSET;
     bool outside = lx < 0 || ly < 0 || lx >= s->width || ly >= s->height;
     bool inVmap = x >= 0 && x < s->vw && y >= 0 && y < s->vh;
@@ -809,7 +806,7 @@ static int blockIn(const struct Snap* s, int x, int y, int* conn, bool real) {
     }
     // MAPGRID_UNDEFINED is the whole cell, collision and elevation bits clear: the game compares the u16 as it is, so a
     // map's own metatile 0x3FF (Unbound's treetop corners, 0x33FF) is drawn, not the border (its water, past the edges).
-    if (b != mask) { blockRaw = b; return (int) (b & mask); }
+    if (b != mask) return (int) (b & mask);
     *conn = -1;
     return borderAt(s, s->border, s->bw, s->bh, x, y, MAP_OFFSET, MAP_OFFSET);
 }
@@ -5718,60 +5715,6 @@ int pk_wide_lights(int x0, int y0, int x1, int y1, int* out, int max) {
             }
     }
     return n;
-}
-
-// ---- RELIEF (Capsule, VUE 3D): the map's heights under the picture, for a frontend's tilted 3D view ----
-// A byte a GBA pixel of the view [x0, x1) x [y0, y1) (the screen's pixels, as pk_wide_lights): bits 0-6 the height in
-// pixels + 32, bit 7 a sprite's pixel (a person, the follower: it casts a shadow). From each metatile's cell: its
-// elevation (Gen 3's 4 bits: 3 the usual ground, higher the plateaus and ledges, 1 water), its collision (a tree, a wall,
-// a house: raised a block), tall grass a little. 0xFF where nothing is known (no field). 1 = written.
-int pk_wide_relief(int x0, int y0, int x1, int y1, uint8_t* out) {
-    if (!lightCam.ok || !hookGba || x1 <= x0 || y1 <= y0) return 0;
-    G = hookGba;
-    const struct Snap* s = &snaps[lightCam.snap];
-    if (!s->ok) return 0;
-    useLine(PK_WIDE_H / 2);
-    const int ox = lightCam.cx + signed9((io(0x14) & 0x1FF) - lightCam.href);
-    const int oy = lightCam.cy + signed9((io(0x16) & 0x1FF) - lightCam.vref);
-    const int w = x1 - x0, h = y1 - y0;
-    const int tx0 = (x0 + ox) >> 4, ty0 = (y0 + oy) >> 4, tx1 = (x1 - 1 + ox) >> 4, ty1 = (y1 - 1 + oy) >> 4;
-    // Each metatile's height once, then its 16 x 16 pixels.
-    for (int ty = ty0; ty <= ty1; ty++)
-        for (int tx = tx0; tx <= tx1; tx++) {
-            int conn;
-            const int mid = blockIn(s, tx, ty, &conn, false);
-            const uint32_t raw = blockRaw;
-            const int elevation = (int) (raw >> 12) & 15, wall = (raw >> 10) & 3;
-            int height = elevation >= 2 && elevation <= 14 ? (elevation - 3) * 6 : 0;
-            if (elevation == 1) height = -3;                           // water
-            else if (wall) height += 14;                                // a tree, a wall, a house
-            else if (conn < 0) {
-                const int b = behaviorOf(s, mid);
-                if (b == 0x02 || b == 0x03) height += 3;                 // MB_TALL_GRASS, MB_LONG_GRASS
-            }
-            if (height < -32) height = -32;
-            if (height > 95) height = 95;
-            const uint8_t v = (uint8_t) (height + 32);
-            const int px0 = tx * 16 - ox - x0, py0 = ty * 16 - oy - y0;
-            for (int y = py0 < 0 ? 0 : py0; y < py0 + 16 && y < h; y++)
-                memset(out + (size_t) y * (size_t) w + (px0 < 0 ? 0 : px0), v, (size_t) ((px0 + 16 > w ? w : px0 + 16) - (px0 < 0 ? 0 : px0)));
-        }
-    // The sprites on the field (OAM, the people and the follower; not the screen's HUD - that's the canvas's): bit 7.
-    static const uint8_t sizes[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}}, {{16, 8}, {32, 8}, {32, 16}, {64, 32}},
-                                           {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
-    const uint16_t* oam = hookGba->video.oam.raw;
-    for (int i = 0; i < 128; i++) {
-        const uint16_t a0 = oam[i * 4], a1 = oam[i * 4 + 1];
-        if ((a0 & 0x300) == 0x200 || (a0 >> 14) == 3 || (a0 & 0x0C00) == 0x0800) continue;   // off, or a window's shape
-        const int sw = sizes[a0 >> 14][a1 >> 14][0], sh = sizes[a0 >> 14][a1 >> 14][1];
-        if (sw < 16 || sh < 16) continue;   // a weather drop, a grass blade
-        int sx = a1 & 0x1FF, sy = a0 & 0xFF;
-        if (sx >= 240) sx -= 512;
-        if (sy >= 160) sy -= 256;
-        for (int y = sy - y0 < 0 ? 0 : sy - y0; y < sy + sh - y0 && y < h; y++)
-            for (int x = sx - x0 < 0 ? 0 : sx - x0; x < sx + sw - x0 && x < w; x++) out[(size_t) y * (size_t) w + (size_t) x] |= 0x80;
-    }
-    return 1;
 }
 
 // ---- ITEMS HERE (Capsule): the map's items still to take - its item balls, its hidden items and what its people give -
