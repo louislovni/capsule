@@ -146,9 +146,9 @@ DsBattlePanel managed_panel(const uint32_t* lower){
   auto at=[&](int x,int y){return lower[y*256+x]&0xffffff;};
   if(near(at(128,60),0xeb3838) && near(at(128,100),0x8a4141) && near(at(128,172),0x2892cb))return DsBattlePanel::Actions;
   // The moves: the dark band under RETOUR, the green header, the first move's white face. Not the other slots (an
-  // empty one is grey, a type's frame comes in its colour: Pikachu's fourth, Électrik, missed the strip). The face is
-  // a little cream in FR v5 (FBF3E3, an iPhone's journal): 28 each way.
-  if(near(at(128,176),0x414141) && near(at(128,172),0x414141) && near(at(128,8),0x82db82) && near(at(64,42),0xfbfbfb,28))
+  // empty one is grey, a type's frame comes in its colour: Pikachu's fourth, Électrik, missed the strip). The face's
+  // left end above the name (20, 34): (64, 42) fell on the name's letters in French (« Mimi-Queue », a PC's capture).
+  if(near(at(128,176),0x414141) && near(at(128,172),0x414141) && near(at(128,8),0x82db82) && near(at(20,34),0xfbfbfb,12))
     return DsBattlePanel::Moves;
   return DsBattlePanel::Native;
 }
@@ -169,7 +169,7 @@ DsBattleView read_managed(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t
     // (the journal: the points the panels are told by, when the touch screen is neither - once for each new look of
     // them, to tell a version whose panels differ)
     if(lower){
-      static const int pts[][2]={{128,60},{128,100},{128,172},{128,176},{128,8},{64,42}};
+      static const int pts[][2]={{128,60},{128,100},{128,172},{128,176},{128,8},{20,34}};
       static uint32_t lastKey;
       static int told;
       uint32_t key=2166136261u;

@@ -26,7 +26,8 @@ function hpColor(f) { return f > 0.5 ? "#2f8f5b" : f > 0.2 ? "#c98a1c" : "#d4602
 // The creature shown in the assistant: the team's picked one, or the foe (-1) in a battle.
 function shownMon(d) {
   if (live.mon === -1 && d.foe) return d.foe;
-  return d.team[Math.min(live.mon, d.team.length - 1)] || d.foe || null;
+  // (the foe chosen, the battle over: the team's first again - team[-1] showed "Pas de monstre.")
+  return d.team[Math.max(0, Math.min(live.mon, d.team.length - 1))] || d.foe || null;
 }
 
 function drawPlay() {
@@ -376,6 +377,7 @@ async function playTick() {
     live.data = d && Array.isArray(d.team) ? d : null;
     if (live.data && live.data.foe && live.was && live.mon !== -1 && live.tab === 0 && !live.battle) live.mon = -1; // a battle: the foe first
     live.battle = !!(live.data && live.data.foe);
+    if (!live.battle && live.mon === -1) live.mon = 0; // the battle over: the team's first highlighted again
     if (window.capsuleView === "play") drawPlay();
   } catch (e) {}
   game.battlePanel();
