@@ -1439,6 +1439,14 @@ void choose_layout() {
   int displayBits=bits;
   if(inBattle&&battleStrip.moveCommitFrames>0&&!(bits&PK_NDS_FIELD_TOUCH_FADES))
     displayBits&=~(PK_NDS_FIELD_TOUCH|PK_NDS_FIELD_TOUCH_BATTLE_MENU);
+  // A hack's own battle (Origin HeartGold): its touch screen slides in and out round the strip's panels, a few frames
+  // read as neither - the game's lower screen flashed up once a turn (a player's report). In a battle the strip
+  // stands in for, the game's touch screen floats only once it has stayed unknown for a moment: a target, YES / NO,
+  // the bag and the party still come up, 10 frames later.
+  static int nativeWait=0;
+  if(inBattle&&ds_origin()&&wants_strip()&&!battleActive&&(bits&PK_NDS_FIELD_TOUCH)&&!(bits&PK_NDS_FIELD_TOUCH_FADES)){
+    if(nativeWait<10){++nativeWait;displayBits&=~(PK_NDS_FIELD_TOUCH|PK_NDS_FIELD_TOUCH_BATTLE_MENU);}
+  }else nativeWait=0;
   // PIP already exposes the native battle panel; it must not float twice.
   scene.tick(displayBits,topBlank,bottomBlank,!battleActive&&(shell.autoBattles||wants_strip())&&shell.layout!=DS_PIP);
   int mode=screen_override==1?DS_BOTTOM:screen_override==2?DS_TOP:shell.layout;
