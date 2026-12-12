@@ -189,8 +189,10 @@ DsBattleView read_managed(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t
   if(!in_ram(active&~3u))return {};
   const uint32_t slots=read32(active&~3u)>>((active&3)*8);
   const unsigned slot=slots&0xff;
-  // A double (a second active slot) would need to know whose turn it is: its own panels, then.
+  // A double (a second active slot, or the battle's type: 2 = doubles) would need to know whose turn it is: the game's
+  // own panels, then - the strip offered the first monster's moves on the second's turn (a player's report).
   if(slot>=6 || ((active&3)<3 && ((slots>>8)&0xff)!=0xff))return {};
+  if(in_ram(setup) && (read32(setup)&2))return {};
   const auto obj=read32(mgr+0x60+slot*4);
   if(!in_ram(obj,0x2a0))return {};
   DsBattleView view;

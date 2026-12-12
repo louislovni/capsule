@@ -34,6 +34,9 @@
 #include "items_gen.h"
 #include "ds_settings.h"
 #include "battle_strip.h"
+extern "C" {
+#include "pd_tr.h"
+}
 #include "layout.h"
 #include "party_view.h"
 #include "map_view.h"
@@ -2542,6 +2545,8 @@ RETRO_API bool retro_load_game(const retro_game_info* info){
       pd_ds::hudItemIcons=ds_hud_item_icons(rom,pd_ds::companionGame);
       ds_battle_set_base_pp(ds_move_base_pp(rom,pd_ds::companionGame));
       pd_ds_assist_names(rom); // Capsule's assistant: the cart's own names
+      // The battle strip's words in the cart's language: a French cart (game code ...F, Origin HeartGold FR) in French.
+      if(rom.size()>0x10)pd_tr_set_language(rom[0x0f]=='F'?"fr":"en");
       pd_ds::romEncounters=ds_origin()?ds_johto_encounters(rom,pd_ds::soulSilver):std::vector<std::vector<uint8_t>>{};
       pd_ds::headerTable=0;pd_ds::headerTries=0;
     }
@@ -3175,7 +3180,7 @@ RETRO_API int retro_pd_assist_request(int* tab,int* slot){
   pd_ds::assistReqTab=-1;
   return 1;
 }
-RETRO_API void retro_pd_language(const char* code){pd_ds::assist::french=code&&!std::strncmp(code,"fr",2);}
+RETRO_API void retro_pd_language(const char* code){pd_ds::assist::french=code&&!std::strncmp(code,"fr",2);pd_tr_set_language(code);}
 // The assistant's MAP: the region map with the player's head, whole, as 0xAARRGGBB pixels. 1 = drawn into out (*w x *h),
 // -1 = out too small (*w, *h say what it needs), 0 = no map here.
 RETRO_API int retro_pd_assist_map(uint32_t* out,int cap,int* w,int* h){
