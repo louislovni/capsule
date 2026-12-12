@@ -11,6 +11,56 @@ index 0b380eb9..6d183c15 100644
  #include <arm_neon.h>
  #include <sys/auxv.h>
  #define HWCAP_AES_BIT (1UL << 3)
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index 6dd281af..e2cce48a 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -181,6 +181,23 @@ void Engine2D::render_line(u32 line) {
+   // BG0 is the 3D layer on engine A when DISPCNT bit 3 is set (modes 0-5, 7; mode 6 has no text BG0).
+   if (!num_ && (cur_.dispcnt & 8) && bg_on(0)) draw_bg_3d();
+   }
++  if (line < 192) {
++    // (Capsule) cover3d_: the 2D in front of the 3D layer, opaque - BG1-3 at a higher priority (BG0 wins ties), a
++    // sprite at a higher or the same one.
++    auto& cov = cover3d_[line];
++    cov.fill(0);
++    if (!num_ && (cur_.dispcnt & 8) && bg_on(0)) {
++      const u32 p3d = cur_.bgcnt[0] & 3;
++      for (int bg = 1; bg < 4; ++bg) {
++        if (!bg_on(bg) || !bg_[bg].any || (cur_.bgcnt[bg] & 3u) >= p3d) continue;
++        const u16* v = bg_[bg].v();
++        for (u32 x = 0; x < 256; ++x) if (v[x] & 0x8000) cov[x >> 3] |= u8(1u << (x & 7));
++      }
++      if ((cur_.layer_enable & 0x10) && num_sprites_)
++        for (u32 x = 0; x < 256; ++x)
++          if ((obj_attr_[x] & OA_OPAQUE) && (obj_attr_[x] & OA_PRIO) <= p3d) cov[x >> 3] |= u8(1u << (x & 7));
++    }
++  }
+ 
+   // 2. Window plane, 3. sprite X mosaic, 4. priority select, 5. colour effects.
+   if (prof::heavy) {
+diff --git a/src/core/gpu/engine2d.h b/src/core/gpu/engine2d.h
+index b8ee621b..9a6d1747 100644
+--- a/src/core/gpu/engine2d.h
++++ b/src/core/gpu/engine2d.h
+@@ -58,6 +58,9 @@ public:
+   bool enabled() const { return regs_.enabled(); }
+   u16  master_bright() const { return regs_.master_bright(); }
+   int  screen() const { return regs_.screen(); }  // 0 = top, 1 = bottom
++  // (Capsule) Where a 2D layer in front of the 3D one is opaque, a bit a pixel, line by line: what would hide a 3D
++  // picture there (a battle's health boxes over a monster). Engine A with 3D on only; windows not counted.
++  const u8* cover3d(u32 line) const { return line < 192 ? cover3d_[line].data() : nullptr; }
+   const Engine2DRegs& regs() const { return regs_; }
+ 
+   // Per-line hooks, in hardware order; journaled so they stay ordered with register writes.
+@@ -123,6 +126,7 @@ private:
+   alignas(16) std::array<u8, 256 + 16> obj_attr_{};  // OA_*
+   alignas(16) std::array<u8, 256 + 16> obj_alpha_{}; // bitmap sprites: EVA = alpha+1
+   alignas(16) std::array<u8, 256> obj_win_{};
++  std::array<std::array<u8, 32>, 192> cover3d_{};
+   alignas(16) std::array<Pixel, 256> objpal18_{};
+   u32 objpal18_gen_ = 0;
+   alignas(16) std::array<Pixel, 4096> objext18_{};
 diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
 index 01112906..9401dfd9 100644
 --- a/src/core/gpu/gpu3d.cpp

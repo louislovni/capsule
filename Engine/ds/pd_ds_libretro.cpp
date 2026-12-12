@@ -2972,6 +2972,23 @@ void after_run(){
 void draw(uint32_t* buf,unsigned stride,int x,int y,int w,int h){
   if(!manager||!wanted())return;
   const float scale=w/256.f;
+  // The game's 2D in front of its 3D pictures (a double battle's health boxes, over the second foe) stays in front of
+  // the cart's pictures too: the pixels it covers kept as they are and put back after (Engine2D::cover3d).
+  static std::vector<uint32_t> kept;
+  static std::vector<int> keptAt;
+  kept.clear();keptAt.clear();
+  const auto& engine=nds->gpu.engine[0];
+  const bool masked=engine.screen()==0&&w>0&&h>0&&std::any_of(std::begin(mons),std::end(mons),[](const Mon& m){return m.on&&m.drawn;});
+  if(masked)
+    for(int sy=std::max(0,y);sy<y+h;++sy){
+      const uint8_t* cov=engine.cover3d(unsigned((sy-y)*192/h));
+      if(!cov)continue;
+      for(int sx=std::max(0,x);sx<x+w;++sx){
+        const unsigned dx=unsigned((sx-x)*256/w);
+        if(dx<256&&(cov[dx>>3]>>(dx&7)&1)){keptAt.push_back(sy*int(stride)+sx);kept.push_back(buf[size_t(sy)*stride+sx]);}
+      }
+    }
+  struct Restore{~Restore(){for(size_t i=0;i<keptAt.size();++i)buf[keptAt[i]]=kept[i];}uint32_t* buf;} restore{buf};
   for(const auto& m:mons){
     if(!m.on||!m.drawn)continue;   // the game's own picture shows (see before_run)
     // Where the game's picture stood: its lowest row (80 x 80 about its centre).
