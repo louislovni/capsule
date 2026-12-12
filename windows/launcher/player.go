@@ -222,8 +222,8 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 			padSent = "x -"
 			p.note(padSent)
 		}
-		// the emulator's frames a second, to the page ("v <fps>")
-		fpsFrames++
+		// the emulator's frames a second, to the page ("v <fps>"): the game's frames, all [runs] of a turn at x2..x4
+		// (a turn counted once, it showed 45 at x4 for 180)
 		if d := time.Since(fpsSince); d >= time.Second {
 			p.note("v " + strconv.FormatFloat(float64(fpsFrames)/d.Seconds(), 'f', 1, 64))
 			fpsSince, fpsFrames = time.Now(), 0
@@ -262,6 +262,7 @@ func (p *player) run(dir, file string, setAssist func([]byte), opened func(error
 		if runs < 1 {
 			runs = 1
 		}
+		fpsFrames += runs
 	options:
 		for {
 			select {

@@ -761,7 +761,8 @@ const game = (() => {
   let emuFps = 0, pageFps = 0, pageCount = 0, pageSince = performance.now();
   function showFps() {
     fpsBox.textContent = "Émulateur " + Math.round(emuFps) + " fps · Affichage " + Math.round(pageFps) + " fps";
-    fpsBox.classList.toggle("slow", emuFps > 0 && emuFps < 55);
+    // (slow: under the speed asked for - 240 at x4)
+    fpsBox.classList.toggle("slow", emuFps > 0 && emuFps < 55 * speed);
     if (!fpsBox.isConnected) $("playCenter").parentElement.append(fpsBox);
   }
   const frames = [];
