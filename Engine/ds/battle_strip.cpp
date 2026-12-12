@@ -152,7 +152,17 @@ DsBattlePanel managed_panel(const uint32_t* lower){
   return DsBattlePanel::Native;
 }
 DsBattleView read_managed(const PkNdsFieldGame* game,uint32_t (*read32)(uint32_t),const uint32_t* lower){
-  if(pk_nds_battle_command(game,read32)!=PK_NDS_BATTLE_SELECTING)return {};
+  const int command=pk_nds_battle_command(game,read32);
+  {
+    // (the journal: what the battle waits for, each time it changes - the moves' panel was left to the game on an
+    // iPhone, Origin HeartGold FR v5)
+    static int lastCommand=-2,toldCommand;
+    if(command!=lastCommand&&toldCommand<60){
+      lastCommand=command;++toldCommand;
+      std::fprintf(stderr,"Capsule DS: battle command %d, panel %d\n",command,int(managed_panel(lower)));
+    }
+  }
+  if(command!=PK_NDS_BATTLE_SELECTING)return {};
   const auto panel=managed_panel(lower);
   if(panel==DsBattlePanel::Native){
     // (the journal: the points the panels are told by, when the touch screen is neither - once for each new look of
