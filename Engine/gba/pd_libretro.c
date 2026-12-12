@@ -2505,6 +2505,56 @@ RETRO_API int retro_pd_lights(float *out, int max) {
 #endif
 }
 
+/* VUE 3D (Capsule's frontends, an essay): the map's relief under the picture (pk_wide_relief), a byte a GBA pixel of the
+ * view, *w x *h, the canvas's 0..1 it covers in rect (x0, y0, x1, y1). The HUD's pixels over it are 0xFF (drawn flat).
+ * 1 = written, -1 = out too small (*w x *h the size needed), 0 = none (no field, a battle, a menu, no EXPAND). */
+RETRO_API int retro_pd_relief(uint8_t *out, int cap, int *w, int *h, float *rect) {
+#ifdef PD_ARMGBA
+  (void)out; (void)cap; (void)w; (void)h; (void)rect;
+  return 0;
+#else
+  if (!haveGame || !PD_BE_IS_GBA() || quickOpen || !wideSupported || !w || !h || !rect)
+    return 0;
+  int scale, ox, oy;
+  struct PkWideView v = {0, 0, 240, 160};
+  if (wideReady) { // as retro_pd_lights
+    scale = game_scale(wideW, wideH);
+    v = (struct PkWideView){(240 - (int)wideW) / 2, (160 - (int)wideH) / 2, (int)wideW, (int)wideH};
+    ox = (CW - (int)wideW * scale) / 2 - v.x * scale;
+    oy = (CH - (int)wideH * scale) / 2 - v.y * scale;
+  } else {
+    scale = game_scale(gameW, gameH);
+    ox = (CW - (int)gameW * scale) / 2;
+    oy = (CH - (int)gameH * scale) / 2;
+  }
+  *w = v.w;
+  *h = v.h;
+  if (!out || cap < v.w * v.h)
+    return -1;
+  if (!pk_wide_relief(v.x, v.y, v.x + v.w, v.y + v.h, out))
+    return 0;
+  rect[0] = (float)(ox + v.x * scale) / (float)CW;
+  rect[1] = (float)(oy + v.y * scale) / (float)CH;
+  rect[2] = (float)(ox + (v.x + v.w) * scale) / (float)CW;
+  rect[3] = (float)(oy + (v.y + v.h) * scale) / (float)CH;
+  // The HUD drawn over the map stays flat: its pixels (at each cell's middle) marked.
+  if (hudShown && hudPixels && hudScale > 0 && hudW > 0 && hudH > 0)
+    for (int y = 0; y < v.h; y++) {
+      const int cy = oy + (v.y + y) * scale + scale / 2, hy = (cy - hudOy) / hudScale;
+      if (cy < hudOy || hy >= hudH)
+        continue;
+      for (int x = 0; x < v.w; x++) {
+        const int cx = ox + (v.x + x) * scale + scale / 2, hx = (cx - hudOx) / hudScale;
+        if (cx < hudOx || hx >= hudW)
+          continue;
+        if (hudPixels[(size_t)hy * hudW + hx] >> 24)
+          out[(size_t)y * v.w + x] = 0xFF;
+      }
+    }
+  return 1;
+#endif
+}
+
 /* ---- BATTLE SPRITES (Capsule's build): Black / White's animated pictures in an Emerald battle (pd_bwsprite.c) ----
  * The frontend names the player's own Black / White (2) cart (retro_pd_battle_sprites); each frame the battlers'
  * sprites are found (gBattlerSpriteIds -> gSprites' tile number), their OAM entries left out of the next frame

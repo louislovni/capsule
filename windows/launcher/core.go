@@ -64,6 +64,8 @@ type gameCore interface {
 	eventGive(id int) int
 	scene(out []int32) int
 	lights(out []float32) int
+	// relief: VUE 3D's map relief (lr_relief) into out, its size and the frame's 0..1 it covers; 0 x 0: none
+	relief(out []byte, rect *[4]float32) (int, int)
 	// reset: the game started again (REDÉMARRER: what wasn't saved in the game is lost)
 	reset()
 	// action: the HUD's buttons (lr_action: 1 = the game's PC, where the game allows it); 1 = started, 0 = not here

@@ -284,6 +284,9 @@ void pk_ride_info(char* out, int n);
 #define PK_WIDE_LIGHT_WINDOW 1
 #define PK_WIDE_MB_ANIMATED_DOOR 0x69   /* MB_ANIMATED_DOOR (Emerald's and FireRed's) */
 int pk_wide_lights(int x0, int y0, int x1, int y1, int* out, int max);
+/** VUE 3D: the map's heights under the view [x0, x1) x [y0, y1) (the screen's GBA pixels), a byte each: the height + 32
+ * (bits 0-6), bit 7 a sprite. 1 = written, 0 = no field. */
+int pk_wide_relief(int x0, int y0, int x1, int y1, uint8_t* out);
 // Capsule: the map's items - out: item, kind (0 a ball, 1 hidden, 2 a person's gift), taken (1 / 0); their count.
 /** A map's header (ROM) by its group and number, from the game's gMapGroups (0: not known). */
 uint32_t pk_wide_map_header(struct mCore* core, int group, int num);

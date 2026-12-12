@@ -20,6 +20,10 @@ uniform sampler2D frame;
 // e: x the core drew the weather's particles.
 uniform vec4 ua, ub, uc, ud, ue;
 uniform vec4 lights[64];
+// VUE 3D (an essay, ScreenShaders.metal's relief_view): the relief (a byte a game pixel), the frame's 0..1 it covers (uf),
+// its size and the night (ug: w, h, night); ue.z on.
+uniform sampler2D relief;
+uniform vec4 uf, ug;
 in vec2 vuv;
 out vec4 outColor;
 
@@ -162,9 +166,53 @@ vec3 weatherFx(vec3 color, vec2 uv, vec2 q, float time, int weather, float stren
   }
   return mix(color, o, strength);
 }
+const float RELIEF_TILT = 0.75;
+const float RELIEF_NARROW = 0.15;
+float reliefAt(vec2 p, vec2 size, out bool sprite) {
+  ivec2 q = ivec2(clamp(p, vec2(0.0), size - 1.0));
+  float v = texelFetch(relief, q, 0).r * 255.0 + 0.5;
+  if (v >= 255.0) { sprite = false; return 0.0; }
+  sprite = v >= 128.0;
+  return mod(v, 128.0) - 32.5;
+}
+// The relief's view (ScreenShaders.metal's relief_view): the frame's uv to show, the shade on it.
+vec2 reliefView(vec2 uv, out float shade) {
+  shade = 1.0;
+  vec2 span = uf.zw - uf.xy, size = ug.xy;
+  if (span.x <= 0.0 || span.y <= 0.0 || size.x < 1.0) return uv;
+  vec2 r = (uv - uf.xy) / span;
+  if (r.x < 0.0 || r.y < 0.0 || r.x >= 1.0 || r.y >= 1.0) return uv;
+  vec2 p = r * size;
+  bool sprite;
+  if (texelFetch(relief, ivec2(p), 0).r * 255.0 > 254.5) return uv;
+  float cx = size.x * 0.5;
+  float s = 1.0 + RELIEF_NARROW * (p.y / size.y - 0.5);
+  float wx = cx + (p.x - cx) / s;
+  float hitY = p.y, hitH = 0.0;
+  bool face = false;
+  for (float d = 30.0; d >= -3.0; d -= 1.0) {
+    float h = reliefAt(vec2(wx, p.y + d), size, sprite);
+    if (h * RELIEF_TILT >= d) { hitY = p.y + d; hitH = h; face = h * RELIEF_TILT - d > 1.5; break; }
+  }
+  vec2 at = face ? vec2(wx, p.y) : vec2(wx, hitY);
+  if (face) shade *= 0.86;
+  if (!face) {
+    float dark = mix(0.66, 0.88, ug.z);
+    for (float t = 1.5; t < 28.0; t += 1.5) {
+      float h = reliefAt(vec2(wx, hitY) + vec2(0.55, 0.85) * t, size, sprite);
+      if (sprite) h += 14.0;
+      if (h > hitH + t * 0.55) { shade *= dark; break; }
+    }
+  }
+  shade *= 0.93 + 0.07 * clamp(hitH / 20.0, 0.0, 1.0);
+  return uf.xy + at / size * span;
+}
+
 void main() {
   vec2 tex = max(ua.xy, vec2(1.0));
   vec2 uv = vuv;
+  float reliefShade = 1.0;
+  if (ue.z > 0.5) uv = reliefView(uv, reliefShade);
   vec2 tp = uv * tex;
   vec2 ts = 1.0 / tex;
   int look = int(ub.x + 0.5);
@@ -258,7 +306,7 @@ void main() {
       color += vec3(0.35, 0.22, 0.08) * smoothstep(0.32, 0.0, d) * cave * 0.35 * strength;
     }
   }
-  outColor = vec4(clamp(color, 0.0, 1.0), 1.0);
+  outColor = vec4(clamp(color * reliefShade, 0.0, 1.0), 1.0);
 }`;
 
 // The day's colours by the clock (ScreenRenderer.swift's dayGrade): deep blue at night, pink at dawn, orange at dusk.
@@ -304,8 +352,21 @@ function makeScreenFx(canvas) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   const U = {};
-  for (const n of ["frame", "ua", "ub", "uc", "ud", "ue", "lights"]) U[n] = gl.getUniformLocation(prog, n);
+  for (const n of ["frame", "ua", "ub", "uc", "ud", "ue", "lights", "relief", "uf", "ug"]) U[n] = gl.getUniformLocation(prog, n);
   gl.uniform1i(U.frame, 0);
+  gl.uniform1i(U.relief, 1);
+  // VUE 3D's relief texture (unit 1): a byte a texel, nearest
+  const rtex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, rtex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]));
+  gl.activeTexture(gl.TEXTURE0);
+  let rw = 1, rh = 1;
   const start = performance.now();
   let tw = 0, th = 0, shownWeather = -1, strength = 0, flash = 0, nextFlash = 0, grade = [1, 1, 1];
   const lightData = new Float32Array(64 * 4);
@@ -313,7 +374,20 @@ function makeScreenFx(canvas) {
 
   // draw: one frame (w x h RGBA bytes), the scene after it (lr_scene's values, lr_lights' 5 floats a light) and the
   // options (look, weatherFx).
-  function draw(w, h, rgba, scene, lights, look, effects) {
+  function draw(w, h, rgba, scene, lights, look, effects, relief) {
+    // VUE 3D: relief = {w, h, rect: [x0, y0, x1, y1], bytes} or null (flat)
+    const reliefOn = !!(relief && relief.w > 0 && relief.h > 0 && relief.bytes.length >= relief.w * relief.h);
+    if (reliefOn) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, rtex);
+      if (relief.w !== rw || relief.h !== rh) {
+        rw = relief.w; rh = relief.h;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, rw, rh, 0, gl.RED, gl.UNSIGNED_BYTE, relief.bytes);
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, rw, rh, gl.RED, gl.UNSIGNED_BYTE, relief.bytes);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+    }
     gl.bindTexture(gl.TEXTURE_2D, tex);
     if (w !== tw || h !== th) {
       tw = w; th = h;
@@ -363,7 +437,11 @@ function makeScreenFx(canvas) {
       shownWeather >= 0 ? strength : (lightsOn && (night > 0.01 || cave > 0) ? 1 : 0));
     gl.uniform4f(U.uc, night * ls, flash * strength, cave * ls, outdoors ? 1 : 0);
     gl.uniform4f(U.ud, grade[0], grade[1], grade[2], count);
-    gl.uniform4f(U.ue, coreWeather ? 1 : 0, api.sharp ? 1 : 0, 0, 0);
+    gl.uniform4f(U.ue, coreWeather ? 1 : 0, api.sharp ? 1 : 0, reliefOn ? 1 : 0, 0);
+    if (reliefOn) {
+      gl.uniform4f(U.uf, relief.rect[0], relief.rect[1], relief.rect[2], relief.rect[3]);
+      gl.uniform4f(U.ug, relief.w, relief.h, night, 0);
+    }
     gl.uniform4fv(U.lights, lightData);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

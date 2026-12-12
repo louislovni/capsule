@@ -186,6 +186,17 @@ func (k *cgoCore) lights(out []float32) int {
 	return int(C.lr_lights(k.c, (*C.float)(unsafe.Pointer(&out[0])), C.int(len(out)/5)))
 }
 
+func (k *cgoCore) relief(out []byte, rect *[4]float32) (int, int) {
+	if len(out) == 0 {
+		return 0, 0
+	}
+	var w, h C.int
+	if C.lr_relief(k.c, (*C.uint8_t)(unsafe.Pointer(&out[0])), C.int(len(out)), &w, &h, (*C.float)(unsafe.Pointer(&rect[0]))) != 1 {
+		return 0, 0
+	}
+	return int(w), int(h)
+}
+
 func (k *cgoCore) destroy() {
 	if k.c != nil {
 		C.lr_destroy(k.c)

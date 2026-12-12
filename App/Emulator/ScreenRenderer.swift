@@ -35,6 +35,7 @@ enum ScreenLook: Int, CaseIterable, Identifiable {
 
     static let storageKey = "screenLook"
     static let effectsKey = "weatherEffects"
+    static let reliefKey = "relief3D"
 
     var id: Int { rawValue }
 
@@ -60,6 +61,11 @@ enum ScreenLook: Int, CaseIterable, Identifiable {
     static var effects: Bool {
         UserDefaults.standard.object(forKey: effectsKey) as? Bool ?? true
     }
+
+    /// VUE 3D (an essay): a GBA game's map raised in relief, seen from an angle, with its shadows. Off unless turned on.
+    static var relief: Bool {
+        UserDefaults.standard.bool(forKey: reliefKey)
+    }
 }
 
 /// What the core says about the scene after a frame (lr_scene): the frontend's weather and light follow it.
@@ -74,10 +80,15 @@ struct SceneInfo: Equatable {
     var coreWeather = false
     /// The night's lights on screen (lr_lights): x, y, w, h in the frame's 0..1 and a kind (0 door, 1 window), 5 a light.
     var lights: [Float] = []
+    /// VUE 3D: the map's relief (lr_relief), a byte a game pixel, its size and the frame's 0..1 it covers; empty: flat.
+    var relief = Data()
+    var reliefSize = (w: 0, h: 0)
+    var reliefRect = SIMD4<Float>(0, 0, 0, 0)
 
     static func == (a: SceneInfo, b: SceneInfo) -> Bool {
         a.weather == b.weather && a.mapType == b.mapType && a.battle == b.battle && a.field == b.field &&
-            a.caveDarkness == b.caveDarkness && a.coreWeather == b.coreWeather && a.tint.r == b.tint.r && a.tint.g == b.tint.g && a.tint.b == b.tint.b && a.lights == b.lights
+            a.caveDarkness == b.caveDarkness && a.coreWeather == b.coreWeather && a.tint.r == b.tint.r && a.tint.g == b.tint.g && a.tint.b == b.tint.b && a.lights == b.lights &&
+            a.relief == b.relief && a.reliefRect == b.reliefRect
     }
 
     init() {}
@@ -151,6 +162,9 @@ final class ScreenRenderer {
     /// One texture per frame in flight (plus one): a frame is never written while the GPU still reads it.
     private var textures: [MTLTexture] = []
     private var nextTexture = 0
+    /// VUE 3D's relief, one per frame in flight too; a 1 x 1 flat one when it's off.
+    private var reliefs: [MTLTexture] = []
+    private var flatRelief: MTLTexture?
     private let start = CACurrentMediaTime()
 
     // The weather shown, eased: a new one fades in after the old fades out.
@@ -176,6 +190,11 @@ final class ScreenRenderer {
         self.device = device
         self.queue = queue
         self.pipeline = pipeline
+        let one = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: 1, height: 1, mipmapped: false)
+        one.usage = .shaderRead
+        flatRelief = device.makeTexture(descriptor: one)
+        var flat: UInt8 = 255
+        flatRelief?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &flat, bytesPerRow: 1)
     }
 
     func configure(_ layer: CAMetalLayer) {
@@ -199,8 +218,29 @@ final class ScreenRenderer {
                 return false
             }
         }
+        let slot = nextTexture
         let texture = textures[nextTexture]
         nextTexture = (nextTexture + 1) % textures.count
+        // VUE 3D: the relief into its texture (one a slot, made again when its size changes).
+        var reliefTexture = flatRelief
+        let rw = scene.reliefSize.w, rh = scene.reliefSize.h
+        let reliefOn = ScreenLook.relief && rw > 0 && rh > 0 && scene.relief.count >= rw * rh
+        if reliefOn {
+            if reliefs.count != 3 || reliefs[0].width != rw || reliefs[0].height != rh {
+                let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: rw, height: rh, mipmapped: false)
+                d.usage = .shaderRead
+                reliefs = (0..<3).compactMap { _ in device.makeTexture(descriptor: d) }
+            }
+            if reliefs.count == 3 {
+                let t = reliefs[slot]
+                scene.relief.withUnsafeBytes { raw in
+                    if let base = raw.baseAddress {
+                        t.replace(region: MTLRegionMake2D(0, 0, rw, rh), mipmapLevel: 0, withBytes: base, bytesPerRow: rw)
+                    }
+                }
+                reliefTexture = t
+            }
+        }
         pixels.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
             texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: base,
@@ -246,7 +286,10 @@ final class ScreenRenderer {
                          shownWeather >= 0 ? strength : (lightsOn && (night > 0.01 || cave > 0) ? 1 : 0)),
             SIMD4<Float>(night * lightStrength, flash * strength, cave * lightStrength, scene.outdoors ? 1 : 0),
             SIMD4<Float>(grade.x, grade.y, grade.z, 0),
-            SIMD4<Float>(scene.coreWeather ? 1 : 0, scene.battle ? 1 : 0, 0, 0),
+            SIMD4<Float>(scene.coreWeather ? 1 : 0, scene.battle ? 1 : 0, reliefOn ? 1 : 0, 0),
+            // VUE 3D: the frame's 0..1 the relief covers, and its size in game pixels (the relief's own texels).
+            reliefOn ? scene.reliefRect : SIMD4<Float>(0, 0, 0, 0),
+            SIMD4<Float>(Float(rw), Float(rh), night, 0),
         ]
         // The doors and windows that light up at night: a rect and its kind each (the shader's buffer 1).
         var lights = [SIMD4<Float>](repeating: .zero, count: 2 * Int(LR_LIGHTS_MAX))
@@ -280,6 +323,7 @@ final class ScreenRenderer {
             encoder.setFragmentBytes(raw.baseAddress!, length: raw.count, index: 1)
         }
         encoder.setFragmentTexture(texture, index: 0)
+        encoder.setFragmentTexture(reliefTexture, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()
         buffer.present(drawable)
