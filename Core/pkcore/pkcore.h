@@ -70,6 +70,11 @@ typedef struct {
 /* Decodes an 80-byte (boxed) or 100-byte (party) structure. Returns out->valid. */
 bool pk_mon_decode(const uint8_t* raw, size_t rawSize, PKMon* out);
 
+/* Whether a Gen 3 item number is one of the official games' items (Ruby to Emerald, FireRed, LeafGreen): not past 376,
+ * not one of the numbers they leave empty - where Unbound puts items of its own (its Life Orb is 55): a creature holding
+ * one stays out of the official games, its item isn't turned into nothing. */
+bool pk_item_in_gen3_games(unsigned item);
+
 /* Changes the species and held item of a valid structure (checksum and encryption kept right).
  * The nickname bytes (raw + 8, 10 bytes) are not touched. */
 bool pk_mon_set_species(uint8_t* raw, size_t rawSize, uint16_t species, uint16_t heldItem);
@@ -128,7 +133,8 @@ enum {
 	PK_ERR_MEMORY = 4,
 	PK_ERR_RANGE = 5,
 	PK_ERR_INVALID_MON = 6,
-	PK_ERR_OCCUPIED = 7
+	PK_ERR_OCCUPIED = 7,
+	PK_ERR_ITEM = 8 /* the creature holds an item its game hasn't (pk_nds_save_give): it stays where it is */
 };
 
 enum { PK_GAME_UNKNOWN = 0, PK_GAME_RS = 1, PK_GAME_FRLG = 2, PK_GAME_EMERALD = 3 };
@@ -486,8 +492,12 @@ bool pk_nds_save_hg_engine(const PKNDSSave* save);
 /* The bank's form of a creature, the same whatever DS game or ROM hack it comes from: species by National number (to
  * 1025), a regional form by its official form number. take: one of this save's (pk_nds_box_mon, pk_nds_party) into the
  * bank's form; give: the bank's form into this save's game's own (its ids, its form numbers) for pk_nds_put_box_mon.
- * PK_OK, or PK_ERR_INVALID_MON when the creature can't be told (a Chaos Purple form) or the game hasn't it (a Galarian
- * one in a retail game, a creature past ARCEUS). pk_nds_mon_decode reads the bank's form. */
+ * Its held item the same way: the official item number (Origin's own numbers made it: its Eviolite is 110 where the
+ * retail games have the Oval Stone), an item no official game has (Origin's Charizardite) kept as 0x8000 + Origin's
+ * number - so a Mega Stone or any other goes back to its game, never into one where its number means another item.
+ * PK_OK; PK_ERR_INVALID_MON when the creature can't be told (a Chaos Purple form) or the game hasn't it (a Galarian
+ * one in a retail game, a creature past ARCEUS); PK_ERR_ITEM when it holds an item the game hasn't (it isn't dropped:
+ * the creature stays where it is). pk_nds_mon_decode reads the bank's form. */
 int pk_nds_save_take(const PKNDSSave* save, const uint8_t* raw, uint8_t* bank);
 int pk_nds_save_give(const PKNDSSave* save, const uint8_t* bank, uint8_t* raw);
 /* Decodes a 136-byte structure as this save's game numbers it: an hg-engine hack's species ids (Origin HeartGold's are Dex

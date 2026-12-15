@@ -809,6 +809,63 @@ bool pk_nds_dex(const PKNDSSave* s, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t s
 
 /* ---------- The bank's form of a creature: every game's alike ---------- */
 
+/* Origin HeartGold's items: its number -> the official one, where they differ (by their names in its ROM: Eviolite at
+ * 110, Air Balloon at 252 and 576...). */
+static const uint16_t ORIGIN_ITEMS[][2] = {
+	{110, 538}, {111, 639}, {252, 541}, {324, 540}, {426, 737}, {439, 478}, {441, 123}, {448, 874}, {455, 651}, {486, 487}, {487, 486}, {536, 455}, {537, 618}, {538, 619}, {539, 620}, {540, 690}, {541, 691}, {542, 692}, {543, 693}, {544, 694}, {575, 545}, {576, 541}, {577, 580}, {578, 581}, {579, 544}, {580, 591}, {581, 546}, {582, 583}, {583, 547}, {584, 538}, {585, 539}, {586, 582}, {587, 537}, {588, 542}, {589, 543}, {590, 540}, {591, 134}, {592, 645}, {593, 640}, {594, 648}, {595, 708}, {596, 647}, {597, 650}, {598, 709}, {599, 649}, {600, 639}, {601, 646}, {602, 846}, {603, 852}, {604, 795}, {605, 796}, {606, 849}, {607, 880}, {608, 879}, {609, 853}, {610, 854}, {611, 855}, {612, 856}, {664, 686}, {665, 687}, {666, 688}, {667, 710}, {668, 711}, {669, 572}, {670, 573}, {675, 118}, {676, 119}, {677, 116}, {678, 117}, {679, 881}, {680, 884}, {681, 883}, {682, 882}, {683, 576}, {684, 851}, {685, 564}, {686, 553}, {687, 556}, {688, 554}, {689, 555}, {690, 559}, {691, 558}, {692, 560}, {693, 563}, {694, 548}, {695, 549}, {696, 551}, {697, 550}, {698, 557}, {699, 552}, {700, 561}, {701, 562}, {702, 715}, {703, 904}, {704, 905}, {705, 906}, {706, 907}, {707, 908}, {708, 909}, {709, 910}, {710, 911}, {711, 912}, {712, 913}, {713, 914}, {714, 915}, {715, 916}, {716, 917}, {717, 918}, {718, 919}, {719, 920}, {720, 644}, {723, 584}, {724, 585}, {725, 586}, {726, 587}, {727, 588}, {728, 589}, {729, 590}, {730, 565}, {731, 566}, {732, 567}, {733, 568}, {734, 569}, {735, 570}, {736, 571}, {738, 638}, {739, 765}, {742, 631}, {743, 632}, {747, 847}, {748, 857}, {749, 858}, {750, 616}, {751, 617}, {762, 696}, {763, 115}, {764, 877}, {765, 773}, {767, 903}, {768, 874}, {769, 113}
+};
+/* ... and those no official game has, or not told apart (Charizardite, its Gen 3 Mail, Gen 8 and 9 items): the bank
+ * keeps them as 0x8000 + its number, for Origin only. */
+static const uint16_t ORIGIN_OWN_ITEMS[] = {114, 137, 138, 139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 325, 427, 429, 438, 440, 451, 452, 473, 478, 479, 484, 504, 533, 545, 546, 547, 548, 549, 550, 551, 552, 553, 554, 555, 556, 557, 558, 559, 560, 561, 562, 563, 564, 565, 566, 567, 568, 569, 570, 571, 572, 573, 574, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 631, 632, 633, 634, 635, 636, 637, 638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649, 650, 651, 652, 653, 654, 655, 656, 657, 658, 659, 660, 661, 662, 663, 671, 672, 673, 674, 721, 722, 737, 740, 741, 744, 745, 746, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 766, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 781, 782, 783, 784, 785, 786, 787, 788, 789, 790};
+#define ORIGIN_OWN 0x8000u
+#define CHAOS_OWN 0x4000u
+
+static bool origin_own_item(unsigned item) {
+	for (size_t i = 0; i < sizeof ORIGIN_OWN_ITEMS / sizeof ORIGIN_OWN_ITEMS[0]; i++)
+		if (ORIGIN_OWN_ITEMS[i] == item) return true;
+	return false;
+}
+
+/* An item number of Origin's that isn't the official one's (moved, or its own). */
+static bool origin_moved_item(unsigned item) {
+	if (origin_own_item(item)) return true;
+	for (size_t i = 0; i < sizeof ORIGIN_ITEMS / sizeof ORIGIN_ITEMS[0]; i++)
+		if (ORIGIN_ITEMS[i][0] == item) return true;
+	return false;
+}
+
+/* A held item into the bank's numbering: the official one, else 0x8000 / 0x4000 + the game's (Origin / Chaos Purple). */
+static unsigned item_take(int dialect, unsigned item) {
+	if (!item || dialect == DIALECT_RETAIL) return item;
+	if (dialect == DIALECT_ORIGIN) {
+		for (size_t i = 0; i < sizeof ORIGIN_ITEMS / sizeof ORIGIN_ITEMS[0]; i++)
+			if (ORIGIN_ITEMS[i][0] == item) return ORIGIN_ITEMS[i][1];
+		return origin_own_item(item) || item > 0x3FFF ? ORIGIN_OWN | item : item;
+	}
+	/* Chaos Purple / Heartfelt: their items aren't known here; the retail ones where hg-engine (Origin) didn't move
+	 * them, the others theirs only */
+	return item <= 536 && !origin_moved_item(item) ? item : CHAOS_OWN | item;
+}
+
+/* The bank's item into a game's numbering: 0 = nothing held, -1 = the game hasn't it. */
+static long item_give(int dialect, int generation, unsigned game, unsigned item) {
+	if (!item) return 0;
+	if (dialect == DIALECT_ORIGIN) {
+		if (item & ORIGIN_OWN) return item & ~ORIGIN_OWN;
+		if (item & CHAOS_OWN) return -1;
+		for (size_t i = 0; i < sizeof ORIGIN_ITEMS / sizeof ORIGIN_ITEMS[0]; i++)
+			if (ORIGIN_ITEMS[i][1] == item) return ORIGIN_ITEMS[i][0];
+		return item <= 790 && !origin_moved_item(item) ? (long) item : -1;
+	}
+	if (dialect == DIALECT_HG_US) {
+		if (item & CHAOS_OWN) return item & ~CHAOS_OWN;
+		return item <= 536 && !origin_moved_item(item) ? (long) item : -1;
+	}
+	if (item & (ORIGIN_OWN | CHAOS_OWN)) return -1;
+	unsigned max = generation == 5 ? (game == PK_NDS_BW ? 632u : 638u) : game == PK_NDS_DP ? 464u : game == PK_NDS_PT ? 467u : 536u;
+	return item <= max ? (long) item : -1;
+}
+
 /* Origin's form bits for a regional form (its own numbering), -1 none. */
 static int origin_form_of(int regional) {
 	if (regional < 1) return -1;
@@ -820,14 +877,18 @@ static int origin_form_of(int regional) {
 	return -1;
 }
 
-/* [raw]'s species id and form bits changed (its checksum made again): false when it doesn't read. */
-static bool rewrite(int generation, const uint8_t* raw, unsigned species, int form, uint8_t* out) {
+/* [raw]'s species id, form bits (-1: kept) and held item (-1: kept) changed, its checksum made again: false when it
+ * doesn't read. */
+static bool rewrite(const uint8_t* raw, unsigned species, int form, long item, uint8_t* out) {
 	uint8_t u[PK_NDS_MON_SIZE];
 	unpack(raw, u);
 	if (data_checksum(u) != rd16(u + 6)) return false;
-	(void) generation;
 	u[0x08] = (uint8_t) species;
 	u[0x09] = (uint8_t) (species >> 8);
+	if (item >= 0) {
+		u[0x0A] = (uint8_t) item;
+		u[0x0B] = (uint8_t) (item >> 8);
+	}
 	if (form >= 0) u[0x40] = (uint8_t) ((u[0x40] & 7) | (form & 31) << 3);
 	const uint16_t sum = data_checksum(u);
 	u[6] = (uint8_t) sum;
@@ -843,39 +904,42 @@ int pk_nds_save_take(const PKNDSSave* s, const uint8_t* raw, uint8_t* out) {
 		memcpy(out, raw, PK_NDS_MON_SIZE);
 		return PK_OK;
 	}
-	unsigned stored = m.storedSpecies;
+	const unsigned stored = m.storedSpecies;
+	const long item = (long) item_take(s->dialect, m.heldItem);
+	unsigned national = stored;
+	int form = -1;
 	if (s->dialect == DIALECT_HG_US) {
 		/* Dex numbers to ARCEUS, then its forms (not known here), then Dex + 50 */
-		if (stored <= 493) {
-			memcpy(out, raw, PK_NDS_MON_SIZE);
-			return PK_OK;
-		}
-		const unsigned national = pk_nds_national(stored);
+		national = stored <= 493 ? stored : pk_nds_national(stored);
 		if (!national) return PK_ERR_INVALID_MON;
-		return rewrite(4, raw, national, -1, out) ? PK_OK : PK_ERR_INVALID_MON;
+	} else {
+		/* Origin: Dex numbers; a regional form's bits its own way -> the official number; another form whose number
+		 * is a regional one's officially (a Mega's, out of battle the species' own) -> the species' own form */
+		if (stored > 1025) return PK_ERR_INVALID_MON;
+		const int regional = origin_regional(stored, m.form);
+		if (regional) form = pk_regional_form(regional);
+		else if (m.form && pk_regional_of_form(stored, m.form)) form = 0;
 	}
-	/* Origin: Dex numbers; a regional form's bits its own way -> the official number */
-	if (stored > 1025) return PK_ERR_INVALID_MON;
-	const int regional = origin_regional(stored, m.form);
-	if (!regional) {
-		/* another form (a Mega's, out of battle the species' own) whose number is a regional one's officially:
-		 * the species' own form */
-		if (m.form && pk_regional_of_form(stored, m.form)) return rewrite(4, raw, stored, 0, out) ? PK_OK : PK_ERR_INVALID_MON;
+	if (national == stored && form < 0 && item == m.heldItem) {
 		memcpy(out, raw, PK_NDS_MON_SIZE);
 		return PK_OK;
 	}
-	return rewrite(4, raw, stored, pk_regional_form(regional), out) ? PK_OK : PK_ERR_INVALID_MON;
+	return rewrite(raw, national, form, item, out) ? PK_OK : PK_ERR_INVALID_MON;
 }
 
 int pk_nds_save_give(const PKNDSSave* s, const uint8_t* bank, uint8_t* out) {
 	PKNDSMon m;
 	if (!s || !bank || !pk_nds_mon_decode(s->generation, bank, PK_NDS_MON_SIZE, &m) || !m.species)
 		return PK_ERR_INVALID_MON;
+	const long item = item_give(s->dialect, s->generation, (unsigned) s->game, m.heldItem);
+	if (item < 0) return PK_ERR_ITEM;
 	if (s->generation != 4) {
 		memcpy(out, bank, PK_NDS_MON_SIZE);
 		return PK_OK;
 	}
 	const unsigned national = m.species;
+	unsigned stored = national;
+	int form = -1;
 	if (s->dialect == DIALECT_RETAIL || s->dialect == DIALECT_HG_US) {
 		if (m.regional) return PK_ERR_INVALID_MON; /* no regional form in these (Chaos Purple's: not known here) */
 		if (national <= 493) {
@@ -884,19 +948,19 @@ int pk_nds_save_give(const PKNDSSave* s, const uint8_t* bank, uint8_t* out) {
 			bool hasForms = false;
 			for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++) hasForms |= forms[i] == national;
 			if (s->dialect == DIALECT_RETAIL && m.form && !hasForms) return PK_ERR_INVALID_MON;
-			memcpy(out, bank, PK_NDS_MON_SIZE);
-			return PK_OK;
+		} else {
+			if (s->dialect == DIALECT_RETAIL) return PK_ERR_INVALID_MON;
+			stored = national + 50;
 		}
-		if (s->dialect == DIALECT_RETAIL) return PK_ERR_INVALID_MON;
-		return rewrite(4, bank, national + 50, -1, out) ? PK_OK : PK_ERR_INVALID_MON;
+	} else if (m.regional) {
+		form = origin_form_of(m.regional);
+		if (form < 0) return PK_ERR_INVALID_MON;
+	} else if (m.form && origin_regional(national, m.form)) {
+		form = 0; /* a form whose number is one of Origin's regional ones: the species' own form */
 	}
-	if (!m.regional) {
-		/* a form whose number is one of Origin's regional ones: the species' own form */
-		if (m.form && origin_regional(national, m.form)) return rewrite(4, bank, national, 0, out) ? PK_OK : PK_ERR_INVALID_MON;
+	if (stored == m.storedSpecies && form < 0 && item == m.heldItem) {
 		memcpy(out, bank, PK_NDS_MON_SIZE);
 		return PK_OK;
 	}
-	const int form = origin_form_of(m.regional);
-	if (form < 0) return PK_ERR_INVALID_MON;
-	return rewrite(4, bank, national, form, out) ? PK_OK : PK_ERR_INVALID_MON;
+	return rewrite(bank, stored, form, item, out) ? PK_OK : PK_ERR_INVALID_MON;
 }

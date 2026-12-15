@@ -431,12 +431,71 @@ static void test_bank_form(void) {
 	free(sr);
 }
 
+static void origin_mon_item(unsigned species, unsigned form, unsigned item, uint8_t* stored) {
+	uint8_t plain[PK_NDS_MON_SIZE];
+	CHECK(load("roserade407.pk4", plain));
+	wr16(plain + 0x08, (uint16_t) species);
+	wr16(plain + 0x0A, (uint16_t) item);
+	plain[0x40] = (uint8_t) ((plain[0x40] & 7) | form << 3);
+	uint16_t sum = 0;
+	for (int i = 0x08; i < 0x88; i += 2) sum = (uint16_t) (sum + rd16(plain + i));
+	wr16(plain + 6, sum);
+	pack(plain, stored);
+}
+static unsigned held(const uint8_t* raw) {
+	PKNDSMon m;
+	return pk_nds_mon_decode(4, raw, PK_NDS_MON_SIZE, &m) ? m.heldItem : 0xFFFF;
+}
+
+/* Held items: each game's numbers, an item one game hasn't never dropped nor turned into another. */
+static void test_bank_items(void) {
+	uint8_t *so = make_gen4(&kOrigin, 0), *sc = make_gen4(&kChaos, 0), *sr = make_gen4(&kHGSS, 0);
+	PKNDSSave *o = pk_nds_save_open(so, PK_NDS_SAVE_SIZE, NULL), *c = pk_nds_save_open(sc, PK_NDS_SAVE_SIZE, NULL),
+	          *r = pk_nds_save_open(sr, PK_NDS_SAVE_SIZE, NULL);
+	CHECK(o && c && r);
+	if (o && c && r) {
+		uint8_t raw[PK_NDS_MON_SIZE], bank[PK_NDS_MON_SIZE], back[PK_NDS_MON_SIZE];
+		/* Origin's Charizardite (325, the Reaper Cloth's number in HeartGold): Origin's own in the bank, back to Origin,
+		 * refused by HeartGold and Chaos Purple */
+		origin_mon_item(6, 0, 325, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && held(bank) == (0x8000u | 325));
+		CHECK(pk_nds_save_give(o, bank, back) == PK_OK && held(back) == 325 && !memcmp(back, raw, sizeof raw));
+		CHECK(pk_nds_save_give(r, bank, back) == PK_ERR_ITEM);
+		CHECK(pk_nds_save_give(c, bank, back) == PK_ERR_ITEM);
+		/* Origin's Eviolite (110, the Oval Stone's number): the official 538; not in HeartGold (to 536) */
+		origin_mon_item(25, 0, 110, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && held(bank) == 538);
+		CHECK(pk_nds_save_give(o, bank, back) == PK_OK && held(back) == 110);
+		CHECK(pk_nds_save_give(r, bank, back) == PK_ERR_ITEM);
+		/* HeartGold's Oval Stone (110): the same in the bank, not Origin's Eviolite: Origin hasn't it */
+		origin_mon_item(25, 0, 110, raw);
+		CHECK(pk_nds_save_take(r, raw, bank) == PK_OK && held(bank) == 110);
+		CHECK(pk_nds_save_give(o, bank, back) == PK_ERR_ITEM);
+		/* a Leftovers (234): the same everywhere */
+		origin_mon_item(25, 0, 234, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && !memcmp(bank, raw, sizeof raw));
+		CHECK(pk_nds_save_give(r, bank, back) == PK_OK && held(back) == 234);
+		CHECK(pk_nds_save_give(c, bank, back) == PK_OK && held(back) == 234);
+		/* Origin's second Air Balloon (576) and first (252): both the official 541 */
+		origin_mon_item(25, 0, 576, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && held(bank) == 541);
+		CHECK(pk_nds_save_give(o, bank, back) == PK_OK && (held(back) == 252 || held(back) == 576));
+	}
+	pk_nds_save_free(o);
+	pk_nds_save_free(c);
+	pk_nds_save_free(r);
+	free(so);
+	free(sc);
+	free(sr);
+}
+
 int main(void) {
 	uint8_t mon4[PK_NDS_MON_SIZE], mon5[PK_NDS_MON_SIZE];
 	test_samples(mon4, mon5);
 	test_gen4(&kPt, mon4);
 	test_origin();
 	test_bank_form();
+	test_bank_items();
 	test_gen4(&kHGSS, mon4);
 	/* A generation 5 creature is refused by a generation 4 save. */
 	uint8_t* sav = make_gen4(&kPt, 0);

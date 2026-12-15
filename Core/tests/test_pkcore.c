@@ -551,7 +551,19 @@ static void test_info(void) {
 	free(rom);
 }
 
+/* Gen 3 items: Unbound's own ones in the numbers the official games leave empty stay out of them. */
+static void test_gen3_items(void) {
+	CHECK(pk_item_in_gen3_games(1));    /* Master Ball */
+	CHECK(pk_item_in_gen3_games(200));  /* Leftovers */
+	CHECK(pk_item_in_gen3_games(186));  /* Choice Band */
+	CHECK(!pk_item_in_gen3_games(55));  /* Unbound's Life Orb */
+	CHECK(!pk_item_in_gen3_games(90));  /* Unbound's Mewtwonite Y */
+	CHECK(!pk_item_in_gen3_games(177)); /* Unbound's Choice Specs */
+	CHECK(!pk_item_in_gen3_games(377)); /* past the games' */
+}
+
 int main(void) {
+	test_gen3_items();
 	test_text();
 	test_mon();
 	test_save();

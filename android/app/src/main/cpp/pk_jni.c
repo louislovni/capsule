@@ -245,8 +245,9 @@ JNIEXPORT jint JNICALL FN(deposit)(JNIEnv* env, jclass cls, jlong h, jbyteArray 
 		return PK_ERR_OCCUPIED;
 	/* the bank's form into this game's own (a ROM hack's ids and form numbers) */
 	uint8_t local[PK_NDS_MON_SIZE];
-	if (pk_nds_save_give(s->nds, raw, local) != PK_OK)
-		return PK_ERR_INVALID_MON;
+	const int given = pk_nds_save_give(s->nds, raw, local);
+	if (given != PK_OK)
+		return given; /* PK_ERR_ITEM: it holds an item this game hasn't, and stays in the bank */
 	return pk_nds_put_box_mon(s->nds, box, slot, local);
 }
 
@@ -392,6 +393,12 @@ JNIEXPORT jstring JNICALL FN(decodeIn)(JNIEnv* env, jclass cls, jlong h, jbyteAr
 			nds_fields(&m, out, sizeof out);
 	}
 	return (*env)->NewStringUTF(env, out);
+}
+
+/* Whether a Gen 3 item number is one of the official games' items (pkcore's pk_item_in_gen3_games). */
+JNIEXPORT jboolean JNICALL FN(gen3Item)(JNIEnv* env, jclass cls, jint item) {
+	(void)env, (void)cls;
+	return item >= 0 && pk_item_in_gen3_games((unsigned)item) ? JNI_TRUE : JNI_FALSE;
 }
 
 /* "Rattata d'Alola": a species' name with its regional form (decodeIn's 12th field). */

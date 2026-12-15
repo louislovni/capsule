@@ -178,3 +178,13 @@ bool pk_mon_set_species(uint8_t* raw, size_t rawSize, uint16_t species, uint16_t
 	}
 	return true;
 }
+
+bool pk_item_in_gen3_games(unsigned item) {
+	/* the numbers the official games leave empty: where a CFRU hack (Unbound) puts its own items (Life Orb at 55,
+	 * Choice Specs at 177, Mewtwonite Y at 90...), an empty slot in the games */
+	static const uint16_t empty[] = {52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 72, 82, 87, 88, 89, 90, 91, 92, 99, 100, 101, 102, 105, 112, 113, 114, 115, 116, 117, 118, 119, 120, 176, 177, 178, 226, 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249, 250, 251, 252, 253, 267, 347, 348};
+	if (item > 376) return false;
+	for (size_t i = 0; i < sizeof empty / sizeof empty[0]; i++)
+		if (empty[i] == item) return false;
+	return true;
+}

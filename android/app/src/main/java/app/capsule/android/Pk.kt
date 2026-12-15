@@ -34,6 +34,7 @@ object Pk {
     @JvmStatic external fun decode(generation: Int, raw: ByteArray): String
     @JvmStatic external fun decodeIn(h: Long, raw: ByteArray): String
     @JvmStatic external fun take(h: Long, raw: ByteArray): ByteArray?
+    @JvmStatic external fun gen3Item(item: Int): Boolean
     @JvmStatic external fun regionalName(base: String, regional: Int): String
     @JvmStatic external fun speciesName(generation: Int, dex: Int): String
     @JvmStatic external fun romOpen(path: String): Long
@@ -52,6 +53,7 @@ object Pk {
         5 -> "Emplacement de boîte invalide."
         6 -> "Ce monstre est illisible et ne peut pas être transféré."
         7 -> "Plus de place dans les boîtes du jeu."
+        8 -> "Il tient un objet qui n'existe pas dans ce jeu (une Méga-Gemme, un objet propre au romhack…) : il reste dans la banque avec son objet."
         else -> "Erreur inconnue ($code)."
     }
 }
@@ -209,7 +211,9 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
         if (m.species > species) return "Ce monstre n'existe pas dans ce jeu."
         m.moves.firstOrNull { it > move }?.let { return "Il connaît une capacité (n° $it) qui n'existe pas dans ce jeu." }
         if (m.ability > ability) return "Son talent n'existe pas dans ce jeu."
-        if (m.heldItem > item) return "L'objet qu'il tient n'existe pas dans ce jeu : retire-le dans le jeu d'origine d'abord."
+        // Gen 3: an Unbound item in a number the official games leave empty (its Life Orb is 55) included
+        if (m.heldItem > item || (generation == 3 && m.heldItem != 0 && !Pk.gen3Item(m.heldItem)))
+            return "Il tient un objet qui n'existe pas dans ce jeu (une Méga-Gemme, un objet propre au romhack…) : il reste dans la banque avec son objet."
         return null
     }
 

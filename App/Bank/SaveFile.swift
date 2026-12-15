@@ -120,8 +120,9 @@ final class SaveFile: PCStorage {
             if let move = [mon.moves.0, mon.moves.1, mon.moves.2, mon.moves.3].first(where: { $0 > 354 }) {
                 throw GameLacksError(reason: "Il connaît une capacité (n° \(move)) qui n'existe pas dans ce jeu.")
             }
-            if mon.heldItem > 376 {
-                throw GameLacksError(reason: "L'objet qu'il tient n'existe pas dans ce jeu : retire-le dans le jeu d'origine d'abord.")
+            // (an Unbound item in a number the official games leave empty - its Life Orb is 55 - included)
+            if mon.heldItem != 0 && !pk_item_in_gen3_games(UInt32(mon.heldItem)) {
+                throw GameLacksError(reason: "Il tient un objet qui n'existe pas dans ce jeu (une Méga-Gemme, un objet propre au romhack…) : il reste dans la banque avec son objet.")
             }
         }
         var box: Int32 = 0

@@ -116,6 +116,7 @@ final class NDSSaveFile: PCStorage {
             pk_nds_save_give(handle, bytes.bindMemory(to: UInt8.self).baseAddress, &local)
         }
         guard given == 0 else {
+            if given == Int32(PK_ERR_ITEM) { throw GameLacksError(reason: "Il tient un objet qui n'existe pas dans ce jeu (une Méga-Gemme, un objet propre au romhack…) : il reste dans la banque avec son objet.") }
             throw GameLacksError(reason: "Ce monstre (ou sa forme) n'existe pas dans ce jeu.")
         }
         if let reason = missingFromGame(Data(local)) {
@@ -195,6 +196,7 @@ struct NDSSaveError: LocalizedError {
         case Int(PK_ERR_RANGE): return "Cette boîte n'est pas utilisable."
         case Int(PK_ERR_INVALID_MON): return "Ce monstre ne peut pas aller dans ce jeu : il est illisible, ou lui-même, son objet ou une de ses capacités n'existe pas dans ce jeu."
         case Int(PK_ERR_OCCUPIED): return "Plus de place dans les boîtes du PC."
+        case Int(PK_ERR_ITEM): return "Il tient un objet qui n'existe pas dans ce jeu (une Méga-Gemme, un objet propre au romhack…) : il reste dans la banque avec son objet."
         default: return "Erreur inconnue (\(code))."
         }
     }
