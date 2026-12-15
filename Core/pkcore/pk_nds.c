@@ -279,6 +279,7 @@ struct PKNDSSave {
 	unsigned boxCount;
 	uint32_t dirtyBoxes;
 	bool hgEngine;
+	size_t dexAt; /* hg-engine: the dex in the general block (0: not known) */
 };
 
 
@@ -294,16 +295,22 @@ typedef struct {
 	int game;
 	size_t generalSize, storageStart, storageSize, footerSize, trainer;
 	bool hgEngine;
+	unsigned boxes;  /* the PC's boxes */
+	size_t dex;      /* hg-engine: the dex's offset in the general block (0: not known) */
 } Gen4Layout;
 
 static const Gen4Layout kGen4[] = {
-	{PK_NDS_DP, 0xC100, 0xC100, 0x121E0, 0x14, 0x64, false},
-	{PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, false},
-	{PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, false},
+	{PK_NDS_DP, 0xC100, 0xC100, 0x121E0, 0x14, 0x64, false, 18, 0},
+	{PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, false, 18, 0},
+	{PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, false, 18, 0},
 	/* hg-engine over the US HeartGold (Chaos Purple): its bag grown, the general block to 0xFFA0; 30 boxes
 	 * (0x1000 each), then the current box (0x1E000) and the 30 names (0x1E008); the dex at 0x14A8 (a bit per
 	 * species id: caught +4, seen +0x400). Checked on a Chaos Purple save. */
-	{PK_NDS_HGSS, 0xFFA0, 0x10000, 0x1E4FC, 0x10, 0x64, true},
+	{PK_NDS_HGSS, 0xFFA0, 0x10000, 0x1E4FC, 0x10, 0x64, true, 30, 0x14A8},
+	/* hg-engine as Origin builds it: the general block to 0xF7CC, then 24 boxes (0x1000 each), the current box
+	 * (0x18000) and the 24 names (0x18008), the storage block 0x18408 long from 0xF800. Its dex isn't read (its
+	 * flags are laid out otherwise). Checked on an Origin save. */
+	{PK_NDS_HGSS, 0xF7CC, 0xF800, 0x18408, 0x10, 0x64, true, 24, 0},
 };
 
 enum { FIRST = 0, SECOND = 1, SAME = 2 };
@@ -364,7 +371,8 @@ static bool open_gen4(PKNDSSave* s, int* err) {
 		s->generalSize = l->generalSize;
 		s->storageSize = l->storageSize;
 		s->footerSize = l->footerSize;
-		s->boxCount = l->hgEngine ? 30 : 18;
+		s->boxCount = l->boxes;
+		s->dexAt = l->dex;
 		s->hgEngine = l->hgEngine;
 		if (l->game == PK_NDS_HGSS) {
 			s->boxBase = 0;
@@ -692,7 +700,8 @@ bool pk_nds_dex(const PKNDSSave* s, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t s
 	memset(seen, 0, PK_DEX_FLAG_BYTES);
 	if (s->generation == 4 && s->hgEngine) {
 		/* A bit per species id, mapped to the National Dex numbers this table holds (to 649). */
-		size_t at = s->generalBase + 0x14A8;
+		if (!s->dexAt) return false;
+		size_t at = s->generalBase + s->dexAt;
 		if (at + 0x400 + 0xC0 > s->size || rd32(s->data + at) != 0xBEEFCAFEu) return false;
 		for (unsigned id = 1; id <= 0xC0 * 8; ++id) {
 			unsigned dex = pk_nds_national(id);
