@@ -276,6 +276,10 @@ class BankActivity : ComponentActivity() {
                 confirmButton = { TextButton({
                     depositing = null
                     val st = storage ?: return@TextButton
+                    if (st.generation >= 4 && m.info.dex == 0) {
+                        error = "La banque ne reconnaît pas cette forme : elle reste dans son jeu."
+                        return@TextButton
+                    }
                     scope.launch {
                         error = withContext(Dispatchers.IO) {
                             val entry = BankEntry.make(m, st.generation, game.id)

@@ -111,6 +111,17 @@ final class RomData {
     }
 
     func speciesName(_ index: Int) -> String? { tableName(speciesNames, stride: Int(PK_SPECIES_NAME_STRIDE), index: index) }
+
+    /// The species' name with its regional form when a hack's species is one ("Alolan Rattata" in Unbound).
+    func speciesLabel(_ index: Int) -> String? {
+        guard speciesNames >= 0, index > 0, index <= 0xFFFF else { return nil }
+        var buffer = [CChar](repeating: 0, count: 96)
+        withROM { rom, size in
+            pk_rom_species_label(rom, size, speciesNames, baseStatsTable, nationalDexTable, UInt16(index), &buffer, buffer.count)
+        }
+        let text = String(cString: buffer)
+        return text.isEmpty ? nil : text
+    }
     func moveName(_ index: Int) -> String? { tableName(moveNames, stride: Int(PK_MOVE_NAME_STRIDE), index: index) }
     func abilityName(_ index: Int) -> String? { tableName(abilityNames, stride: Int(PK_ABILITY_NAME_STRIDE), index: index) }
     func itemName(_ index: Int) -> String? { tableName(items, stride: Int(PK_ITEM_STRIDE), index: index) }

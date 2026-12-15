@@ -114,7 +114,11 @@ static long find_table(const uint8_t* rom, size_t size, const uint8_t* first, si
 long pk_rom_find_species_names(const uint8_t* rom, size_t size) {
 	/* Entry 0 is "??????????" in every Western release. */
 	static const uint8_t first[11] = { 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xFF };
-	return find_table(rom, size, first, sizeof(first), PK_SPECIES_NAME_STRIDE, 412);
+	long at = find_table(rom, size, first, sizeof(first), PK_SPECIES_NAME_STRIDE, 412);
+	if (at >= 0) return at;
+	/* CFRU's (Unbound): "??????" */
+	static const uint8_t cfru[11] = { 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xAC, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+	return find_table(rom, size, cfru, sizeof(cfru), PK_SPECIES_NAME_STRIDE, 412);
 }
 
 long pk_rom_find_move_names(const uint8_t* rom, size_t size) {

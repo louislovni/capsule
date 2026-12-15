@@ -127,7 +127,7 @@ struct MonDetails: Codable, Equatable {
         statLabels = nil
         metTime = nil
         species = summary.species
-        speciesName = rom?.speciesName(summary.species) ?? "Monstre n°\(summary.species)"
+        speciesName = rom?.speciesLabel(summary.species) ?? "Monstre n°\(summary.species)"
         nationalDex = rom?.nationalDex(species: summary.species)
         nickname = summary.nickname
         isEgg = summary.isEgg
@@ -473,16 +473,6 @@ extension MonDetails {
         var mon = PKNDSMon()
         let ok = raw.withUnsafeBytes { bytes in
             pk_nds_mon_decode(Int32(generation), bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &mon)
-        }
-        guard ok else { return nil }
-        return MonDetails(nds: mon, sourceGame: sourceGame)
-    }
-
-    /// The same, as the save's game numbers its creatures (a ROM hack's own ids and regional forms).
-    static func makeNDS(save: OpaquePointer, raw: Data, sourceGame: String) -> MonDetails? {
-        var mon = PKNDSMon()
-        let ok = raw.withUnsafeBytes { bytes in
-            pk_nds_save_mon_decode(save, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &mon)
         }
         guard ok else { return nil }
         return MonDetails(nds: mon, sourceGame: sourceGame)

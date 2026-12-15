@@ -33,6 +33,7 @@ object Pk {
     @JvmStatic external fun party(h: Long): Array<ByteArray>
     @JvmStatic external fun decode(generation: Int, raw: ByteArray): String
     @JvmStatic external fun decodeIn(h: Long, raw: ByteArray): String
+    @JvmStatic external fun take(h: Long, raw: ByteArray): ByteArray?
     @JvmStatic external fun regionalName(base: String, regional: Int): String
     @JvmStatic external fun speciesName(generation: Int, dex: Int): String
     @JvmStatic external fun romOpen(path: String): Long
@@ -160,8 +161,12 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
     }
 
     fun mons(box: Int): List<BoxedMon> = (0 until Pk.boxSlots(handle, box)).mapNotNull { slot ->
-        val raw = Pk.boxMon(handle, box, slot) ?: return@mapNotNull null
-        val info = info(raw) ?: return@mapNotNull null
+        val stored = Pk.boxMon(handle, box, slot) ?: return@mapNotNull null
+        // DS: what the bank keeps is the bank's form, alike for every game (a ROM hack's ids and form numbers made the
+        // official ones); one it can't tell (a Chaos Purple form) stays as it is, with no National number.
+        val bank = if (generation >= 4) Pk.take(handle, stored) else stored
+        val raw = bank ?: stored
+        val info = (if (bank != null) MonInfo.of(generation, raw) else info(raw)) ?: return@mapNotNull null
         BoxedMon(box, slot, raw, info, speciesName(info), nationalDex(info))
     }
 

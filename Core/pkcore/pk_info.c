@@ -425,3 +425,34 @@ void pk_rom_location_name(const uint8_t* rom, size_t size, long table, int kind,
 	}
 	pk_text_decode(rom + (name - ROM_BASE), 24, out, outSize);
 }
+
+/* ---------- A ROM hack's regional forms (Unbound's Alolan Rattata...) ---------- */
+
+#include "pk_regional.h"
+
+static int gba_type(int id) {
+	if (id == 23) return PKT_FEE; /* CFRU's TYPE_FAIRY */
+	return pk_regional_type_ds(id, false);
+}
+
+int pk_rom_regional(const uint8_t* rom, size_t size, long baseStats, long dexTable, uint16_t species) {
+	if (species <= 411 || baseStats < 0 || dexTable < 0) return 0; /* the games' own 411 have none */
+	unsigned national = pk_rom_national_dex(rom, size, dexTable, species);
+	PKBaseStats b;
+	if (!national || !pk_rom_base_stats(rom, size, baseStats, species, &b)) return 0;
+	return pk_regional_find(national, gba_type(b.type1), gba_type(b.type2));
+}
+
+void pk_rom_species_label(const uint8_t* rom, size_t size, long names, long baseStats, long dexTable, uint16_t species,
+                          char* out, size_t cap) {
+	if (!cap) return;
+	out[0] = 0;
+	if (names < 0) return;
+	char base[48];
+	pk_rom_table_name(rom, size, names, PK_SPECIES_NAME_STRIDE, species, base, sizeof base);
+	/* the region in the ROM's own language: its first species "BULBIZARRE" in a French one */
+	char first[48];
+	pk_rom_table_name(rom, size, names, PK_SPECIES_NAME_STRIDE, 1, first, sizeof first);
+	const bool french = (first[0] | 0x20) == 'b' && (first[4] | 0x20) == 'b';
+	pk_regional_name(out, cap, base, pk_rom_regional(rom, size, baseStats, dexTable, species), french);
+}

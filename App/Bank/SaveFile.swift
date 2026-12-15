@@ -183,7 +183,7 @@ final class SaveFile: PCStorage {
     func listMons(inBox box: Int) -> [BoxedMon] {
         mons(inBox: box).map { item in
             let summary = item.summary
-            let speciesName = rom?.speciesName(summary.species) ?? "Monstre n°\(summary.species)"
+            let speciesName = rom?.speciesLabel(summary.species) ?? "Monstre n°\(summary.species)"
             return BoxedMon(box: item.box, slot: item.slot, raw: item.raw, species: summary.species,
                             speciesName: speciesName, nickname: summary.nickname, trainer: summary.trainerName,
                             isShiny: summary.isShiny, isEgg: summary.isEgg)

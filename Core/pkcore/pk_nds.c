@@ -153,7 +153,8 @@ bool pk_nds_mon_decode(int generation, const uint8_t* raw, size_t size, PKNDSMon
 	out->storedSpecies = rd16(u + 0x08);
 	if (out->storedSpecies == 0 || data_checksum(u) != rd16(u + 6)) return false;
 	if (out->storedSpecies > (generation == 4 ? HG_ENGINE_LAST_SPECIES : 649)) return false;
-	out->species = (uint16_t) (generation == 4 ? pk_nds_national(out->storedSpecies) : out->storedSpecies);
+	/* the bank's form (pk_nds_save_take): Dex numbers, regional forms by their official numbers */
+	out->species = (uint16_t) (out->storedSpecies <= 1025 ? out->storedSpecies : 0);
 
 	out->heldItem = rd16(u + 0x0A);
 	out->tid = rd16(u + 0x0C);
@@ -178,6 +179,7 @@ bool pk_nds_mon_decode(int generation, const uint8_t* raw, size_t size, PKNDSMon
 	out->fatefulEncounter = flags & 1;
 	out->gender = (flags & 4) ? 2 : (flags & 2) ? 1 : 0;
 	out->form = flags >> 3;
+	if (generation == 4) out->regional = (uint8_t) pk_regional_of_form(out->species, out->form);
 	if (generation == 5) {
 		out->nature = u[0x41] < 25 ? u[0x41] : (uint8_t) (out->personality % 25);
 		out->hiddenAbility = u[0x42] & 1;
@@ -352,16 +354,14 @@ unsigned pk_nds_national(unsigned stored) {
 bool pk_nds_save_hg_engine(const PKNDSSave* s) { return s && s->hgEngine; }
 
 bool pk_nds_save_mon_decode(const PKNDSSave* s, const uint8_t* raw, size_t size, PKNDSMon* out) {
-	if (!s) return false;
-	if (!pk_nds_mon_decode(s->generation, raw, size, out)) {
-		memset(out, 0, sizeof(*out));
-		return false;
-	}
-	if (s->dialect == DIALECT_ORIGIN) {
-		/* Dex numbers to 1025; a form is told by its bits (the regional ones named, a Mega or another kept as is) */
-		out->species = out->storedSpecies <= 1025 ? out->storedSpecies : 0;
-		out->regional = (uint8_t) origin_regional(out->species, out->form);
-	}
+	uint8_t bank[PK_NDS_MON_SIZE];
+	memset(out, 0, sizeof(*out));
+	if (!s || size < PK_NDS_MON_SIZE) return false;
+	if (pk_nds_save_take(s, raw, bank) == PK_OK) return pk_nds_mon_decode(s->generation, bank, sizeof bank, out);
+	/* a hack's creature the bank can't keep (a Chaos Purple form): its game's id, no Dex number */
+	if (!pk_nds_mon_decode(s->generation, raw, size, out)) return false;
+	out->species = 0;
+	out->regional = 0;
 	return true;
 }
 
@@ -805,4 +805,98 @@ bool pk_nds_dex(const PKNDSSave* s, uint8_t caught[PK_DEX_FLAG_BYTES], uint8_t s
 	}
 	for (size_t i = 0; i < PK_DEX_FLAG_BYTES; ++i) seen[i] |= caught[i];
 	return true;
+}
+
+/* ---------- The bank's form of a creature: every game's alike ---------- */
+
+/* Origin's form bits for a regional form (its own numbering), -1 none. */
+static int origin_form_of(int regional) {
+	if (regional < 1) return -1;
+	const PKRegionalForm* f = &pk_regional_forms[regional - 1];
+	for (size_t i = 0; i < sizeof ORIGIN_FORMS / sizeof ORIGIN_FORMS[0]; i++)
+		if (ORIGIN_FORMS[i].national == f->national &&
+		    pk_regional_find(f->national, ORIGIN_FORMS[i].type1, ORIGIN_FORMS[i].type2) == regional)
+			return ORIGIN_FORMS[i].form;
+	return -1;
+}
+
+/* [raw]'s species id and form bits changed (its checksum made again): false when it doesn't read. */
+static bool rewrite(int generation, const uint8_t* raw, unsigned species, int form, uint8_t* out) {
+	uint8_t u[PK_NDS_MON_SIZE];
+	unpack(raw, u);
+	if (data_checksum(u) != rd16(u + 6)) return false;
+	(void) generation;
+	u[0x08] = (uint8_t) species;
+	u[0x09] = (uint8_t) (species >> 8);
+	if (form >= 0) u[0x40] = (uint8_t) ((u[0x40] & 7) | (form & 31) << 3);
+	const uint16_t sum = data_checksum(u);
+	u[6] = (uint8_t) sum;
+	u[7] = (uint8_t) (sum >> 8);
+	pack(u, out);
+	return true;
+}
+
+int pk_nds_save_take(const PKNDSSave* s, const uint8_t* raw, uint8_t* out) {
+	PKNDSMon m;
+	if (!s || !raw || !pk_nds_mon_decode(s->generation, raw, PK_NDS_MON_SIZE, &m)) return PK_ERR_INVALID_MON;
+	if (s->generation != 4 || s->dialect == DIALECT_RETAIL) {
+		memcpy(out, raw, PK_NDS_MON_SIZE);
+		return PK_OK;
+	}
+	unsigned stored = m.storedSpecies;
+	if (s->dialect == DIALECT_HG_US) {
+		/* Dex numbers to ARCEUS, then its forms (not known here), then Dex + 50 */
+		if (stored <= 493) {
+			memcpy(out, raw, PK_NDS_MON_SIZE);
+			return PK_OK;
+		}
+		const unsigned national = pk_nds_national(stored);
+		if (!national) return PK_ERR_INVALID_MON;
+		return rewrite(4, raw, national, -1, out) ? PK_OK : PK_ERR_INVALID_MON;
+	}
+	/* Origin: Dex numbers; a regional form's bits its own way -> the official number */
+	if (stored > 1025) return PK_ERR_INVALID_MON;
+	const int regional = origin_regional(stored, m.form);
+	if (!regional) {
+		/* another form (a Mega's, out of battle the species' own) whose number is a regional one's officially:
+		 * the species' own form */
+		if (m.form && pk_regional_of_form(stored, m.form)) return rewrite(4, raw, stored, 0, out) ? PK_OK : PK_ERR_INVALID_MON;
+		memcpy(out, raw, PK_NDS_MON_SIZE);
+		return PK_OK;
+	}
+	return rewrite(4, raw, stored, pk_regional_form(regional), out) ? PK_OK : PK_ERR_INVALID_MON;
+}
+
+int pk_nds_save_give(const PKNDSSave* s, const uint8_t* bank, uint8_t* out) {
+	PKNDSMon m;
+	if (!s || !bank || !pk_nds_mon_decode(s->generation, bank, PK_NDS_MON_SIZE, &m) || !m.species)
+		return PK_ERR_INVALID_MON;
+	if (s->generation != 4) {
+		memcpy(out, bank, PK_NDS_MON_SIZE);
+		return PK_OK;
+	}
+	const unsigned national = m.species;
+	if (s->dialect == DIALECT_RETAIL || s->dialect == DIALECT_HG_US) {
+		if (m.regional) return PK_ERR_INVALID_MON; /* no regional form in these (Chaos Purple's: not known here) */
+		if (national <= 493) {
+			/* a hack's other form (one of Origin's) where the retail games have none */
+			static const uint16_t forms[] = {172, 201, 351, 386, 412, 413, 422, 423, 479, 487, 492, 493};
+			bool hasForms = false;
+			for (size_t i = 0; i < sizeof forms / sizeof forms[0]; i++) hasForms |= forms[i] == national;
+			if (s->dialect == DIALECT_RETAIL && m.form && !hasForms) return PK_ERR_INVALID_MON;
+			memcpy(out, bank, PK_NDS_MON_SIZE);
+			return PK_OK;
+		}
+		if (s->dialect == DIALECT_RETAIL) return PK_ERR_INVALID_MON;
+		return rewrite(4, bank, national + 50, -1, out) ? PK_OK : PK_ERR_INVALID_MON;
+	}
+	if (!m.regional) {
+		/* a form whose number is one of Origin's regional ones: the species' own form */
+		if (m.form && origin_regional(national, m.form)) return rewrite(4, bank, national, 0, out) ? PK_OK : PK_ERR_INVALID_MON;
+		memcpy(out, bank, PK_NDS_MON_SIZE);
+		return PK_OK;
+	}
+	const int form = origin_form_of(m.regional);
+	if (form < 0) return PK_ERR_INVALID_MON;
+	return rewrite(4, bank, national, form, out) ? PK_OK : PK_ERR_INVALID_MON;
 }

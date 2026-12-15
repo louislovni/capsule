@@ -243,7 +243,26 @@ JNIEXPORT jint JNICALL FN(deposit)(JNIEnv* env, jclass cls, jlong h, jbyteArray 
 		return PK_ERR_INVALID_MON;
 	if (!pk_nds_first_empty(s->nds, &box, &slot))
 		return PK_ERR_OCCUPIED;
-	return pk_nds_put_box_mon(s->nds, box, slot, raw);
+	/* the bank's form into this game's own (a ROM hack's ids and form numbers) */
+	uint8_t local[PK_NDS_MON_SIZE];
+	if (pk_nds_save_give(s->nds, raw, local) != PK_OK)
+		return PK_ERR_INVALID_MON;
+	return pk_nds_put_box_mon(s->nds, box, slot, local);
+}
+
+/* A DS creature of this save in the bank's form (pkcore's pk_nds_save_take: a ROM hack's ids and form numbers made the
+ * official ones), or null when the bank can't tell it (a Chaos Purple form). */
+JNIEXPORT jbyteArray JNICALL FN(take)(JNIEnv* env, jclass cls, jlong h, jbyteArray data) {
+	(void)cls;
+	Save* s = SAVE(h);
+	jsize size = (*env)->GetArrayLength(env, data);
+	uint8_t raw[PK_NDS_MON_SIZE], bank[PK_NDS_MON_SIZE];
+	if (!s->nds || size != PK_NDS_MON_SIZE)
+		return NULL;
+	(*env)->GetByteArrayRegion(env, data, 0, size, (jbyte*)raw);
+	if (pk_nds_save_take(s->nds, raw, bank) != PK_OK)
+		return NULL;
+	return bytes(env, bank, PK_NDS_MON_SIZE);
 }
 
 JNIEXPORT jint JNICALL FN(remove)(JNIEnv* env, jclass cls, jlong h, jint box, jint slot) {
@@ -400,7 +419,7 @@ JNIEXPORT jstring JNICALL FN(speciesName)(JNIEnv* env, jclass cls, jint generati
 typedef struct {
 	uint8_t* data;
 	size_t size;
-	long names, dex;
+	long names, dex, base;
 } Rom;
 
 JNIEXPORT jlong JNICALL FN(romOpen)(JNIEnv* env, jclass cls, jstring path) {
@@ -419,6 +438,7 @@ JNIEXPORT jlong JNICALL FN(romOpen)(JNIEnv* env, jclass cls, jstring path) {
 		r->size = (size_t)n;
 		r->names = pk_rom_find_species_names(r->data, r->size);
 		r->dex = pk_rom_find_national_dex(r->data, r->size);
+		r->base = pk_rom_find_base_stats(r->data, r->size);
 	} else if (r) {
 		free(r->data);
 		free(r);
@@ -440,9 +460,10 @@ JNIEXPORT void JNICALL FN(romClose)(JNIEnv* env, jclass cls, jlong h) {
 JNIEXPORT jstring JNICALL FN(romSpeciesName)(JNIEnv* env, jclass cls, jlong h, jint species) {
 	(void)cls;
 	Rom* r = (Rom*)(intptr_t)h;
-	char name[48] = {0};
-	if (r && r->names >= 0 && species > 0)
-		pk_rom_table_name(r->data, r->size, r->names, PK_SPECIES_NAME_STRIDE, (unsigned)species, name, sizeof name);
+	char name[96] = {0};
+	/* with its regional form when a hack's species is one ("Alolan Rattata" in Unbound) */
+	if (r && r->names >= 0 && species > 0 && species <= 0xFFFF)
+		pk_rom_species_label(r->data, r->size, r->names, r->base, r->dex, (uint16_t)species, name, sizeof name);
 	return (*env)->NewStringUTF(env, name);
 }
 

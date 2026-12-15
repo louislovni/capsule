@@ -20,45 +20,46 @@ enum { PKT_NOR, PKT_COM, PKT_VOL, PKT_POI, PKT_SOL, PKT_ROC, PKT_INS, PKT_SPE, P
 typedef struct {
 	uint16_t national;
 	uint8_t region, type1, type2; /* one type: type2 == type1 */
-	const char *variantFr, *variantEn; /* a second form of the same region (Paldean Tauros' breeds, Galarian Zen Mode) */
+	const char *variantFr, *variantEn;
+	uint8_t form; /* its form number in the official games (Scarlet / Violet, Sword / Shield...) */ /* a second form of the same region (Paldean Tauros' breeds, Galarian Zen Mode) */
 } PKRegionalForm;
 
 static const PKRegionalForm pk_regional_forms[] = {
 	/* Alola */
-	{19, PK_REGION_ALOLA, PKT_TEN, PKT_NOR, 0, 0}, {20, PK_REGION_ALOLA, PKT_TEN, PKT_NOR, 0, 0},
-	{26, PK_REGION_ALOLA, PKT_ELE, PKT_PSY, 0, 0}, {27, PK_REGION_ALOLA, PKT_GLA, PKT_ACI, 0, 0},
-	{28, PK_REGION_ALOLA, PKT_GLA, PKT_ACI, 0, 0}, {37, PK_REGION_ALOLA, PKT_GLA, PKT_GLA, 0, 0},
-	{38, PK_REGION_ALOLA, PKT_GLA, PKT_FEE, 0, 0}, {50, PK_REGION_ALOLA, PKT_SOL, PKT_ACI, 0, 0},
-	{51, PK_REGION_ALOLA, PKT_SOL, PKT_ACI, 0, 0}, {52, PK_REGION_ALOLA, PKT_TEN, PKT_TEN, 0, 0},
-	{53, PK_REGION_ALOLA, PKT_TEN, PKT_TEN, 0, 0}, {74, PK_REGION_ALOLA, PKT_ROC, PKT_ELE, 0, 0},
-	{75, PK_REGION_ALOLA, PKT_ROC, PKT_ELE, 0, 0}, {76, PK_REGION_ALOLA, PKT_ROC, PKT_ELE, 0, 0},
-	{88, PK_REGION_ALOLA, PKT_POI, PKT_TEN, 0, 0}, {89, PK_REGION_ALOLA, PKT_POI, PKT_TEN, 0, 0},
-	{103, PK_REGION_ALOLA, PKT_PLA, PKT_DRA, 0, 0}, {105, PK_REGION_ALOLA, PKT_FEU, PKT_SPE, 0, 0},
+	{19, PK_REGION_ALOLA, PKT_TEN, PKT_NOR, 0, 0, 1}, {20, PK_REGION_ALOLA, PKT_TEN, PKT_NOR, 0, 0, 1},
+	{26, PK_REGION_ALOLA, PKT_ELE, PKT_PSY, 0, 0, 1}, {27, PK_REGION_ALOLA, PKT_GLA, PKT_ACI, 0, 0, 1},
+	{28, PK_REGION_ALOLA, PKT_GLA, PKT_ACI, 0, 0, 1}, {37, PK_REGION_ALOLA, PKT_GLA, PKT_GLA, 0, 0, 1},
+	{38, PK_REGION_ALOLA, PKT_GLA, PKT_FEE, 0, 0, 1}, {50, PK_REGION_ALOLA, PKT_SOL, PKT_ACI, 0, 0, 1},
+	{51, PK_REGION_ALOLA, PKT_SOL, PKT_ACI, 0, 0, 1}, {52, PK_REGION_ALOLA, PKT_TEN, PKT_TEN, 0, 0, 1},
+	{53, PK_REGION_ALOLA, PKT_TEN, PKT_TEN, 0, 0, 1}, {74, PK_REGION_ALOLA, PKT_ROC, PKT_ELE, 0, 0, 1},
+	{75, PK_REGION_ALOLA, PKT_ROC, PKT_ELE, 0, 0, 1}, {76, PK_REGION_ALOLA, PKT_ROC, PKT_ELE, 0, 0, 1},
+	{88, PK_REGION_ALOLA, PKT_POI, PKT_TEN, 0, 0, 1}, {89, PK_REGION_ALOLA, PKT_POI, PKT_TEN, 0, 0, 1},
+	{103, PK_REGION_ALOLA, PKT_PLA, PKT_DRA, 0, 0, 1}, {105, PK_REGION_ALOLA, PKT_FEU, PKT_SPE, 0, 0, 1},
 	/* Galar */
-	{52, PK_REGION_GALAR, PKT_ACI, PKT_ACI, 0, 0}, {77, PK_REGION_GALAR, PKT_PSY, PKT_PSY, 0, 0},
-	{78, PK_REGION_GALAR, PKT_PSY, PKT_FEE, 0, 0}, {79, PK_REGION_GALAR, PKT_PSY, PKT_PSY, 0, 0},
-	{80, PK_REGION_GALAR, PKT_POI, PKT_PSY, 0, 0}, {83, PK_REGION_GALAR, PKT_COM, PKT_COM, 0, 0},
-	{110, PK_REGION_GALAR, PKT_POI, PKT_FEE, 0, 0}, {122, PK_REGION_GALAR, PKT_GLA, PKT_PSY, 0, 0},
-	{144, PK_REGION_GALAR, PKT_PSY, PKT_VOL, 0, 0}, {145, PK_REGION_GALAR, PKT_COM, PKT_VOL, 0, 0},
-	{146, PK_REGION_GALAR, PKT_TEN, PKT_VOL, 0, 0}, {199, PK_REGION_GALAR, PKT_POI, PKT_PSY, 0, 0},
-	{222, PK_REGION_GALAR, PKT_SPE, PKT_SPE, 0, 0}, {263, PK_REGION_GALAR, PKT_TEN, PKT_NOR, 0, 0},
-	{264, PK_REGION_GALAR, PKT_TEN, PKT_NOR, 0, 0}, {554, PK_REGION_GALAR, PKT_GLA, PKT_GLA, 0, 0},
-	{555, PK_REGION_GALAR, PKT_GLA, PKT_GLA, 0, 0}, {555, PK_REGION_GALAR, PKT_GLA, PKT_FEU, "Mode Transe", "Zen Mode"},
-	{562, PK_REGION_GALAR, PKT_SOL, PKT_SPE, 0, 0}, {618, PK_REGION_GALAR, PKT_SOL, PKT_ACI, 0, 0},
+	{52, PK_REGION_GALAR, PKT_ACI, PKT_ACI, 0, 0, 2}, {77, PK_REGION_GALAR, PKT_PSY, PKT_PSY, 0, 0, 1},
+	{78, PK_REGION_GALAR, PKT_PSY, PKT_FEE, 0, 0, 1}, {79, PK_REGION_GALAR, PKT_PSY, PKT_PSY, 0, 0, 1},
+	{80, PK_REGION_GALAR, PKT_POI, PKT_PSY, 0, 0, 2}, {83, PK_REGION_GALAR, PKT_COM, PKT_COM, 0, 0, 1},
+	{110, PK_REGION_GALAR, PKT_POI, PKT_FEE, 0, 0, 1}, {122, PK_REGION_GALAR, PKT_GLA, PKT_PSY, 0, 0, 1},
+	{144, PK_REGION_GALAR, PKT_PSY, PKT_VOL, 0, 0, 1}, {145, PK_REGION_GALAR, PKT_COM, PKT_VOL, 0, 0, 1},
+	{146, PK_REGION_GALAR, PKT_TEN, PKT_VOL, 0, 0, 1}, {199, PK_REGION_GALAR, PKT_POI, PKT_PSY, 0, 0, 1},
+	{222, PK_REGION_GALAR, PKT_SPE, PKT_SPE, 0, 0, 1}, {263, PK_REGION_GALAR, PKT_TEN, PKT_NOR, 0, 0, 1},
+	{264, PK_REGION_GALAR, PKT_TEN, PKT_NOR, 0, 0, 1}, {554, PK_REGION_GALAR, PKT_GLA, PKT_GLA, 0, 0, 1},
+	{555, PK_REGION_GALAR, PKT_GLA, PKT_GLA, 0, 0, 2}, {555, PK_REGION_GALAR, PKT_GLA, PKT_FEU, "Mode Transe", "Zen Mode", 3},
+	{562, PK_REGION_GALAR, PKT_SOL, PKT_SPE, 0, 0, 1}, {618, PK_REGION_GALAR, PKT_SOL, PKT_ACI, 0, 0, 1},
 	/* Hisui */
-	{58, PK_REGION_HISUI, PKT_FEU, PKT_ROC, 0, 0}, {59, PK_REGION_HISUI, PKT_FEU, PKT_ROC, 0, 0},
-	{100, PK_REGION_HISUI, PKT_ELE, PKT_PLA, 0, 0}, {101, PK_REGION_HISUI, PKT_ELE, PKT_PLA, 0, 0},
-	{157, PK_REGION_HISUI, PKT_FEU, PKT_SPE, 0, 0}, {211, PK_REGION_HISUI, PKT_TEN, PKT_POI, 0, 0},
-	{215, PK_REGION_HISUI, PKT_COM, PKT_POI, 0, 0}, {503, PK_REGION_HISUI, PKT_EAU, PKT_TEN, 0, 0},
-	{549, PK_REGION_HISUI, PKT_PLA, PKT_COM, 0, 0}, {570, PK_REGION_HISUI, PKT_NOR, PKT_SPE, 0, 0},
-	{571, PK_REGION_HISUI, PKT_NOR, PKT_SPE, 0, 0}, {628, PK_REGION_HISUI, PKT_PSY, PKT_VOL, 0, 0},
-	{705, PK_REGION_HISUI, PKT_ACI, PKT_DRA, 0, 0}, {706, PK_REGION_HISUI, PKT_ACI, PKT_DRA, 0, 0},
-	{713, PK_REGION_HISUI, PKT_GLA, PKT_ROC, 0, 0}, {724, PK_REGION_HISUI, PKT_PLA, PKT_COM, 0, 0},
+	{58, PK_REGION_HISUI, PKT_FEU, PKT_ROC, 0, 0, 1}, {59, PK_REGION_HISUI, PKT_FEU, PKT_ROC, 0, 0, 1},
+	{100, PK_REGION_HISUI, PKT_ELE, PKT_PLA, 0, 0, 1}, {101, PK_REGION_HISUI, PKT_ELE, PKT_PLA, 0, 0, 1},
+	{157, PK_REGION_HISUI, PKT_FEU, PKT_SPE, 0, 0, 1}, {211, PK_REGION_HISUI, PKT_TEN, PKT_POI, 0, 0, 1},
+	{215, PK_REGION_HISUI, PKT_COM, PKT_POI, 0, 0, 1}, {503, PK_REGION_HISUI, PKT_EAU, PKT_TEN, 0, 0, 1},
+	{549, PK_REGION_HISUI, PKT_PLA, PKT_COM, 0, 0, 1}, {570, PK_REGION_HISUI, PKT_NOR, PKT_SPE, 0, 0, 1},
+	{571, PK_REGION_HISUI, PKT_NOR, PKT_SPE, 0, 0, 1}, {628, PK_REGION_HISUI, PKT_PSY, PKT_VOL, 0, 0, 1},
+	{705, PK_REGION_HISUI, PKT_ACI, PKT_DRA, 0, 0, 1}, {706, PK_REGION_HISUI, PKT_ACI, PKT_DRA, 0, 0, 1},
+	{713, PK_REGION_HISUI, PKT_GLA, PKT_ROC, 0, 0, 1}, {724, PK_REGION_HISUI, PKT_PLA, PKT_COM, 0, 0, 1},
 	/* Paldea */
-	{128, PK_REGION_PALDEA, PKT_COM, PKT_COM, "Race Combative", "Combat Breed"},
-	{128, PK_REGION_PALDEA, PKT_COM, PKT_FEU, "Race Flamboyante", "Blaze Breed"},
-	{128, PK_REGION_PALDEA, PKT_COM, PKT_EAU, "Race Aquatique", "Aqua Breed"},
-	{194, PK_REGION_PALDEA, PKT_POI, PKT_SOL, 0, 0},
+	{128, PK_REGION_PALDEA, PKT_COM, PKT_COM, "Race Combative", "Combat Breed", 1},
+	{128, PK_REGION_PALDEA, PKT_COM, PKT_FEU, "Race Flamboyante", "Blaze Breed", 2},
+	{128, PK_REGION_PALDEA, PKT_COM, PKT_EAU, "Race Aquatique", "Aqua Breed", 3},
+	{194, PK_REGION_PALDEA, PKT_POI, PKT_SOL, 0, 0, 1},
 };
 
 /* The regional form of No.[national] with these types: its index in pk_regional_forms + 1, 0 none (the regular one, a
@@ -71,6 +72,20 @@ static inline int pk_regional_find(unsigned national, int type1, int type2) {
 		if (f->national != national) continue;
 		if ((f->type1 == type1 && f->type2 == type2) || (f->type1 == type2 && f->type2 == type1)) return (int) i + 1;
 	}
+	return 0;
+}
+
+/* A regional form's official form number (what the bank keeps, pk_nds_save_take). */
+static inline int pk_regional_form(int regional) {
+	if (regional < 1 || regional > (int) (sizeof pk_regional_forms / sizeof pk_regional_forms[0])) return 0;
+	return pk_regional_forms[regional - 1].form;
+}
+
+/* The regional form No.[national]'s official form [form] is, 0 none. */
+static inline int pk_regional_of_form(unsigned national, int form) {
+	if (form < 1) return 0;
+	for (size_t i = 0; i < sizeof pk_regional_forms / sizeof pk_regional_forms[0]; i++)
+		if (pk_regional_forms[i].national == national && pk_regional_form((int) i + 1) == form) return (int) i + 1;
 	return 0;
 }
 

@@ -232,6 +232,13 @@ unsigned pk_rom_national_dex(const uint8_t* rom, size_t size, long table, uint16
 void pk_rom_location_name(const uint8_t* rom, size_t size, long table, int kind, unsigned count,
                           unsigned location, char* out, size_t outSize);
 
+/* A ROM hack's regional form (Unbound's Alolan Rattata: a species past the games' 411, told by its National number and
+ * its types): pk_regional.h's index + 1, 0 none. */
+int pk_rom_regional(const uint8_t* rom, size_t size, long baseStats, long dexTable, uint16_t species);
+/* A species' name as the ROM gives it, with its regional form in the ROM's language ("Alolan Rattata"). */
+void pk_rom_species_label(const uint8_t* rom, size_t size, long names, long baseStats, long dexTable, uint16_t species,
+                          char* out, size_t cap);
+
 /* Reads entry `index` of a name table found above (species, moves, abilities,
  * and items with stride PK_ITEM_STRIDE). */
 void pk_rom_table_name(const uint8_t* rom, size_t size, long table, size_t stride, unsigned index, char* out,
@@ -378,7 +385,7 @@ typedef struct {
 	bool isNicknamed;
 	bool fatefulEncounter;
 	bool hiddenAbility; /* generation 5 */
-	uint16_t species; /* National Pokedex number (0: an hg-engine hack's form or egg) */
+	uint16_t species; /* National Pokedex number (0: an hg-engine hack's form) - of the bank's form, pk_nds_save_take */
 	uint16_t storedSpecies; /* the game's own id: an hg-engine hack's go past 493 (pk_nds_national) */
 	uint8_t form;
 	uint8_t gender; /* 0 male, 1 female, 2 genderless */
@@ -411,8 +418,8 @@ typedef struct {
 	unsigned ribbonCount;
 	char nickname[PK_TEXT_UTF8];
 	char otName[PK_TEXT_UTF8];
-	/* A ROM hack's regional form (Alolan, Galarian, Hisuian, Paldean: pk_regional.h's index + 1), 0 none; set by
-	 * pk_nds_save_mon_decode only (a hack's forms are numbered its own way). */
+	/* A regional form (Alolan, Galarian, Hisuian, Paldean: pk_regional.h's index + 1), 0 none: of the bank's form (its
+	 * official form number), or as the save's game numbers it with pk_nds_save_mon_decode. */
 	uint8_t regional;
 } PKNDSMon;
 
@@ -476,6 +483,13 @@ int pk_nds_save_game(const PKNDSSave* save); /* PK_NDS_* */
 int pk_nds_save_generation(const PKNDSSave* save); /* 4 or 5 */
 /* An hg-engine HeartGold hack's save (Chaos Purple, Heartfelt Gold): 30 boxes, species ids past 493. */
 bool pk_nds_save_hg_engine(const PKNDSSave* save);
+/* The bank's form of a creature, the same whatever DS game or ROM hack it comes from: species by National number (to
+ * 1025), a regional form by its official form number. take: one of this save's (pk_nds_box_mon, pk_nds_party) into the
+ * bank's form; give: the bank's form into this save's game's own (its ids, its form numbers) for pk_nds_put_box_mon.
+ * PK_OK, or PK_ERR_INVALID_MON when the creature can't be told (a Chaos Purple form) or the game hasn't it (a Galarian
+ * one in a retail game, a creature past ARCEUS). pk_nds_mon_decode reads the bank's form. */
+int pk_nds_save_take(const PKNDSSave* save, const uint8_t* raw, uint8_t* bank);
+int pk_nds_save_give(const PKNDSSave* save, const uint8_t* bank, uint8_t* raw);
 /* Decodes a 136-byte structure as this save's game numbers it: an hg-engine hack's species ids (Origin HeartGold's are Dex
  * numbers to 1025, Heartfelt / Chaos Purple's pk_nds_national's), and its regional forms (PKNDSMon.regional). Use it
  * rather than pk_nds_mon_decode whenever the save is at hand. */

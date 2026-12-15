@@ -388,6 +388,11 @@ struct TransferView: View {
 
     private func deposit(_ mon: BoxedMon) {
         guard let storage = storage else { return }
+        // A DS ROM hack's creature the bank can't tell (a Chaos Purple form): it stays in its game.
+        if storage.generation >= 4 && mon.species == 0 {
+            actionError = "La banque ne reconnaît pas cette forme : elle reste dans son jeu."
+            return
+        }
         let details = storage.details(of: mon)
         let entry = BankEntry(
             id: UUID(),

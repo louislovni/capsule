@@ -81,10 +81,18 @@ final class NDSSaveFile: PCStorage {
         for slot in 0..<Self.slotsPerBox {
             guard pk_nds_box_mon(handle, Int32(box), Int32(slot), &raw) else { continue }
             var mon = PKNDSMon()
-            // (as this game numbers its creatures: a ROM hack's own ids, its regional forms)
-            guard pk_nds_save_mon_decode(handle, raw, raw.count, &mon) else { continue }
+            // What the bank keeps: the bank's form, alike for every game (a ROM hack's ids and form numbers made the
+            // official ones), so it goes into any other game. A creature it can't tell (a Chaos Purple form) stays
+            // as it is, species 0: the bank won't take it.
+            var bank = [UInt8](repeating: 0, count: Self.monSize)
+            if pk_nds_save_take(handle, raw, &bank) == 0 {
+                guard pk_nds_mon_decode(Int32(generation), bank, bank.count, &mon) else { continue }
+            } else {
+                guard pk_nds_save_mon_decode(handle, raw, raw.count, &mon) else { continue }
+                bank = raw
+            }
             let species = Int(mon.species)
-            result.append(BoxedMon(box: box, slot: slot, raw: Data(raw), species: species,
+            result.append(BoxedMon(box: box, slot: slot, raw: Data(bank), species: species,
                                    speciesName: MonDetails.ndsSpeciesName(species, regional: Int(mon.regional)),
                                    nickname: stringFromCField(mon.nickname),
                                    trainer: stringFromCField(mon.otName),
@@ -102,12 +110,18 @@ final class NDSSaveFile: PCStorage {
         guard raw.count == Self.monSize else {
             throw NDSSaveError(code: Int32(PK_ERR_INVALID_MON))
         }
-        if let reason = missingFromGame(raw) {
+        // The bank's form into this game's own (a ROM hack's ids and form numbers)
+        var local = [UInt8](repeating: 0, count: Self.monSize)
+        let given: Int32 = raw.withUnsafeBytes { bytes in
+            pk_nds_save_give(handle, bytes.bindMemory(to: UInt8.self).baseAddress, &local)
+        }
+        guard given == 0 else {
+            throw GameLacksError(reason: "Ce monstre (ou sa forme) n'existe pas dans ce jeu.")
+        }
+        if let reason = missingFromGame(Data(local)) {
             throw GameLacksError(reason: reason)
         }
-        let code: Int32 = raw.withUnsafeBytes { bytes in
-            pk_nds_put_box_mon(handle, box, slot, bytes.bindMemory(to: UInt8.self).baseAddress)
-        }
+        let code: Int32 = pk_nds_put_box_mon(handle, box, slot, local)
         guard code == 0 else {
             throw NDSSaveError(code: code)
         }
@@ -166,7 +180,7 @@ final class NDSSaveFile: PCStorage {
     }
 
     func details(of mon: BoxedMon) -> MonDetails? {
-        MonDetails.makeNDS(save: handle, raw: mon.raw, sourceGame: sourceGame)
+        MonDetails.makeNDS(generation: generation, raw: mon.raw, sourceGame: sourceGame)
     }
 }
 

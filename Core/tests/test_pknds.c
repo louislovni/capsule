@@ -134,6 +134,8 @@ static const G4 kPt = {PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, 4, 0xFF0}
 static const G4 kHGSS = {PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, 0, 0x1000};
 /* Origin HeartGold (hg-engine): its own block sizes, 24 boxes */
 static const G4 kOrigin = {PK_NDS_HGSS, 0xF7CC, 0xF800, 0x18408, 0x10, 0x64, 0, 0x1000, 24};
+/* hg-engine over the US HeartGold (Chaos Purple): Dex + 50 past ARCEUS's forms, 30 boxes */
+static const G4 kChaos = {PK_NDS_HGSS, 0xFFA0, 0x10000, 0x1E4FC, 0x10, 0x64, 0, 0x1000, 30};
 
 static void seal4(uint8_t* block, size_t size, size_t footer, uint32_t counter) {
 	wr32(block + size - 0x14, counter);
@@ -366,11 +368,75 @@ static void test_origin(void) {
 	free(sav);
 }
 
+static unsigned stored_species(const uint8_t* raw) {
+	PKNDSMon m;
+	return pk_nds_mon_decode(4, raw, PK_NDS_MON_SIZE, &m) ? m.storedSpecies : 0;
+}
+static unsigned stored_form(const uint8_t* raw) {
+	PKNDSMon m;
+	return pk_nds_mon_decode(4, raw, PK_NDS_MON_SIZE, &m) ? m.form : 99;
+}
+
+/* The bank's form: one creature alike from every game, each game's own ids and form numbers both ways. */
+static void test_bank_form(void) {
+	uint8_t *so = make_gen4(&kOrigin, 0), *sc = make_gen4(&kChaos, 0), *sr = make_gen4(&kHGSS, 0);
+	PKNDSSave *o = pk_nds_save_open(so, PK_NDS_SAVE_SIZE, NULL), *c = pk_nds_save_open(sc, PK_NDS_SAVE_SIZE, NULL),
+	          *r = pk_nds_save_open(sr, PK_NDS_SAVE_SIZE, NULL);
+	CHECK(o && c && r && pk_nds_save_hg_engine(c) && pk_nds_box_count(c) == 30);
+	if (o && c && r) {
+		uint8_t raw[PK_NDS_MON_SIZE], bank[PK_NDS_MON_SIZE], back[PK_NDS_MON_SIZE];
+		PKNDSMon m;
+		/* Origin's Galarian Slowbro (its form 1) -> the bank's (form 2, the official one) -> Origin's again */
+		origin_mon(80, 1, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && stored_form(bank) == 2);
+		CHECK(pk_nds_mon_decode(4, bank, sizeof bank, &m) && m.species == 80 && m.regional);
+		CHECK(pk_nds_save_give(o, bank, back) == PK_OK && stored_form(back) == 1);
+		CHECK(pk_nds_save_mon_decode(o, back, sizeof back, &m) && m.species == 80 && m.regional);
+		/* ... not into a retail game, nor Chaos Purple (its forms aren't known here) */
+		CHECK(pk_nds_save_give(r, bank, back) == PK_ERR_INVALID_MON);
+		CHECK(pk_nds_save_give(c, bank, back) == PK_ERR_INVALID_MON);
+		/* Origin's Mega Slowbro (its form 2, officially the Galarian one's): the species' own form in the bank */
+		origin_mon(80, 2, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && stored_form(bank) == 0);
+		CHECK(pk_nds_mon_decode(4, bank, sizeof bank, &m) && !m.regional);
+		/* Chaos Purple's Scolipede line (594 = 544 + 50) -> the bank's 544 -> Origin's 544, Chaos's 594 */
+		origin_mon(594, 0, raw);
+		CHECK(pk_nds_save_take(c, raw, bank) == PK_OK && stored_species(bank) == 544);
+		CHECK(pk_nds_save_give(o, bank, back) == PK_OK && stored_species(back) == 544);
+		CHECK(pk_nds_save_give(c, bank, back) == PK_OK && stored_species(back) == 594);
+		CHECK(pk_nds_save_give(r, bank, back) == PK_ERR_INVALID_MON);
+		int box, slot;
+		CHECK(pk_nds_first_empty(c, &box, &slot) && pk_nds_put_box_mon(c, box, slot, back) == PK_OK);
+		CHECK(pk_nds_box_mon(c, box, slot, raw) && pk_nds_save_mon_decode(c, raw, sizeof raw, &m) && m.species == 544);
+		/* a Chaos Purple form (494 .. 543): the bank can't tell it */
+		origin_mon(500, 0, raw);
+		CHECK(pk_nds_save_take(c, raw, bank) == PK_ERR_INVALID_MON);
+		CHECK(pk_nds_save_mon_decode(c, raw, sizeof raw, &m) && m.species == 0);
+		/* a retail creature: the same everywhere */
+		origin_mon(407, 0, raw);
+		CHECK(pk_nds_save_take(r, raw, bank) == PK_OK && !memcmp(bank, raw, sizeof raw));
+		CHECK(pk_nds_save_give(o, bank, back) == PK_OK && !memcmp(back, raw, sizeof raw));
+		CHECK(pk_nds_save_give(c, bank, back) == PK_OK && !memcmp(back, raw, sizeof raw));
+		/* Origin's other forms of retail species: not into a retail game */
+		origin_mon(25, 1, raw);
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && pk_nds_save_give(r, bank, back) == PK_ERR_INVALID_MON);
+		origin_mon(201, 3, raw); /* an Unown letter: fine */
+		CHECK(pk_nds_save_take(o, raw, bank) == PK_OK && pk_nds_save_give(r, bank, back) == PK_OK);
+	}
+	pk_nds_save_free(o);
+	pk_nds_save_free(c);
+	pk_nds_save_free(r);
+	free(so);
+	free(sc);
+	free(sr);
+}
+
 int main(void) {
 	uint8_t mon4[PK_NDS_MON_SIZE], mon5[PK_NDS_MON_SIZE];
 	test_samples(mon4, mon5);
 	test_gen4(&kPt, mon4);
 	test_origin();
+	test_bank_form();
 	test_gen4(&kHGSS, mon4);
 	/* A generation 5 creature is refused by a generation 4 save. */
 	uint8_t* sav = make_gen4(&kPt, 0);
