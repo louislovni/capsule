@@ -411,6 +411,9 @@ typedef struct {
 	unsigned ribbonCount;
 	char nickname[PK_TEXT_UTF8];
 	char otName[PK_TEXT_UTF8];
+	/* A ROM hack's regional form (Alolan, Galarian, Hisuian, Paldean: pk_regional.h's index + 1), 0 none; set by
+	 * pk_nds_save_mon_decode only (a hack's forms are numbered its own way). */
+	uint8_t regional;
 } PKNDSMon;
 
 /* Decodes a 136-byte stored structure. generation is 4 or 5. */
@@ -446,7 +449,7 @@ extern const uint16_t pk_nds_charset[];
 extern const size_t pk_nds_charset_count;
 /* Name of a met or egg location, NULL when unknown. */
 const char* pk_nds_location_name(int generation, unsigned location);
-/* Range-checked lookups, NULL when unknown (species to 721, types to 17 Fairy: the Gen 6 dex's). */
+/* Range-checked lookups, NULL when unknown (species to 1025 - past 721 a ROM hack's -, types to 17 Fairy). */
 const char* pk_nds_species_name(unsigned dex);
 const char* pk_nds_move_name(unsigned move);
 const char* pk_nds_ability_name(unsigned ability);
@@ -473,6 +476,13 @@ int pk_nds_save_game(const PKNDSSave* save); /* PK_NDS_* */
 int pk_nds_save_generation(const PKNDSSave* save); /* 4 or 5 */
 /* An hg-engine HeartGold hack's save (Chaos Purple, Heartfelt Gold): 30 boxes, species ids past 493. */
 bool pk_nds_save_hg_engine(const PKNDSSave* save);
+/* Decodes a 136-byte structure as this save's game numbers it: an hg-engine hack's species ids (Origin HeartGold's are Dex
+ * numbers to 1025, Heartfelt / Chaos Purple's pk_nds_national's), and its regional forms (PKNDSMon.regional). Use it
+ * rather than pk_nds_mon_decode whenever the save is at hand. */
+bool pk_nds_save_mon_decode(const PKNDSSave* save, const uint8_t* raw, size_t size, PKNDSMon* out);
+/* A species' name with its regional form (PKNDSMon.regional): "Rattata d'Alola", "Tauros de Paldea (Race Aquatique)";
+ * English "Alolan Rattata"; the name as it is for 0. */
+void pk_regional_full_name(char* out, size_t cap, const char* base, int regional, bool french);
 /* A generation 4 species id's National dex number: an hg-engine hack's Dex numbers to ARCEUS, then its egg and
  * 48 forms, VICTINI at 544 (50 past its number); 0 for a form or an egg. */
 unsigned pk_nds_national(unsigned storedSpecies);

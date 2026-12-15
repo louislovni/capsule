@@ -318,6 +318,13 @@ JNIEXPORT jobjectArray JNICALL FN(party)(JNIEnv* env, jclass cls, jlong h) {
 
 /* ---- One creature, from its bytes */
 
+/* A DS creature's fields for decode / decodeIn (its regional form last). */
+static void nds_fields(const PKNDSMon* m, char* out, size_t cap) {
+	snprintf(out, cap, "1\x1f%u\x1f%u\x1f%d\x1f%d\x1f%u\x1f%u,%u,%u,%u\x1f%u\x1f%u\x1f%s\x1f%s\x1f%u", m->storedSpecies,
+	         m->species, m->isShiny, m->isEgg, m->species ? pk_nds_level(m->species, m->experience) : 0u, m->moves[0],
+	         m->moves[1], m->moves[2], m->moves[3], m->heldItem, m->ability, m->nickname, m->otName, m->regional);
+}
+
 /* What the bank shows of a creature, as "valid|species|dex|shiny|egg|level|moves...|heldItem|ability|nickname|otName"
  * fields separated by 0x1F; empty when it can't be read. GBA: species is the game's index and dex 0 (the ROM knows
  * it, romNationalDex); Game Boy and DS: both the National number. */
@@ -345,10 +352,37 @@ JNIEXPORT jstring JNICALL FN(decode)(JNIEnv* env, jclass cls, jint generation, j
 	} else {
 		PKNDSMon m;
 		if (pk_nds_mon_decode(generation, raw, (size_t)size, &m) && m.valid)
-			snprintf(out, sizeof out, "1\x1f%u\x1f%u\x1f%d\x1f%d\x1f%u\x1f%u,%u,%u,%u\x1f%u\x1f%u\x1f%s\x1f%s",
-			         m.storedSpecies, m.species, m.isShiny, m.isEgg, m.species ? pk_nds_level(m.species, m.experience) : 0u, m.moves[0], m.moves[1], m.moves[2],
-			         m.moves[3], m.heldItem, m.ability, m.nickname, m.otName);
+			nds_fields(&m, out, sizeof out);
 	}
+	return (*env)->NewStringUTF(env, out);
+}
+
+/* The same as decode, for a DS creature of this save: as its game numbers them (a ROM hack's own ids), with a 12th field,
+ * its regional form (pkcore's PKNDSMon.regional, 0 none). */
+JNIEXPORT jstring JNICALL FN(decodeIn)(JNIEnv* env, jclass cls, jlong h, jbyteArray data) {
+	(void)cls;
+	Save* s = SAVE(h);
+	jsize size = (*env)->GetArrayLength(env, data);
+	uint8_t raw[PK_NDS_MON_SIZE];
+	char out[512];
+	out[0] = 0;
+	PKNDSMon m;
+	if (s->nds && size > 0 && (size_t)size <= sizeof raw) {
+		(*env)->GetByteArrayRegion(env, data, 0, size, (jbyte*)raw);
+		if (pk_nds_save_mon_decode(s->nds, raw, (size_t)size, &m) && m.valid)
+			nds_fields(&m, out, sizeof out);
+	}
+	return (*env)->NewStringUTF(env, out);
+}
+
+/* "Rattata d'Alola": a species' name with its regional form (decodeIn's 12th field). */
+JNIEXPORT jstring JNICALL FN(regionalName)(JNIEnv* env, jclass cls, jstring base, jint regional) {
+	(void)cls;
+	const char* b = (*env)->GetStringUTFChars(env, base, NULL);
+	char out[160];
+	pk_regional_full_name(out, sizeof out, b ? b : "", regional, true);
+	if (b)
+		(*env)->ReleaseStringUTFChars(env, base, b);
 	return (*env)->NewStringUTF(env, out);
 }
 

@@ -1201,6 +1201,12 @@ bool find_headers(){
     if(headers_ok(r,n,base,400)){headerTable=base;return true;}
   return false;
 }
+// A species id's National number: Origin's form ids (past 1025) are their species' (the dex, "caught", the app's art).
+unsigned national_of(unsigned id){
+  if(const DsOrigin* o=ds_origin();o&&!o->usEngine&&id>unsigned(dsOriginLastNational))
+    for(const auto& f:o->forms)if(f[2]==id)return f[0];
+  return id;
+}
 std::vector<DsGuideEncounter> romWild;
 DsGuideHere rom_wild(int map,int hour){
   romWild.clear();
@@ -1212,7 +1218,10 @@ DsGuideHere rom_wild(int map,int hour){
   const auto& e=romEncounters[id];
   auto u16=[&](size_t o){return unsigned(e[o]|e[o+1]<<8);};
   auto add=[&](int method,unsigned species,int low,int high,int chance){
-    species&=0x7ff;   // (hg-engine: a form in the bits above - Galar's Zigzagoon is 263 | 1 << 11)
+    // (hg-engine: a form in the bits above - Galar's Zigzagoon is 263 | 1 << 11): Origin's own id for the form, its
+    // name then saying which (ds_species: "Zigzaton de Galar")
+    const unsigned form=species>>11;species&=0x7ff;
+    if(form&&ds_origin()&&!ds_origin()->usEngine)species=unsigned(ds_origin()->form_species(int(species),int(form)));
     if(!species||!chance)return;
     for(auto& w:romWild)
       if(w.method==method&&w.species==species){
@@ -2137,7 +2146,8 @@ void present_frame(const void* data) {
         const unsigned id=encounters.entries[i].species;
         if(!id || id>=std::size(counted) || counted[id])continue;
         counted[id]=true;
-        if(id>=snapshot.dexCaught.size() || !snapshot.dexCaught[id])++wild;
+        const unsigned dexNo=national_of(id);
+        if(dexNo>=snapshot.dexCaught.size() || !snapshot.dexCaught[dexNo])++wild;
       }
     }
     hud_state state{steps,repelFull,pc,wild,-1};
@@ -3112,7 +3122,7 @@ const char* pocket(int p){
   return p>=0&&p<8?(french?FR[p]:EN[p]):"";
 }
 void mon_json(Out& b,const DsMon& m){
-  b.fmt("{\"species\":%d,\"national\":%d,\"name\":",m.species,m.species);b.str(m.egg?(french?"Œuf":"Egg"):species(m.species));
+  b.fmt("{\"species\":%d,\"national\":%d,\"name\":",m.species,int(national_of(unsigned(m.species))));b.str(m.egg?(french?"Œuf":"Egg"):species(m.species));
   b.raw(",\"nickname\":");b.str(m.egg?(french?"Œuf":"Egg"):m.nickname.empty()?species(m.species):m.nickname.c_str());
   b.fmt(",\"level\":%d,\"hp\":%d,\"maxHp\":%d,\"status\":",m.level,m.hp,m.maxHp);b.str(status(m));
   b.fmt(",\"shiny\":%s,\"egg\":%s,\"gender\":%d",m.shiny&&!m.egg?"true":"false",m.egg?"true":"false",m.gender);
@@ -3270,9 +3280,10 @@ RETRO_API int retro_pd_assist(char* out,int cap){
       b.fmt("{\"methodId\":%d,\"method\":",100+e.method);b.str(method(e.method));b.raw(",\"mons\":[");
       open=e.method;
     }else b.raw(",");
-    const bool caught=e.species<s.dexCaught.size()&&s.dexCaught[e.species];
+    const unsigned dexNo=national_of(e.species);
+    const bool caught=dexNo<s.dexCaught.size()&&s.dexCaught[dexNo];
     if(!caught&&std::find(missing.begin(),missing.end(),e.species)==missing.end())missing.push_back(e.species);
-    b.fmt("{\"species\":%d,\"national\":%d,\"name\":",e.species,e.species);b.str(species(e.species));
+    b.fmt("{\"species\":%d,\"national\":%d,\"name\":",e.species,int(dexNo));b.str(species(e.species));
     b.fmt(",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}",e.low,e.high,e.chance,caught?"true":"false");
   }
   if(open>=0)b.raw("]}");
@@ -3365,9 +3376,10 @@ RETRO_API int retro_pd_assist_zone(int x,int y,char* out,int cap){
       b.fmt("{\"methodId\":%d,\"method\":",100+e.method);b.str(method(e.method));b.raw(",\"mons\":[");
       open=e.method;
     }else b.raw(",");
-    const bool caught=size_t(e.species)<s.dexCaught.size()&&s.dexCaught[e.species];
+    const unsigned dexNo=national_of(e.species);
+    const bool caught=size_t(dexNo)<s.dexCaught.size()&&s.dexCaught[dexNo];
     if(!caught&&std::find(missing.begin(),missing.end(),e.species)==missing.end())missing.push_back(e.species);
-    b.fmt("{\"species\":%d,\"national\":%d,\"name\":",e.species,e.species);b.str(species(e.species));
+    b.fmt("{\"species\":%d,\"national\":%d,\"name\":",e.species,int(dexNo));b.str(species(e.species));
     b.fmt(",\"minLevel\":%d,\"maxLevel\":%d,\"percent\":%d,\"caught\":%s}",e.low,e.high,e.chance,caught?"true":"false");
   }
   if(open>=0)b.raw("]}");

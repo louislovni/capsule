@@ -448,9 +448,14 @@ struct MonDetails: Codable, Equatable {
 // MARK: - DS games (generations 4 and 5)
 
 extension MonDetails {
-    static func ndsSpeciesName(_ dex: Int) -> String {
+    /// The species' name, with its regional form when a ROM hack's creature is one ("Rattata d'Alola").
+    static func ndsSpeciesName(_ dex: Int, regional: Int = 0) -> String {
         if dex == 0 { return "Forme spéciale" }   // an hg-engine hack's form (pk_nds_national)
-        return pk_nds_species_name(UInt32(dex)).map { String(cString: $0) } ?? "Monstre n°\(dex)"
+        let base = pk_nds_species_name(UInt32(dex)).map { String(cString: $0) } ?? "Monstre n°\(dex)"
+        guard regional > 0 else { return base }
+        var buffer = [CChar](repeating: 0, count: 128)
+        pk_regional_full_name(&buffer, buffer.count, base, Int32(regional), true)
+        return String(cString: buffer)
     }
 
     static let ndsGameNames = [
@@ -468,6 +473,16 @@ extension MonDetails {
         var mon = PKNDSMon()
         let ok = raw.withUnsafeBytes { bytes in
             pk_nds_mon_decode(Int32(generation), bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &mon)
+        }
+        guard ok else { return nil }
+        return MonDetails(nds: mon, sourceGame: sourceGame)
+    }
+
+    /// The same, as the save's game numbers its creatures (a ROM hack's own ids and regional forms).
+    static func makeNDS(save: OpaquePointer, raw: Data, sourceGame: String) -> MonDetails? {
+        var mon = PKNDSMon()
+        let ok = raw.withUnsafeBytes { bytes in
+            pk_nds_save_mon_decode(save, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &mon)
         }
         guard ok else { return nil }
         return MonDetails(nds: mon, sourceGame: sourceGame)
@@ -496,7 +511,7 @@ extension MonDetails {
         statLabels = nil
         metTime = nil
         species = dex
-        speciesName = Self.ndsSpeciesName(dex)
+        speciesName = Self.ndsSpeciesName(dex, regional: Int(mon.regional))
         nationalDex = dex
         nickname = stringFromCField(mon.nickname)
         isEgg = mon.isEgg

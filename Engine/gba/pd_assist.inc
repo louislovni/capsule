@@ -54,6 +54,7 @@ static void ab_ints(struct assist_buf *b, const char *key, const int *v, int n) 
  * by the English name (a French cart's own names aren't found there: they stay). */
 #include "pd_assist_fr_gen.h"
 #include "pd_dex_details.h"
+#include "../../Core/pkcore/pk_regional.h"
 extern const struct pd_text pd_text_unbound_fr, pd_text_unbound_with_dex; /* Unbound, its French patch too: English names */
 static bool assist_fr(void) {
   const char *lang = pd_tr_language();
@@ -95,10 +96,30 @@ static void assist_key(const char *name, char *out, size_t cap) {
   }
 ASSIST_FR_LOOKUP(moves)
 ASSIST_FR_LOOKUP(items)
+/* A hack's regional form (Unbound's Alolan Sandshrew...): a species past the games' 411 sharing a National number, told
+ * by its types (pk_regional.h). Its index + 1, 0 none. */
+static int assist_regional(int species, int national) {
+  if (species <= 411 || national <= 0)
+    return 0;
+  int t1, t2;
+  if (!pd_dex_species_types(&game, species, &t1, &t2))
+    return 0;
+  return pk_regional_find((unsigned)national, pk_regional_type_named(pd_type_name(&game, t1)),
+                          pk_regional_type_named(pd_type_name(&game, t2)));
+}
+
 static const char *assist_species(int species, int national, char *buf, size_t cap) {
-  if (assist_fr() && national > 0 && national < (int)(sizeof pd_fr_species / sizeof *pd_fr_species))
-    return pd_fr_species[national];
-  return pd_species_name(&game, species, buf, cap);
+  const char *base = assist_fr() && national > 0 && national < (int)(sizeof pd_fr_species / sizeof *pd_fr_species)
+                         ? pd_fr_species[national]
+                         : pd_species_name(&game, species, buf, cap);
+  const int regional = assist_regional(species, national);
+  if (!regional)
+    return base;
+  static char named[4][96];
+  static int next;
+  char *out = named[next++ & 3];
+  pk_regional_name(out, sizeof named[0], base, regional, assist_fr());
+  return out;
 }
 
 /* A type's name in the player's language (Hidden Power's): the companion's tables say "SOMBRE" where the games say

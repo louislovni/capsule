@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "pkcore.h"
+#include "pk_regional.h"
 
 /* The last species id of an hg-engine HeartGold hack (its personal records). */
 #define HG_ENGINE_LAST_SPECIES 1534
@@ -224,8 +225,48 @@ bool pk_nds_mon_decode(int generation, const uint8_t* raw, size_t size, PKNDSMon
 
 /* ---------- Names and stats ---------- */
 
+/* The species after the 3DS's 721 (Rowlet .. Pecharunt, 722 .. 1025): what ROM hacks of the DS games add (Origin
+ * HeartGold), their French names. */
+static const char* const NAMES_722[304] = {
+	"Brindibou", "Efflèche", "Archéduc", "Flamiaou", "Matoufeu", "Félinferno", "Otaquin", "Otarlette", "Oratoria",
+	"Picassaut", "Piclairon", "Bazoucan", "Manglouton", "Argouste", "Larvibule", "Chrysapile", "Lucanon", "Crabagarre",
+	"Crabominable", "Plumeline", "Bombydou", "Rubombelle", "Rocabot", "Lougaroc", "Froussardine", "Vorastérie",
+	"Prédastérie", "Tiboudet", "Bourrinos", "Araqua", "Tarenbulle", "Mimantis", "Floramantis", "Spododo", "Lampignon",
+	"Tritox", "Malamandre", "Nounourson", "Chelours", "Croquine", "Candine", "Sucreine", "Guérilande", "Gouroutan",
+	"Quartermac", "Sovkipou", "Sarmuraï", "Bacabouh", "Trépassable", "Concombaffe", "Type:0", "Silvallié", "Météno",
+	"Dodoala", "Boumata", "Togedemaru", "Mimiqui", "Denticrisse", "Draïeul", "Sinistrail", "Bébécaille", "Écaïd",
+	"Ékaïser", "Tokorico", "Tokopiyon", "Tokotoro", "Tokopisco", "Cosmog", "Cosmovum", "Solgaleo", "Lunala", "Zéroïd",
+	"Mouscoto", "Cancrelove", "Câblifère", "Bamboiselle", "Katagami", "Engloutyran", "Necrozma", "Magearna",
+	"Marshadow", "Vémini", "Mandrillon", "Ama-Ama", "Pierroteknik", "Zeraora", "Meltan", "Melmetal", "Ouistempo",
+	"Badabouin", "Gorythmic", "Flambino", "Lapyro", "Pyrobut", "Larméléon", "Arrozard", "Lézargus", "Rongourmand",
+	"Rongrigou", "Minisange", "Bleuseille", "Corvaillus", "Larvadar", "Coléodôme", "Astronelle", "Goupilou",
+	"Roublenard", "Tournicoton", "Blancoton", "Moumouton", "Moumouflon", "Khélocrok", "Torgamord", "Voltoutou",
+	"Fulgudog", "Charbi", "Wagomine", "Monthracite", "Verpom", "Pomdrapi", "Dratatin", "Dunaja", "Dunaconda",
+	"Nigosier", "Embrochet", "Hastacuda", "Toxizap", "Salarsen", "Grillepattes", "Scolocendre", "Poulpaf", "Krakos",
+	"Théffroi", "Polthégeist", "Bibichut", "Chapotus", "Sorcilence", "Grimalin", "Fourbelin", "Angoliath", "Ixon",
+	"Berserkatt", "Corayôme", "Palarticho", "M. Glaquette", "Tutétékri", "Crèmy", "Charmilly", "Hexadron", "Wattapik",
+	"Frissonille", "Beldeneige", "Dolman", "Bekaglaçon", "Wimessir", "Morpeko", "Charibari", "Pachyradjah", "Galvagon",
+	"Galvagla", "Hydragon", "Hydragla", "Duralugon", "Fantyrm", "Dispareptil", "Lanssorien", "Zacian", "Zamazenta",
+	"Éthernatos", "Wushours", "Shifours", "Zarude", "Regieleki", "Regidrago", "Blizzeval", "Spectreval", "Sylveroy",
+	"Cerbyllin", "Hachécateur", "Ursaking", "Paragruel", "Farfurex", "Qwilpik", "Amovénus", "Poussacha", "Matourgeon",
+	"Miascarade", "Chochodile", "Crocogril", "Flâmigator", "Coiffeton", "Canarbello", "Palmaval", "Gourmelet",
+	"Fragroin", "Tissenboule", "Filentrappe", "Lilliterelle", "Gambex", "Pohm", "Pohmotte", "Pohmarmotte", "Compagnol",
+	"Famignol", "Pâtachiot", "Briochien", "Olivini", "Olivado", "Arboliva", "Tapatoès", "Selutin", "Amassel",
+	"Gigansel", "Charbambin", "Carmadura", "Malvalame", "Têtampoule", "Ampibidou", "Zapétrel", "Fulgulairo",
+	"Grondogue", "Dogrino", "Gribouraigne", "Tag-Tag", "Virovent", "Virevorreur", "Terracool", "Terracruel", "Craparoi",
+	"Pimito", "Scovilain", "Léboulérou", "Bérasca", "Flotillon", "Cléopsytra", "Forgerette", "Forgella", "Forgelina",
+	"Taupikeau", "Triopikeau", "Lestombaile", "Dofin", "Superdofin", "Vrombi", "Vrombotor", "Motorizard", "Ferdeter",
+	"Germéclat", "Floréclat", "Toutombe", "Tomberro", "Flamenroule", "Piétacé", "Balbalèze", "Délestin", "Oyacata",
+	"Nigirigon", "Courrousinge", "Terraiste", "Farigiraf", "Deusolourdo", "Scalpereur", "Fort-Ivoire", "Hurle-Queue",
+	"Fongus-Furie", "Flotte-Mèche", "Rampe-Ailes", "Pelage-Sablé", "Roue-de-Fer", "Hotte-de-Fer", "Paume-de-Fer",
+	"Têtes-de-Fer", "Mite-de-Fer", "Épine-de-Fer", "Frigodo", "Cryodo", "Glaivodo", "Mordudor", "Gromago", "Chongjian",
+	"Baojian", "Dinglu", "Yuyu", "Rugit-Lune", "Garde-de-Fer", "Koraidon", "Miraidon", "Serpente-Eau", "Vert-de-Fer",
+	"Pomdramour", "Poltchageist", "Théffroyable", "Félicanis", "Fortusimia", "Favianos", "Ogerpon", "Pondralugon",
+	"Pomdorochi", "Feu-Perçant", "Ire-Foudre", "Roc-de-Fer", "Chef-de-Fer", "Terapagos", "Pêchaminus"
+};
+
 const char* pk_nds_species_name(unsigned dex) {
-	return dex < 650 ? pk_nds_species_names[dex] : dex < 722 ? pk_gen6_species_names[dex - 650] : NULL;
+	return dex < 650 ? pk_nds_species_names[dex] : dex < 722 ? pk_gen6_species_names[dex - 650] : dex <= 1025 ? NAMES_722[dex - 722] : NULL;
 }
 const char* pk_nds_move_name(unsigned move) { return move < 560 ? pk_nds_move_names[move] : NULL; }
 const char* pk_nds_ability_name(unsigned ability) { return ability < 165 ? pk_nds_ability_names[ability] : NULL; }
@@ -280,8 +321,27 @@ struct PKNDSSave {
 	uint32_t dirtyBoxes;
 	bool hgEngine;
 	size_t dexAt; /* hg-engine: the dex in the general block (0: not known) */
+	int dialect;  /* DIALECT_* */
 };
 
+
+/* How a save's game numbers its species: the retail games (to ARCEUS); hg-engine over the US HeartGold (Heartfelt Gold,
+ * Chaos Purple: Dex numbers to ARCEUS, then its forms, then Dex + 50, pk_nds_national); Origin HeartGold (Dex numbers to
+ * 1025, a form in the form bits, numbered its own way: ORIGIN_FORMS). */
+enum { DIALECT_RETAIL = 0, DIALECT_HG_US, DIALECT_ORIGIN };
+
+/* Origin HeartGold's regional forms: National number, the form bits' value, its two types (pk_regional.h's order), as its
+ * ROM's form table and personal records have them. */
+static const struct { uint16_t national; uint8_t form, type1, type2; } ORIGIN_FORMS[] = {
+	{19, 1, 16, 0}, {20, 1, 16, 0}, {26, 1, 12, 13}, {27, 1, 14, 8}, {28, 1, 14, 8}, {37, 1, 14, 14}, {38, 1, 14, 17}, {50, 1, 4, 8}, {51, 1, 4, 8}, {52, 1, 16, 16}, {52, 2, 8, 8}, {53, 1, 16, 16}, {74, 1, 5, 12}, {75, 1, 5, 12}, {76, 1, 5, 12}, {77, 1, 13, 13}, {78, 1, 13, 17}, {79, 1, 13, 13}, {80, 1, 3, 13}, {83, 1, 1, 1}, {88, 1, 3, 16}, {89, 1, 3, 16}, {103, 1, 11, 15}, {105, 1, 9, 7}, {110, 1, 3, 17}, {122, 1, 14, 13}, {144, 1, 13, 2}, {145, 1, 1, 2}, {146, 1, 16, 2}, {199, 1, 3, 13}, {222, 1, 7, 7}, {263, 1, 16, 0}, {264, 1, 16, 0}, {554, 2, 14, 14}, {555, 2, 14, 14}, {555, 3, 14, 9}, {562, 1, 4, 7}, {618, 1, 4, 8}, {58, 1, 9, 5}, {59, 1, 9, 5}, {100, 1, 12, 11}, {101, 1, 12, 11}, {128, 1, 1, 1}, {128, 2, 1, 9}, {128, 3, 1, 10}, {157, 1, 9, 7}, {194, 1, 3, 4}, {211, 1, 16, 3}, {215, 1, 1, 3}, {503, 1, 10, 16}, {549, 1, 11, 1}, {570, 1, 0, 7}, {571, 1, 0, 7}, {628, 1, 13, 2}, {705, 1, 8, 15}, {706, 1, 8, 15}, {713, 1, 14, 5}, {724, 1, 11, 1}
+};
+
+static int origin_regional(unsigned national, unsigned form) {
+	for (size_t i = 0; i < sizeof ORIGIN_FORMS / sizeof ORIGIN_FORMS[0]; i++)
+		if (ORIGIN_FORMS[i].national == national && ORIGIN_FORMS[i].form == form)
+			return pk_regional_find(national, ORIGIN_FORMS[i].type1, ORIGIN_FORMS[i].type2);
+	return 0;
+}
 
 unsigned pk_nds_national(unsigned stored) {
 	if (stored <= 493) return stored;
@@ -291,26 +351,45 @@ unsigned pk_nds_national(unsigned stored) {
 
 bool pk_nds_save_hg_engine(const PKNDSSave* s) { return s && s->hgEngine; }
 
+bool pk_nds_save_mon_decode(const PKNDSSave* s, const uint8_t* raw, size_t size, PKNDSMon* out) {
+	if (!s) return false;
+	if (!pk_nds_mon_decode(s->generation, raw, size, out)) {
+		memset(out, 0, sizeof(*out));
+		return false;
+	}
+	if (s->dialect == DIALECT_ORIGIN) {
+		/* Dex numbers to 1025; a form is told by its bits (the regional ones named, a Mega or another kept as is) */
+		out->species = out->storedSpecies <= 1025 ? out->storedSpecies : 0;
+		out->regional = (uint8_t) origin_regional(out->species, out->form);
+	}
+	return true;
+}
+
+void pk_regional_full_name(char* out, size_t cap, const char* base, int regional, bool french) {
+	pk_regional_name(out, cap, base ? base : "", regional, french);
+}
+
 typedef struct {
 	int game;
 	size_t generalSize, storageStart, storageSize, footerSize, trainer;
 	bool hgEngine;
 	unsigned boxes;  /* the PC's boxes */
 	size_t dex;      /* hg-engine: the dex's offset in the general block (0: not known) */
+	int dialect;     /* how its species ids read (DIALECT_*) */
 } Gen4Layout;
 
 static const Gen4Layout kGen4[] = {
-	{PK_NDS_DP, 0xC100, 0xC100, 0x121E0, 0x14, 0x64, false, 18, 0},
-	{PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, false, 18, 0},
-	{PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, false, 18, 0},
+	{PK_NDS_DP, 0xC100, 0xC100, 0x121E0, 0x14, 0x64, false, 18, 0, DIALECT_RETAIL},
+	{PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, false, 18, 0, DIALECT_RETAIL},
+	{PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, false, 18, 0, DIALECT_RETAIL},
 	/* hg-engine over the US HeartGold (Chaos Purple): its bag grown, the general block to 0xFFA0; 30 boxes
 	 * (0x1000 each), then the current box (0x1E000) and the 30 names (0x1E008); the dex at 0x14A8 (a bit per
 	 * species id: caught +4, seen +0x400). Checked on a Chaos Purple save. */
-	{PK_NDS_HGSS, 0xFFA0, 0x10000, 0x1E4FC, 0x10, 0x64, true, 30, 0x14A8},
+	{PK_NDS_HGSS, 0xFFA0, 0x10000, 0x1E4FC, 0x10, 0x64, true, 30, 0x14A8, DIALECT_HG_US},
 	/* hg-engine as Origin builds it: the general block to 0xF7CC, then 24 boxes (0x1000 each), the current box
 	 * (0x18000) and the 24 names (0x18008), the storage block 0x18408 long from 0xF800. Its dex isn't read (its
 	 * flags are laid out otherwise). Checked on an Origin save. */
-	{PK_NDS_HGSS, 0xF7CC, 0xF800, 0x18408, 0x10, 0x64, true, 24, 0},
+	{PK_NDS_HGSS, 0xF7CC, 0xF800, 0x18408, 0x10, 0x64, true, 24, 0, DIALECT_ORIGIN},
 };
 
 enum { FIRST = 0, SECOND = 1, SAME = 2 };
@@ -373,6 +452,7 @@ static bool open_gen4(PKNDSSave* s, int* err) {
 		s->footerSize = l->footerSize;
 		s->boxCount = l->boxes;
 		s->dexAt = l->dex;
+		s->dialect = l->dialect;
 		s->hgEngine = l->hgEngine;
 		if (l->game == PK_NDS_HGSS) {
 			s->boxBase = 0;
@@ -515,6 +595,8 @@ static bool fits_game(const PKNDSSave* s, const PKNDSMon* mon) {
 	}
 	/* A hack's creature past ARCEUS (or one of its forms) only into a game of the same engine. */
 	if (s->generation == 4 && !s->hgEngine && mon->storedSpecies > 493) return false;
+	/* Origin: Dex numbers to 1025 (its forms in the form bits) */
+	if (s->dialect == DIALECT_ORIGIN && mon->storedSpecies > 1025) return false;
 	if (mon->heldItem > maxItem || mon->ability > maxAbility) return false;
 	for (int i = 0; i < 4; ++i)
 		if (mon->moves[i] > maxMove) return false;

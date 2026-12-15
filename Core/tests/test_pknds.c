@@ -127,10 +127,13 @@ static void test_samples(uint8_t* mon4, uint8_t* mon5) {
 typedef struct {
 	int game;
 	size_t gSize, sStart, sSize, footer, trainer, boxBase, boxStride;
+	int boxes; /* 0: 18 */
 } G4;
 
 static const G4 kPt = {PK_NDS_PT, 0xCF2C, 0xCF2C, 0x121E4, 0x14, 0x68, 4, 0xFF0};
 static const G4 kHGSS = {PK_NDS_HGSS, 0xF628, 0xF700, 0x12310, 0x10, 0x64, 0, 0x1000};
+/* Origin HeartGold (hg-engine): its own block sizes, 24 boxes */
+static const G4 kOrigin = {PK_NDS_HGSS, 0xF7CC, 0xF800, 0x18408, 0x10, 0x64, 0, 0x1000, 24};
 
 static void seal4(uint8_t* block, size_t size, size_t footer, uint32_t counter) {
 	wr32(block + size - 0x14, counter);
@@ -146,7 +149,7 @@ static uint8_t* make_gen4(const G4* l, uint32_t newer) {
 		for (int i = 0; i < 4; ++i) wr16(part + l->trainer + 2 * i, name[i]);
 		wr16(part + l->trainer + 0x10, 12345);
 		uint8_t* storage = part + l->sStart;
-		for (int box = 0; box < 18; ++box)
+		for (int box = 0; box < (l->boxes ? l->boxes : 18); ++box)
 			for (int slot = 0; slot < 30; ++slot)
 				pk_nds_empty_slot(storage + l->boxBase + l->boxStride * box + PK_NDS_MON_SIZE * slot);
 		uint32_t counter = (uint32_t) (p == (int) newer ? 10 : 9);
@@ -310,10 +313,64 @@ static void test_gen5(int game, size_t mainSize, size_t infoLength, const uint8_
 	free(sav);
 }
 
+/* Origin HeartGold: Dex numbers to 1025 (544 is Scolipede's line, not Chaos Purple's Victini), its regional forms by their
+ * form bits, as its ROM numbers them (Slowbro's form 1 is the Galarian one). */
+static void origin_mon(unsigned species, unsigned form, uint8_t* stored) {
+	uint8_t plain[PK_NDS_MON_SIZE];
+	CHECK(load("roserade407.pk4", plain));
+	wr16(plain + 0x08, (uint16_t) species);
+	plain[0x40] = (uint8_t) ((plain[0x40] & 7) | form << 3);
+	uint16_t sum = 0;
+	for (int i = 0x08; i < 0x88; i += 2) sum = (uint16_t) (sum + rd16(plain + i));
+	wr16(plain + 6, sum);
+	pack(plain, stored);
+}
+
+static void test_origin(void) {
+	uint8_t* sav = make_gen4(&kOrigin, 0);
+	int err = -1;
+	PKNDSSave* s = pk_nds_save_open(sav, PK_NDS_SAVE_SIZE, &err);
+	CHECK(s && err == PK_OK && pk_nds_save_hg_engine(s) && pk_nds_box_count(s) == 24);
+	if (!s) {
+		free(sav);
+		return;
+	}
+	struct { unsigned species, form, national; const char* name; } cases[] = {
+		{544, 0, 544, "Scobolide"}, {494, 0, 494, "Victini"}, {19, 1, 19, "Rattata d'Alola"},
+		{80, 1, 80, "Flagadoss de Galar"}, {80, 2, 80, "Flagadoss"}, {128, 3, 128, "Tauros de Paldea (Race Aquatique)"},
+		{555, 3, 555, "Darumacho de Galar (Mode Transe)"}, {1025, 0, 1025, NULL},
+	};
+	for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+		uint8_t stored[PK_NDS_MON_SIZE], back[PK_NDS_MON_SIZE];
+		origin_mon(cases[i].species, cases[i].form, stored);
+		int box, slot;
+		CHECK(pk_nds_first_empty(s, &box, &slot) && pk_nds_put_box_mon(s, box, slot, stored) == PK_OK);
+		CHECK(pk_nds_box_mon(s, box, slot, back));
+		PKNDSMon m;
+		CHECK(pk_nds_save_mon_decode(s, back, sizeof back, &m) && m.species == cases[i].national);
+		if (cases[i].name) {
+			char name[96];
+			pk_regional_full_name(name, sizeof name, pk_nds_species_name(m.species), m.regional, true);
+			CHECK(strcmp(name, cases[i].name) == 0);
+		}
+	}
+	/* past 1025: not Origin's */
+	uint8_t stored[PK_NDS_MON_SIZE];
+	origin_mon(1100, 0, stored);
+	CHECK(pk_nds_put_box_mon(s, 23, 29, stored) == PK_ERR_INVALID_MON);
+	/* English: before the name */
+	char name[96];
+	pk_regional_full_name(name, sizeof name, "Rattata", 1, false);
+	CHECK(strcmp(name, "Alolan Rattata") == 0);
+	pk_nds_save_free(s);
+	free(sav);
+}
+
 int main(void) {
 	uint8_t mon4[PK_NDS_MON_SIZE], mon5[PK_NDS_MON_SIZE];
 	test_samples(mon4, mon5);
 	test_gen4(&kPt, mon4);
+	test_origin();
 	test_gen4(&kHGSS, mon4);
 	/* A generation 5 creature is refused by a generation 4 save. */
 	uint8_t* sav = make_gen4(&kPt, 0);

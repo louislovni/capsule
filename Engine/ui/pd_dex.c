@@ -311,6 +311,25 @@ static bool expansion_entry(const struct pd_game* g, int national, int species, 
     return true;
 }
 
+bool pd_dex_species_types(const struct pd_game* g, int species, int* type1, int* type2) {
+    const struct pd_config* cfg = g ? g->cfg : NULL;
+    *type1 = *type2 = -1;
+    if (!cfg || cfg->gb || !cfg->speciesInfo || species < 1 || species >= species_count(cfg)) return false;
+    const uint8_t* b;
+    if (cfg->expansion) {
+        b = pd_rom_at(g, cfg->speciesInfo + (uint32_t) species * (uint32_t) cfg->expansion->stride, 8);
+        if (!b) return false;
+        *type1 = b[6], *type2 = b[7];
+        return true;
+    }
+    const struct pd_base_stats* bs = cfg->baseStats;
+    if (!bs) return false;
+    b = pd_rom_at(g, cfg->speciesInfo + (uint32_t) species * (uint32_t) bs->stride, (size_t) bs->typesOff + 2);
+    if (!b) return false;
+    *type1 = b[bs->typesOff], *type2 = b[bs->typesOff + 1];
+    return true;
+}
+
 bool pd_dex_entry(const struct pd_game* g, int national, struct pd_dex_entry* out) {
     memset(out, 0, sizeof(*out));
     out->statCount = 6;

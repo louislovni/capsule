@@ -81,10 +81,11 @@ final class NDSSaveFile: PCStorage {
         for slot in 0..<Self.slotsPerBox {
             guard pk_nds_box_mon(handle, Int32(box), Int32(slot), &raw) else { continue }
             var mon = PKNDSMon()
-            guard pk_nds_mon_decode(Int32(generation), raw, raw.count, &mon) else { continue }
+            // (as this game numbers its creatures: a ROM hack's own ids, its regional forms)
+            guard pk_nds_save_mon_decode(handle, raw, raw.count, &mon) else { continue }
             let species = Int(mon.species)
             result.append(BoxedMon(box: box, slot: slot, raw: Data(raw), species: species,
-                                   speciesName: MonDetails.ndsSpeciesName(species),
+                                   speciesName: MonDetails.ndsSpeciesName(species, regional: Int(mon.regional)),
                                    nickname: stringFromCField(mon.nickname),
                                    trainer: stringFromCField(mon.otName),
                                    isShiny: mon.isShiny, isEgg: mon.isEgg))
@@ -119,7 +120,7 @@ final class NDSSaveFile: PCStorage {
     private func missingFromGame(_ raw: Data) -> String? {
         var mon = PKNDSMon()
         let decoded = raw.withUnsafeBytes { bytes in
-            pk_nds_mon_decode(Int32(generation), bytes.bindMemory(to: UInt8.self).baseAddress, raw.count, &mon)
+            pk_nds_save_mon_decode(handle, bytes.bindMemory(to: UInt8.self).baseAddress, raw.count, &mon)
         }
         guard decoded else { return nil }
         // An hg-engine hack holds every official creature, move and talent: the core checks what's left.
@@ -165,7 +166,7 @@ final class NDSSaveFile: PCStorage {
     }
 
     func details(of mon: BoxedMon) -> MonDetails? {
-        MonDetails.makeNDS(generation: generation, raw: mon.raw, sourceGame: sourceGame)
+        MonDetails.makeNDS(save: handle, raw: mon.raw, sourceGame: sourceGame)
     }
 }
 
@@ -191,11 +192,10 @@ extension NDSSaveFile {
         let size = Int(PK_NDS_MON_SIZE)
         var buffer = [UInt8](repeating: 0, count: 6 * size)
         let count = Int(pk_nds_party(handle, &buffer))
-        let generation = Int32(pk_nds_save_generation(handle))
         return (0..<count).compactMap { index in
             var mon = PKNDSMon()
             let ok = buffer[index * size..<(index + 1) * size].withUnsafeBufferPointer {
-                pk_nds_mon_decode(generation, $0.baseAddress, $0.count, &mon)
+                pk_nds_save_mon_decode(handle, $0.baseAddress, $0.count, &mon)
             }
             return ok && !mon.isEgg && mon.species > 0 ? (Int(mon.species), mon.isShiny) : nil
         }

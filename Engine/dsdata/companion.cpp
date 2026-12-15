@@ -2,6 +2,10 @@
 #include "companion.h"
 #include "data_gen.h"
 #include "pk_nds_field.h"
+#include "../../Core/pkcore/pk_regional.h"
+extern "C" {
+#include "pd_tr.h"
+}
 #include <cstring>
 #include <algorithm>
 
@@ -389,9 +393,32 @@ namespace {
 const char* origin_name(const std::vector<std::string>& names,int id){
   return id>=0&&size_t(id)<names.size()&&!names[id].empty()?names[id].c_str():"?";
 }
+// Origin HeartGold's form id: its species' name with its region when it's a regional form ("Rattata d'Alola", told by its
+// types, pk_regional.h: the hack numbers its forms its own way), else the name its ROM gives it. The region in the ROM's
+// language (its names: a French cart's "Bulbizarre"), else the player's.
+const char* origin_form_name(const DsOrigin& o,int id){
+  static std::vector<std::string> cache;static const DsOrigin* cacheFor=nullptr;static std::string cacheLang;
+  const char* lang=pd_tr_language();
+  const std::string l=o.species.size()>1&&o.species[1]=="Bulbizarre"?"fr":lang?lang:"en";
+  if(cacheFor!=&o||cacheLang!=l){cache.assign(o.species.size(),std::string());cacheFor=&o;cacheLang=l;}
+  if(id<0||size_t(id)>=cache.size())return origin_name(o.species,id);
+  if(cache[id].empty()){
+    int national=0;
+    for(const auto& f:o.forms)if(f[2]==id){national=f[0];break;}
+    int regional=0;
+    if(national&&size_t(id)<o.speciesTypes.size())
+      regional=pk_regional_find(unsigned(national),pk_regional_type_ds(o.speciesTypes[id][0],true),
+                                pk_regional_type_ds(o.speciesTypes[id][1],true));
+    char name[160];
+    pk_regional_name(name,sizeof name,origin_name(o.species,id),regional,l!="en");
+    cache[id]=name;
+  }
+  return cache[id].c_str();
+}
 }
 const char* ds_species(int id,DsGame game){
-  if(game==DsGame::Johto&&cart::origin)return origin_name(cart::origin->species,id);
+  if(game==DsGame::Johto&&cart::origin)
+    return !cart::origin->usEngine&&id>dsOriginLastNational?origin_form_name(*cart::origin,id):origin_name(cart::origin->species,id);
   return ds_unova(game)?name(pd_ds_data::unovaSpecies,id):name(pd_ds_data::species,id);
 }
 const char* ds_move(int id,DsGame game){

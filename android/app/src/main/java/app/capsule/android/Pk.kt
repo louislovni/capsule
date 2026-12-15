@@ -32,6 +32,8 @@ object Pk {
     @JvmStatic external fun dexFlags(h: Long): ByteArray?
     @JvmStatic external fun party(h: Long): Array<ByteArray>
     @JvmStatic external fun decode(generation: Int, raw: ByteArray): String
+    @JvmStatic external fun decodeIn(h: Long, raw: ByteArray): String
+    @JvmStatic external fun regionalName(base: String, regional: Int): String
     @JvmStatic external fun speciesName(generation: Int, dex: Int): String
     @JvmStatic external fun romOpen(path: String): Long
     @JvmStatic external fun romClose(h: Long)
@@ -55,13 +57,19 @@ object Pk {
 
 /** What the bank shows of one creature ([Pk.decode]). [species]: a GBA game's own index, else the National number. */
 class MonInfo(val species: Int, val dex: Int, val shiny: Boolean, val egg: Boolean, val level: Int, val moves: List<Int>,
-              val heldItem: Int, val ability: Int, val nickname: String, val trainer: String) {
+              val heldItem: Int, val ability: Int, val nickname: String, val trainer: String, val regional: Int = 0) {
     companion object {
-        fun of(generation: Int, raw: ByteArray): MonInfo? {
-            val f = Pk.decode(generation, raw).split('\u001f')
+        fun of(generation: Int, raw: ByteArray): MonInfo? = parse(Pk.decode(generation, raw))
+
+        /** A DS creature of this save, as its game numbers them (a ROM hack's own ids, its regional forms). */
+        fun ofSave(handle: Long, raw: ByteArray): MonInfo? = parse(Pk.decodeIn(handle, raw))
+
+        private fun parse(text: String): MonInfo? {
+            val f = text.split('\u001f')
             if (f.size < 11 || f[0] != "1") return null
             return MonInfo(f[1].toInt(), f[2].toInt(), f[3] == "1", f[4] == "1", f[5].toInt(),
-                f[6].split(',').map { it.toIntOrNull() ?: 0 }, f[7].toInt(), f[8].toInt(), f[9], f[10])
+                f[6].split(',').map { it.toIntOrNull() ?: 0 }, f[7].toInt(), f[8].toInt(), f[9], f[10],
+                f.getOrNull(11)?.toIntOrNull() ?: 0)
         }
     }
 }
@@ -125,7 +133,12 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
         generation == 3 -> rom?.speciesName(info.species) ?: "Monstre n°${info.species}"
         info.dex == 0 -> "Forme spéciale"
         else -> Pk.speciesName(generation, info.dex).ifBlank { "Monstre n°${info.dex}" }
+            .let { if (info.regional > 0) Pk.regionalName(it, info.regional) else it }
     }
+
+    /** One of this save's creatures: a DS one as its game numbers them. */
+    private fun info(raw: ByteArray): MonInfo? =
+        if (generation >= 4) MonInfo.ofSave(handle, raw) else MonInfo.of(generation, raw)
 
     fun nationalDex(info: MonInfo): Int? = when {
         info.egg -> null
@@ -148,14 +161,14 @@ class PcStorage private constructor(private val game: Game, private val file: Fi
 
     fun mons(box: Int): List<BoxedMon> = (0 until Pk.boxSlots(handle, box)).mapNotNull { slot ->
         val raw = Pk.boxMon(handle, box, slot) ?: return@mapNotNull null
-        val info = MonInfo.of(generation, raw) ?: return@mapNotNull null
+        val info = info(raw) ?: return@mapNotNull null
         BoxedMon(box, slot, raw, info, speciesName(info), nationalDex(info))
     }
 
     /** The team's National numbers, with shininess. */
     fun team(): List<Pair<Int, Boolean>> = Pk.party(handle).mapNotNull { raw ->
         val bytes = if (generation == 3) raw.copyOf(80) else raw
-        val info = MonInfo.of(generation, bytes) ?: return@mapNotNull null
+        val info = info(bytes) ?: return@mapNotNull null
         nationalDex(info)?.let { it to info.shiny }
     }
 

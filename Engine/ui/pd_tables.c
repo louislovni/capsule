@@ -73,8 +73,10 @@ int pd_type_fairy9;
 const char* pd_type_name(const struct pd_game* g, int type) {
     const struct pd_text* t = hack_text(g);
     if (t && t->typeNames) {
-        return type >= 0 && type < t->typeNamesCount && t->typeNames[type] ? t->typeNames[type] : "";
+        if (type >= 0 && type < t->typeNamesCount && t->typeNames[type]) return t->typeNames[type];
+        return type == 23 ? "Fairy" : ""; // CFRU's TYPE_FAIRY (Unbound): past its table's 18
     }
+    if (type == 23) return "Fairy"; // CFRU's TYPE_FAIRY
     if (type == 9 && pd_type_fairy9) return "Fairy";
     if (type >= 0 && type < pd_type_names_count && pd_type_names[type]) return pd_type_names[type];
     return "";
