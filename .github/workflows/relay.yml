@@ -40,7 +40,7 @@ jobs:
           # The players' save files go in an R2 bucket. Making one needs R2 turned on in the account (Cloudflare
           # dashboard > R2, once); until then the relay goes out without it and the apps keep saves in Firestore.
           out=$(npx wrangler r2 bucket create capsule-saves 2>&1) && created=yes || created=no
-          echo "$out" | tail -3
+          echo "$out" | grep -vE "^\s*$|wrangler-.*\.log|^[ ⛅─]" | tail -6
           if [ "$created" = yes ] || echo "$out" | grep -qi "already exists"; then
             printf '\n[[r2_buckets]]\nbinding = "SAVES"\nbucket_name = "capsule-saves"\n' >> wrangler.toml
             echo "Save storage: on"
