@@ -14,3 +14,6 @@ class_name = "Codes"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Box", "Codes"]
+
+[vars]
+FIREBASE_PROJECT = "capsule-bbb39"

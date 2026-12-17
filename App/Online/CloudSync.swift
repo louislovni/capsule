@@ -417,8 +417,13 @@ final class CloudSync: ObservableObject {
         }
         // The pieces first, under this version's hash: the description, written last, points at them.
         let version = String(hash.prefix(12))
-        for (index, piece) in pieces.enumerated() {
-            try await db.set("\(root)/chunks/\(id)_\(version)_\(index)", fields: ["data": .string(String(piece))])
+        let inStore = await FileStore.put(db: db, id: id, version: version, data: data)
+        if inStore {
+            pieces = []
+        } else {
+            for (index, piece) in pieces.enumerated() {
+                try await db.set("\(root)/chunks/\(id)_\(version)_\(index)", fields: ["data": .string(String(piece))])
+            }
         }
         let old = try await db.get("\(root)/files/\(id)")
         try await db.set("\(root)/files/\(id)", fields: [
@@ -429,16 +434,16 @@ final class CloudSync: ObservableObject {
             "modifiedAt": .timestamp(modified),
             "size": .int(data.count),
             "chunks": .int(pieces.count),
+            "store": .string(inStore ? FileStore.name : "firestore"),
             "version": .string(version),
             "updatedAt": .timestamp(Date()),
             "device": .string(UIDevice.current.name),
         ])
         // The version replaced goes into the game's cloud history (its pieces kept), for every device's history
         // ([syncHistory]); one that can't be kept is deleted as before.
-        if let old = old, let oldVersion = old["version"].stringValue, oldVersion != version,
-           case .int(let count) = old["chunks"] {
+        if let old = old, let oldVersion = old["version"].stringValue, oldVersion != version {
             guard name != Self.bankName else {   // the bank keeps no history: its old pieces go
-                for index in 0..<count { try? await db.delete("\(root)/chunks/\(id)_\(oldVersion)_\(index)") }
+                await dropPieces(db: db, root: root, id: id, doc: old)
                 return
             }
             var entry = old.fields
@@ -446,9 +451,7 @@ final class CloudSync: ObservableObject {
             do {
                 try await db.set("\(root)/history/\(id)_\(oldVersion)", fields: entry)
             } catch {
-                for index in 0..<count {
-                    try? await db.delete("\(root)/chunks/\(id)_\(oldVersion)_\(index)")
-                }
+                await dropPieces(db: db, root: root, id: id, doc: old)
             }
         }
     }
@@ -473,8 +476,8 @@ final class CloudSync: ObservableObject {
         for (key, all) in byKey {
             let list = all.sorted { date($0) > date($1) }
             for doc in list.dropFirst(Self.historyKeep) {
-                if let version = doc["version"].stringValue, let fileId = doc["fileId"].stringValue, case .int(let count) = doc["chunks"] {
-                    for index in 0..<count { try? await db.delete("\(root)/chunks/\(fileId)_\(version)_\(index)") }
+                if let fileId = doc["fileId"].stringValue {
+                    await dropPieces(db: db, root: root, id: fileId, doc: doc)
                 }
                 try? await db.delete("\(root)/history/\(doc.id)")
             }
@@ -511,10 +514,18 @@ final class CloudSync: ObservableObject {
 
     /// A cloud file and its pieces (an old name-keyed copy, once moved to its game's key).
     private func remove(db: Firestore, root: String, doc: FSDocument) async throws {
-        if let version = doc["version"].stringValue, case .int(let count) = doc["chunks"] {
-            for index in 0..<count { try? await db.delete("\(root)/chunks/\(doc.id)_\(version)_\(index)") }
-        }
+        await dropPieces(db: db, root: root, id: doc.id, doc: doc)
         try await db.delete("\(root)/files/\(doc.id)")
+    }
+
+    /// A version's bytes, wherever the description says they are (the file store, or Firestore's pieces).
+    private func dropPieces(db: Firestore, root: String, id: String, doc: FSDocument) async {
+        guard let version = doc["version"].stringValue else { return }
+        if doc["store"].stringValue == FileStore.name {
+            await FileStore.delete(db: db, id: id, version: version)
+        } else if case .int(let count) = doc["chunks"] {
+            for index in 0..<count { try? await db.delete("\(root)/chunks/\(id)_\(version)_\(index)") }
+        }
     }
 
     private static func updated(_ doc: FSDocument) -> Date { doc["updatedAt"].dateValue ?? .distantPast }
@@ -581,11 +592,17 @@ final class CloudSync: ObservableObject {
 
     /// [id]: the cloud file the pieces belong to (a history entry's "fileId"; a file's own id by default).
     private func download(db: Firestore, root: String, doc: FSDocument, id fileId: String? = nil) async throws -> Data {
+        let id = fileId ?? doc.id
+        if doc["store"].stringValue == FileStore.name, let version = doc["version"].stringValue,
+           let hash = doc["hash"].stringValue {
+            let data = try await FileStore.get(db: db, id: id, version: version)
+            guard Self.hash(data) == hash else { throw OnlineError.server("fichier abîmé dans le cloud") }
+            return data
+        }
         guard let version = doc["version"].stringValue, case .int(let count) = doc["chunks"],
               let hash = doc["hash"].stringValue else {
             throw OnlineError.server("fichier incomplet dans le cloud")
         }
-        let id = fileId ?? doc.id
         var text = ""
         for index in 0..<count {
             guard let piece = try await db.get("\(root)/chunks/\(id)_\(version)_\(index)")?["data"].stringValue else {
@@ -620,5 +637,56 @@ final class CloudSync: ObservableObject {
         let base = (name as NSString).deletingPathExtension
         let ext = (name as NSString).pathExtension
         try data.write(to: folder.appendingPathComponent("\(base)-\(tag)-\(formatter.string(from: Date())).\(ext)"), options: .atomic)
+    }
+}
+
+/// The save files' bytes in the relay's file store (Cloudflare R2: relay/src/index.js, /s/), under the signed-in
+/// account; the descriptions stay in Firestore. With no relay, or a relay without storage, the bytes go to Firestore
+/// in pieces as before, and those are still read: a description says where its bytes are ("store").
+enum FileStore {
+    static let name = "r2"
+    /// After a "no storage" answer, Firestore's pieces for a while instead of asking for every file.
+    private static var offUntil = Date.distantPast
+    private static let lock = NSLock()
+
+    private static func address(_ id: String, _ version: String) -> URL? {
+        Relay.base?.appendingPathComponent("s").appendingPathComponent("\(id)_\(version)")
+    }
+
+    private static func makeRequest(db: Firestore, _ url: URL, method: String) async throws -> URLRequest {
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = 120
+        let token = try await db.auth.token()
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// True once the bytes are stored; false sends them to Firestore.
+    static func put(db: Firestore, id: String, version: String, data: Data) async -> Bool {
+        let off = lock.withLock { offUntil > Date() }
+        guard !off, let url = address(id, version),
+              var request = try? await makeRequest(db: db, url, method: "PUT") else { return false }
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        guard let (_, response) = try? await URLSession.shared.upload(for: request, from: data),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+        if status == 503 || status == 404 {
+            lock.withLock { offUntil = Date().addingTimeInterval(30 * 60) }
+        }
+        return (200..<300).contains(status)
+    }
+
+    static func get(db: Firestore, id: String, version: String) async throws -> Data {
+        guard let url = address(id, version) else { throw OnlineError.server("stockage des sauvegardes injoignable") }
+        let (data, response) = try await URLSession.shared.data(for: try await makeRequest(db: db, url, method: "GET"))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw OnlineError.server("fichier manquant dans le cloud")
+        }
+        return data
+    }
+
+    static func delete(db: Firestore, id: String, version: String) async {
+        guard let url = address(id, version), let request = try? await makeRequest(db: db, url, method: "DELETE") else { return }
+        _ = try? await URLSession.shared.data(for: request)
     }
 }

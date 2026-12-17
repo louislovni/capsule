@@ -412,8 +412,9 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
     private fun Store.upload(name: String, data: ByteArray, sum: String, modified: Long, file: String = "") {
         val id = fileId(name)
         val text = Base64.encodeToString(data, Base64.NO_WRAP)
-        val pieces = text.chunked(CHUNK).ifEmpty { listOf("") }
         val version = sum.take(12)
+        val inStore = FileStore.put(context, id, version, data)
+        val pieces = if (inStore) emptyList() else text.chunked(CHUNK).ifEmpty { listOf("") }
         pieces.forEachIndexed { i, piece -> set("chunks/${id}_${version}_$i", JSONObject().put("data", sv(piece))) }
         val old = get("files/$id")
         set("files/$id", JSONObject()
@@ -424,6 +425,7 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
             .put("modifiedAt", JSONObject().put("timestampValue", stamp(modified)))
             .put("size", iv(data.size))
             .put("chunks", iv(pieces.size))
+            .put("store", sv(if (inStore) FileStore.NAME else "firestore"))
             .put("version", sv(version))
             .put("updatedAt", JSONObject().put("timestampValue", now()))
             .put("device", sv("Android " + android.os.Build.MODEL)))
@@ -432,21 +434,32 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
             // The version replaced goes into the game's cloud history (its pieces kept), for every device's history
             // ([syncHistory]); one that can't be kept is deleted as before.
             val entry = JSONObject(old.fields.toString()).put("fileId", sv(id))
-            if (runCatching { set("history/${id}_$oldVersion", entry) }.isFailure)
-                for (i in 0 until old.int("chunks")) runCatching { delete("chunks/${id}_${oldVersion}_$i") }
+            if (runCatching { set("history/${id}_$oldVersion", entry) }.isFailure) dropPieces(id, old)
         }
     }
 
     /** A cloud file and its pieces (an old name-keyed copy, once moved to its game's key). */
     private fun Store.remove(d: Doc) {
-        val version = d.str("version")
-        if (!version.isNullOrEmpty()) for (i in 0 until d.int("chunks")) runCatching { delete("chunks/${d.id}_${version}_$i") }
+        dropPieces(d.id, d)
         delete("files/${d.id}")
+    }
+
+    /** A version's bytes, wherever its description says they are (the file store, or Firestore's pieces). */
+    private fun Store.dropPieces(fileId: String, d: Doc) {
+        val version = d.str("version")
+        if (version.isNullOrEmpty()) return
+        if (d.str("store") == FileStore.NAME) FileStore.delete(context, fileId, version)
+        else for (i in 0 until d.int("chunks")) runCatching { delete("chunks/${fileId}_${version}_$i") }
     }
 
     private fun Store.download(d: Doc, fileId: String = d.id): ByteArray {
         val version = d.str("version") ?: throw IllegalStateException("fichier incomplet dans le cloud")
         val sum = d.str("hash") ?: throw IllegalStateException("fichier incomplet dans le cloud")
+        if (d.str("store") == FileStore.NAME) {
+            val data = FileStore.get(context, fileId, version)
+            if (hash(data) != sum) throw IllegalStateException("fichier abîmé dans le cloud")
+            return data
+        }
         val text = StringBuilder()
         for (i in 0 until d.int("chunks")) {
             text.append(get("chunks/${fileId}_${version}_$i")?.str("data") ?: throw IllegalStateException("morceau manquant dans le cloud"))
@@ -456,6 +469,61 @@ ${if (auto) "<script>setTimeout(function(){location.href='$back'},400)</script>"
         return data
     }
 
+
+    /**
+     * The save files' bytes in the relay's file store (Cloudflare R2: relay/src/index.js, /s/), under the signed-in
+     * account; the descriptions stay in Firestore. With no storage there, the bytes go to Firestore in pieces as
+     * before, and those are still read: a description says where its bytes are ("store").
+     */
+    private object FileStore {
+        const val NAME = "r2"
+        /** After a "no storage" answer, Firestore's pieces for a while instead of asking for every file. */
+        @Volatile private var offUntil = 0L
+
+        private fun open(context: Context, method: String, id: String, version: String): HttpURLConnection =
+            (URL(Relay.BASE.trimEnd('/') + "/s/${id}_$version").openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 15_000
+                readTimeout = 120_000
+                setRequestProperty("Authorization", "Bearer ${token(context)}")
+            }
+
+        /** True once the bytes are stored; false sends them to Firestore. */
+        fun put(context: Context, id: String, version: String, data: ByteArray): Boolean {
+            if (System.currentTimeMillis() < offUntil) return false
+            return runCatching {
+                val conn = open(context, "PUT", id, version)
+                try {
+                    conn.doOutput = true
+                    conn.setFixedLengthStreamingMode(data.size)
+                    conn.setRequestProperty("Content-Type", "application/octet-stream")
+                    conn.outputStream.use { it.write(data) }
+                    val status = conn.responseCode
+                    if (status == 503 || status == 404) offUntil = System.currentTimeMillis() + 30 * 60_000L
+                    status in 200..299
+                } finally {
+                    conn.disconnect()
+                }
+            }.getOrDefault(false)
+        }
+
+        fun get(context: Context, id: String, version: String): ByteArray {
+            val conn = open(context, "GET", id, version)
+            try {
+                if (conn.responseCode != 200) throw IllegalStateException("fichier manquant dans le cloud")
+                return conn.inputStream.use { it.readBytes() }
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+        fun delete(context: Context, id: String, version: String) {
+            runCatching {
+                val conn = open(context, "DELETE", id, version)
+                try { conn.responseCode } finally { conn.disconnect() }
+            }
+        }
+    }
 
     // ---- The sync
 

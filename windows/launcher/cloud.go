@@ -178,6 +178,10 @@ func (s store) upload(name, file string, data []byte, hash string, modified time
 		pieces = []string{""}
 	}
 	version := hash[:12]
+	inStore := fileStorePut(s.account, id, version, data)
+	if inStore {
+		pieces = nil
+	}
 	for i, piece := range pieces {
 		if err := s.set(fmt.Sprintf("chunks/%s_%s_%d", id, version, i), map[string]any{"data": map[string]any{"stringValue": piece}}); err != nil {
 			return err
@@ -196,6 +200,7 @@ func (s store) upload(name, file string, data []byte, hash string, modified time
 		"modifiedAt": map[string]any{"timestampValue": modified.UTC().Format(time.RFC3339Nano)},
 		"size":       map[string]any{"integerValue": strconv.Itoa(len(data))},
 		"chunks":     map[string]any{"integerValue": strconv.Itoa(len(pieces))},
+		"store":      map[string]any{"stringValue": storeName(inStore)},
 		"version":    map[string]any{"stringValue": version},
 		"updatedAt":  map[string]any{"timestampValue": time.Now().UTC().Format(time.RFC3339Nano)},
 		"device":     map[string]any{"stringValue": "PC " + host},
@@ -213,9 +218,7 @@ func (s store) upload(name, file string, data []byte, hash string, modified time
 			}
 		}
 		if s.set("history/"+id+"_"+old.str("version"), entry) != nil {
-			for i := 0; i < old.int("chunks"); i++ {
-				s.delete(fmt.Sprintf("chunks/%s_%s_%d", id, old.str("version"), i))
-			}
+			s.dropPieces(id, *old)
 		}
 	}
 	return nil
@@ -240,9 +243,7 @@ func syncHistory(s store, dir string, fileOf map[string]string, manifest map[str
 	for key, list := range byKey {
 		sort.Slice(list, func(i, j int) bool { return list[i].time("modifiedAt").After(list[j].time("modifiedAt")) })
 		for _, d := range list[min(len(list), historyKeep):] {
-			for i := 0; i < d.int("chunks"); i++ {
-				s.delete(fmt.Sprintf("chunks/%s_%s_%d", d.str("fileId"), d.str("version"), i))
-			}
+			s.dropPieces(d.str("fileId"), d)
 			s.delete("history/" + d.id)
 		}
 		file := fileOf[key]
@@ -295,16 +296,39 @@ func syncHistory(s store, dir string, fileOf map[string]string, manifest map[str
 
 // remove deletes a cloud file and its pieces (an old name-keyed copy, once moved to its game's key).
 func (s store) remove(d doc) {
-	for i := 0; i < d.int("chunks"); i++ {
-		s.delete(fmt.Sprintf("chunks/%s_%s_%d", d.id, d.str("version"), i))
-	}
+	s.dropPieces(d.id, d)
 	s.delete("files/" + d.id)
+}
+
+// dropPieces deletes a version's bytes, wherever its description says they are (the file store, or the pieces).
+func (s store) dropPieces(id string, d doc) {
+	version := d.str("version")
+	if version == "" || id == "" {
+		return
+	}
+	if d.str("store") == fileStoreName {
+		fileStoreDelete(s.account, id, version)
+		return
+	}
+	for i := 0; i < d.int("chunks"); i++ {
+		s.delete(fmt.Sprintf("chunks/%s_%s_%d", id, version, i))
+	}
 }
 
 func (s store) download(d doc) ([]byte, error) {
 	version, hash, count := d.str("version"), d.str("hash"), d.int("chunks")
 	if version == "" || hash == "" {
 		return nil, errors.New("fichier incomplet dans le cloud")
+	}
+	if d.str("store") == fileStoreName {
+		data, err := fileStoreGet(s.account, d.id, version)
+		if err != nil {
+			return nil, err
+		}
+		if hashOf(data) != hash {
+			return nil, errors.New("fichier abîmé dans le cloud")
+		}
+		return data, nil
 	}
 	var text strings.Builder
 	for i := 0; i < count; i++ {

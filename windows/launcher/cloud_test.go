@@ -128,6 +128,8 @@ func withClock(data []byte, clock byte) []byte {
 	return append(append([]byte{}, data...), bytes.Repeat([]byte{clock}, 16)...)
 }
 
+func init() { fileStoreBase = "" } // no file store unless a test sets one (filestore_test.go)
+
 func TestSyncBetweenDevices(t *testing.T) {
 	fake := &fakeFirestore{docs: map[string]map[string]any{}}
 	server := httptest.NewServer(fake)

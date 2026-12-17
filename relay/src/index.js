@@ -8,7 +8,15 @@
  *   GET  /a/<box>/<id>   WebSocket: the listening device takes dial <id>; then the two sockets are joined.
  *   POST /code           {"key": <64 hex>}: a 6-character code for pairing, kept 15 minutes -> {"code": ...}
  *   GET  /code/<code>    -> {"key": <64 hex>} (404 when unknown or expired)
- * Text "p" from a device is a keep-alive and is dropped. Licensed under the GNU GPL v3. */
+ * Text "p" from a device is a keep-alive and is dropped.
+ *
+ * It also keeps the players' save files (Cloudflare R2, bound as SAVES), each under its owner's account:
+ *   PUT    /s/<file>   the bytes (at most 64 MiB)
+ *   GET    /s/<file>   them back (404 when none)
+ *   DELETE /s/<file>
+ * <file> is <32 hex>_<1-64 hex> (the save's id and its version). Every call carries the player's Firebase ID token
+ * ("Authorization: Bearer ..."), checked here against Google's keys: a player reaches only their own files. Without
+ * the bucket bound these answer 503, and the apps keep the files in Firestore as before. Licensed under the GNU GPL v3. */
 
 const BOX = /^[0-9a-f]{32}$/;
 const KEY = /^[0-9a-f]{64}$/;
@@ -20,10 +28,104 @@ function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
+const SAVE_NAME = /^[0-9a-f]{32}_[0-9a-f]{1,64}$/;
+const SAVE_MAX = 64 * 1024 * 1024;
+const GOOGLE_KEYS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+let googleKeys = null; // { keys: Map(kid -> CryptoKey), until: ms }
+
+function b64url(text) {
+  const plain = text.replace(/-/g, "+").replace(/_/g, "/");
+  const bytes = atob(plain + "=".repeat((4 - (plain.length % 4)) % 4));
+  return Uint8Array.from(bytes, (c) => c.charCodeAt(0));
+}
+
+async function keysFor(env, url) {
+  // A local run (wrangler dev) may bring its own key to test with; the deployed relay never takes one.
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (local && env.TEST_JWK) {
+    const jwk = JSON.parse(env.TEST_JWK);
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    return new Map([[jwk.kid, key]]);
+  }
+  if (googleKeys && googleKeys.until > Date.now()) return googleKeys.keys;
+  const response = await fetch(GOOGLE_KEYS);
+  if (!response.ok) throw new Error("keys");
+  const body = await response.json();
+  const keys = new Map();
+  for (const jwk of body.keys || []) {
+    if (jwk.kty !== "RSA" || !jwk.kid) continue;
+    keys.set(jwk.kid, await crypto.subtle.importKey("jwk", { kty: "RSA", n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]));
+  }
+  const age = /max-age=(\d+)/.exec(response.headers.get("cache-control") || "");
+  googleKeys = { keys, until: Date.now() + Math.min(age ? Number(age[1]) : 3600, 6 * 3600) * 1000 };
+  return keys;
+}
+
+/* The account a Firebase ID token is for, or null when it isn't a valid one of this project's. */
+async function playerOf(request, env, url) {
+  const header = request.headers.get("authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let head, claims;
+  try {
+    head = JSON.parse(new TextDecoder().decode(b64url(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
+  } catch {
+    return null;
+  }
+  if (head.alg !== "RS256" || typeof head.kid !== "string") return null;
+  const project = env.FIREBASE_PROJECT || "capsule-bbb39";
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.aud !== project || claims.iss !== "https://securetoken.google.com/" + project) return null;
+  if (typeof claims.exp !== "number" || claims.exp <= now || typeof claims.iat !== "number" || claims.iat > now + 300) return null;
+  if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 128 || claims.sub.includes("/")) return null;
+  let keys;
+  try {
+    keys = await keysFor(env, url);
+  } catch {
+    return undefined; // Google's keys out of reach: try again later
+  }
+  const key = keys.get(head.kid);
+  if (!key) return null;
+  const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64url(parts[2]), signed);
+  return ok ? claims.sub : null;
+}
+
+async function saves(request, env, url, name) {
+  if (!env.SAVES) return new Response("no storage", { status: 503 });
+  if (!SAVE_NAME.test(name || "")) return new Response("bad name", { status: 400 });
+  const player = await playerOf(request, env, url);
+  if (player === undefined) return new Response("try later", { status: 503 });
+  if (!player) return new Response("who are you", { status: 401 });
+  const key = player + "/" + name;
+  if (request.method === "GET") {
+    const object = await env.SAVES.get(key);
+    if (!object) return new Response("none", { status: 404 });
+    return new Response(object.body, { headers: { "content-type": "application/octet-stream", "content-length": String(object.size) } });
+  }
+  if (request.method === "PUT") {
+    const length = Number(request.headers.get("content-length") || "0");
+    if (length > SAVE_MAX) return new Response("too big", { status: 413 });
+    const body = await request.arrayBuffer();
+    if (body.byteLength > SAVE_MAX) return new Response("too big", { status: 413 });
+    await env.SAVES.put(key, body);
+    return new Response(null, { status: 204 });
+  }
+  if (request.method === "DELETE") {
+    await env.SAVES.delete(key);
+    return new Response(null, { status: 204 });
+  }
+  return new Response("method", { status: 405 });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const parts = url.pathname.split("/").filter(Boolean);
+    if (parts[0] === "s" && parts.length === 2) return saves(request, env, url, parts[1]);
     if (parts[0] === "code") {
       const codes = env.CODES.get(env.CODES.idFromName("codes"));
       return codes.fetch(request);
