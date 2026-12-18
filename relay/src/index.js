@@ -16,7 +16,14 @@
  *   DELETE /s/<file>
  * <file> is <32 hex>_<1-64 hex> (the save's id and its version). Every call carries the player's Firebase ID token
  * ("Authorization: Bearer ..."), checked here against Google's keys: a player reaches only their own files. Without
- * the bucket bound these answer 503, and the apps keep the files in Firestore as before. Licensed under the GNU GPL v3. */
+ * the bucket bound these answer 503, and the apps keep the files in Firestore as before.
+ *
+ * R2 bills past its free tier and Cloudflare has no switch that stops it there, so the relay keeps its own ledger
+ * (the Ledger object: every file's size, the month's writes and reads) and says no well before the free tier ends:
+ * see LIMITS. A refused write answers 503 and the apps keep that file in Firestore (free, hard-capped); a refused
+ * read answers 503 too and the apps try again later. Licensed under the GNU GPL v3. */
+
+import { DurableObject } from "cloudflare:workers";
 
 const BOX = /^[0-9a-f]{32}$/;
 const KEY = /^[0-9a-f]{64}$/;
@@ -30,6 +37,19 @@ function json(body, status = 200) {
 
 const SAVE_NAME = /^[0-9a-f]{32}_[0-9a-f]{1,64}$/;
 const SAVE_MAX = 64 * 1024 * 1024;
+
+/* R2's free tier, a month: 10 GB stored (averaged over the days' peaks), 1 million writes, 10 million reads. Cloudflare's
+ * billing month needn't be the calendar month, so one billing month can take two calendar months' counts: each
+ * calendar month gets under half of the free writes and reads, and storage never goes past 8 GB at any moment. */
+const LIMITS = {
+  storedBytes: 8_000_000_000,
+  writesPerMonth: 450_000,
+  readsPerMonth: 4_500_000,
+  // One account can't take everyone's share.
+  playerBytes: 256 * 1024 * 1024,
+  playerWritesPerMonth: 10_000,
+  playerReadsPerMonth: 50_000,
+};
 const GOOGLE_KEYS = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 let googleKeys = null; // { keys: Map(kid -> CryptoKey), until: ms }
 
@@ -101,7 +121,9 @@ async function saves(request, env, url, name) {
   if (player === undefined) return new Response("try later", { status: 503 });
   if (!player) return new Response("who are you", { status: 401 });
   const key = player + "/" + name;
+  const ledger = env.LEDGER.get(env.LEDGER.idFromName("ledger"));
   if (request.method === "GET") {
+    if (!(await ledger.read(player))) return new Response("over the month's reads", { status: 503 });
     const object = await env.SAVES.get(key);
     if (!object) return new Response("none", { status: 404 });
     return new Response(object.body, { headers: { "content-type": "application/octet-stream", "content-length": String(object.size) } });
@@ -111,11 +133,19 @@ async function saves(request, env, url, name) {
     if (length > SAVE_MAX) return new Response("too big", { status: 413 });
     const body = await request.arrayBuffer();
     if (body.byteLength > SAVE_MAX) return new Response("too big", { status: 413 });
-    await env.SAVES.put(key, body);
+    const ticket = await ledger.write(player, key, body.byteLength);
+    if (!ticket) return new Response("storage full", { status: 503 });
+    try {
+      await env.SAVES.put(key, body);
+    } catch (error) {
+      await ledger.undo(ticket);
+      throw error;
+    }
     return new Response(null, { status: 204 });
   }
   if (request.method === "DELETE") {
     await env.SAVES.delete(key);
+    await ledger.forget(key);
     return new Response(null, { status: 204 });
   }
   return new Response("method", { status: 405 });
@@ -277,4 +307,78 @@ export class Codes {
     for (const [code, entry] of all) if (entry.until < now) old.push(code);
     if (old.length) await this.storage.delete(old);
   }
+}
+
+/* What the save files take in R2: each file's size, and the month's writes and reads, all and per account. Every write
+ * and read asks it first; a call that would pass LIMITS is refused before R2 sees it. One object for everyone, so
+ * the counts can't race. */
+export class Ledger extends DurableObject {
+  constructor(state, env) {
+    super(state, env);
+    // Tests (wrangler dev) may lower them; the deployed relay sets nothing, and nothing can raise them.
+    this.limits = { ...LIMITS };
+    if (env.TEST_LIMITS) {
+      for (const [k, v] of Object.entries(JSON.parse(env.TEST_LIMITS))) if (k in LIMITS) this.limits[k] = Math.min(v, LIMITS[k]);
+    }
+    this.sql = state.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS files (key TEXT PRIMARY KEY, player TEXT NOT NULL, size INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS files_player ON files (player)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS counts (month TEXT, who TEXT, writes INTEGER NOT NULL DEFAULT 0,
+      reads INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (month, who))`);
+  }
+
+  month() {
+    return new Date().toISOString().slice(0, 7);
+  }
+
+  counts(month, who) {
+    const row = this.sql.exec(`SELECT writes, reads FROM counts WHERE month = ? AND who = ?`, month, who).toArray()[0];
+    return row || { writes: 0, reads: 0 };
+  }
+
+  bump(month, who, column) {
+    this.sql.exec(`INSERT INTO counts (month, who, ${column}) VALUES (?, ?, 1)
+      ON CONFLICT (month, who) DO UPDATE SET ${column} = ${column} + 1`, month, who);
+  }
+
+  /* A read may go ahead (and is counted), or not. */
+  read(player) {
+    const month = this.month();
+    if (this.counts(month, "*").reads >= this.limits.readsPerMonth) return false;
+    if (this.counts(month, player).reads >= this.limits.playerReadsPerMonth) return false;
+    this.bump(month, "*", "reads");
+    this.bump(month, player, "reads");
+    return true;
+  }
+
+  /* A write of `size` bytes to `key` may go ahead: it's counted and its size recorded, and a ticket comes back to undo
+   * the size if R2 refuses it. null: refused. */
+  write(player, key, size) {
+    const month = this.month();
+    if (this.counts(month, "*").writes >= this.limits.writesPerMonth) return null;
+    if (this.counts(month, player).writes >= this.limits.playerWritesPerMonth) return null;
+    const old = this.sql.exec(`SELECT size FROM files WHERE key = ?`, key).toArray()[0];
+    const before = old ? old.size : 0;
+    const total = this.sql.exec(`SELECT COALESCE(SUM(size), 0) AS n FROM files`).one().n;
+    const mine = this.sql.exec(`SELECT COALESCE(SUM(size), 0) AS n FROM files WHERE player = ?`, player).one().n;
+    if (total - before + size > this.limits.storedBytes) return null;
+    if (mine - before + size > this.limits.playerBytes) return null;
+    // Counted even if R2 then fails: a refused write may still be billed.
+    this.bump(month, "*", "writes");
+    this.bump(month, player, "writes");
+    this.sql.exec(`INSERT INTO files (key, player, size) VALUES (?, ?, ?)
+      ON CONFLICT (key) DO UPDATE SET size = excluded.size`, key, player, size);
+    return { key, player, before: old ? old.size : null };
+  }
+
+  /* R2 didn't take the write: the file is back to what it was. Its write stays counted. */
+  undo(ticket) {
+    if (ticket.before === null) this.sql.exec(`DELETE FROM files WHERE key = ?`, ticket.key);
+    else this.sql.exec(`UPDATE files SET size = ? WHERE key = ?`, ticket.before, ticket.key);
+  }
+
+  forget(key) {
+    this.sql.exec(`DELETE FROM files WHERE key = ?`, key);
+  }
+
 }

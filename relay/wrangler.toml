@@ -11,9 +11,17 @@ class_name = "Box"
 name = "CODES"
 class_name = "Codes"
 
+[[durable_objects.bindings]]
+name = "LEDGER"
+class_name = "Ledger"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Box", "Codes"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Ledger"]
 
 [vars]
 FIREBASE_PROJECT = "capsule-bbb39"
