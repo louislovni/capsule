@@ -16,6 +16,9 @@ typedef struct {
 	char status[4];                        /* "SLP", "PSN"... or "" */
 	int egg, shiny;
 	uint32_t ec;                           /* its encryption constant: who it is */
+	char ability[32];                      /* its ability's French name */
+	int moves[4], moveType[4], pp[4], ppMax[4];
+	char moveName[4][28];
 } LR3DSTeamMon;
 /* The team from the game's memory (searched a slice a call, then kept): how many, 0 not found yet */
 int lr3ds_team(const uint8_t* ram, size_t ramSize, LR3DSTeamMon out[6]);

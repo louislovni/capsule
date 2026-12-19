@@ -766,6 +766,24 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	return b.len;
 }
 
+/* Abilities' French names: Gen 3-5's from pkcore (pk_ndsdata_gen.c), Gen 6 and 7's (165-233, Poképédia's list) here */
+extern const char* const pk_nds_ability_names[165];
+static const char* const ABILITY_GEN67[69] = {"Aroma-Voile", "Flora-Voile", "Bajoues", "Protéen", "Toison Épaisse", "Magicien",
+	"Pare-Balles", "Battant", "Prognathe", "Peau Gelée", "Gluco-Voile", "Déclic Tactique", "Ailes Bourrasque", "Méga Blaster",
+	"Toison Herbue", "Symbiose", "Griffe Dure", "Peau Féérique", "Poisseux", "Peau Céleste", "Amour Filial", "Aura Ténébreuse",
+	"Aura Féérique", "Aura Inversée", "Mer Primaire", "Terre Finale", "Souffle Delta", "Endurance", "Escampette",
+	"Repli Tactique", "Sable Humide", "Cruauté", "Bouclier-Carcan", "Filature", "Aquabulle", "Expert Acier", "Folle Furie",
+	"Chasse-Neige", "Longue Portée", "Hydrata-Son", "Prioguérison", "Peau Électrique", "Surf Caudal", "Banc", "Fantômasque",
+	"Synergie", "Rassemblement", "Corrosion", "Hypersommeil", "Prestance Royale", "Expuls'Organes", "Danseuse", "Batterie",
+	"Boule de Poils", "Corps Coloré", "Animacœur", "Mèche Rebelle", "Receveur", "Osmose", "Boost Chimère", "Système Alpha",
+	"Créa-Élec", "Créa-Psy", "Créa-Brume", "Créa-Herbe", "Métallo-Garde", "Spectro-Bouclier", "Prisme-Armure", "Cérébro-Force"};
+
+static const char* ability_name(int a) {
+	if (a > 0 && a < 165) return pk_nds_ability_names[a];
+	if (a >= 165 && a < 165 + 69) return ABILITY_GEN67[a - 165];
+	return "";
+}
+
 int lr3ds_team(const uint8_t* ram, size_t ramSize, LR3DSTeamMon out[6]) {
 	static uint8_t team[6][PARTY_SIZE];
 	const int n = team_in_memory(ram, ramSize, team);
@@ -785,6 +803,16 @@ int lr3ds_team(const uint8_t* ram, size_t ramSize, LR3DSTeamMon out[6]) {
 		else if (!o->name[0] && o->species < LR3DS_SPECIES) snprintf(o->name, sizeof o->name, "%s", LR3DS_SPECIES_FR[o->species]);
 		const char* item = u16(m + 0x0A) ? item_name(u16(m + 0x0A)) : NULL;
 		if (item) snprintf(o->item, sizeof o->item, "%s", item);
+		snprintf(o->ability, sizeof o->ability, "%s", ability_name(m[0x14]));
+		for (int k = 0; k < 4; k++) {
+			const int mv = u16(m + 0x5A + 2 * k);
+			o->moves[k] = mv, o->moveType[k] = -1, o->moveName[k][0] = 0, o->pp[k] = m[0x62 + k], o->ppMax[k] = 0;
+			if (mv > 0 && mv < LR3DS_MOVES) {
+				snprintf(o->moveName[k], sizeof o->moveName[k], "%s", LR3DS_MOVE_FR[mv]);
+				o->moveType[k] = LR3DS_MOVE_INFO[mv][0];
+				o->ppMax[k] = LR3DS_MOVE_INFO[mv][1] * (5 + m[0x66 + k]) / 5;
+			}
+		}
 		const uint32_t st = u32(m + 0xE8);
 		snprintf(o->status, sizeof o->status, "%s", (st & 7) ? "SOM" : (st & 0x20) ? "GEL" : (st & 0x10) ? "BRU" : (st & 0x40) ? "PAR"
 		                                          : (st & 0x80) ? "PSN" : (st & 0x08) ? "PSN" : "");

@@ -118,8 +118,8 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 	target_compile_definitions(test_pkpatch PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 	add_test(NAME pkpatch COMMAND test_pkpatch)
 
-	add_executable(test_3dsscreen tests/test_3dsscreen.c bridge/lr_3ds_screen.c bridge/lr_3ds_ui.c bridge/lr_3ds_assist.c bridge/lr_3ds_save.c)
-	target_link_libraries(test_3dsscreen PRIVATE m)
+	add_executable(test_3dsscreen tests/test_3dsscreen.c)
+	target_link_libraries(test_3dsscreen PRIVATE capsulecore m dl pthread)
 	add_test(NAME 3dsscreen COMMAND test_3dsscreen)
 
 	add_executable(test_dsitems tests/test_dsitems.cpp)

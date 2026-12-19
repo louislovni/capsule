@@ -300,19 +300,58 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 		const int n = near(AT(250, 140), 0xCDFDFF) ? 4 : 3;
 		if (n != lr3ds_screen.bagMenuButtons) lr3ds_screen.bagMenuButtons = n, lr3ds_screen.bagMenuCursor = 0;
 		for (int b = 0; b < n; b++) {
-			const int y = 224 - (n - 1 - b) * 28;
-			for (int x = 136; x < 160; x++) {
-				const uint8_t* q = AT(x, y);
-				if (q[0] > 200 && q[1] < 90 && q[2] < 90) {
-					lr3ds_screen.bagMenuCursor = b;
-					break;
+			int red = 0;
+			for (int y = 216 - (n - 1 - b) * 28; y < 232 - (n - 1 - b) * 28; y++)
+				for (int x = 136; x < 160; x++) {
+					const uint8_t* q = AT(x, y);
+					red += q[0] > 200 && q[1] < 90 && q[2] < 90;
 				}
-			}
+			if (red >= 6) lr3ds_screen.bagMenuCursor = b;
 		}
 		return LR3DS_FIELD_BAGMENU;
 	}
+	/* a summary: the top screen's green boxes (N° Pokédex...), the touch screen's yellow column; its moves chosen: a
+	   question's bar along the bottom (the arrow on one of the four, the last seen kept) */
+	{
+		const unsigned k = width / 400;
+#define TOP(x, y) (rgba + ((size_t) (y) * k * width + (size_t) (x) * k) * 4)
+		if (near(TOP(10, 20), 0x16691F) && near(TOP(60, 20), 0x117421) && near(TOP(10, 45), 0x115B19) && near(AT(20, 100), 0xFFFF5B) &&
+		    near(AT(10, 224), 0x8CCFFF)) {
+			if (near(AT(300, 226), 0x24241E) && near(AT(310, 226), 0x24221E)) {
+				/* (the arrow: red strokes at x 160-175, rows 48 apart from y 16) */
+				for (int m = 0; m < 4; m++) {
+					int red = 0;
+					for (int y = 16 + 48 * m; y < 30 + 48 * m; y++)
+						for (int x = 158; x < 176; x++) {
+							const uint8_t* q = AT(x, y);
+							red += q[0] > 200 && q[1] < 90 && q[2] < 90;
+						}
+					if (red >= 6) lr3ds_screen.moveCursor = m;
+				}
+				return LR3DS_FIELD_SUMMOVES;
+			}
+			return LR3DS_FIELD_SUMMARY;
+		}
+#undef TOP
+	}
 #undef AT
 	return LR3DS_FIELD_NONE;
+}
+
+/* the summary's Pokémon: the one it shows (its encryption constant, kept by the game where it was found the same on every
+   boot), its place in the team; -1 unknown */
+static int summary_mon(void) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	static const size_t EC_AT[2] = {0x4AF214, 0x44AA18};
+	if (!s->ram || s->title != 0x1B5000) return -1;
+	for (int k = 0; k < 2; k++) {
+		if (EC_AT[k] + 4 > s->ramSize) continue;
+		const uint8_t* q = s->ram + EC_AT[k];
+		const uint32_t ec = q[0] | q[1] << 8 | q[2] << 16 | (uint32_t) q[3] << 24;
+		for (int i = 0; i < teamCount; i++)
+			if (team[i].ec == ec) return i;
+	}
+	return -1;
 }
 
 /* the game's cursor: the X menu's (0-5: Pokémon, Pokédex, Sac, Passe Dresseur, Poké Détente, Options), the save
@@ -329,6 +368,7 @@ static int cursor_of(int field) {
 	case LR3DS_FIELD_MONMENU: at = 0x48CF79, most = 3; break;
 	case LR3DS_FIELD_OBJMENU: at = 0x48C699, most = 3; break;
 	case LR3DS_FIELD_BAGMENU: return s->bagMenuCursor;
+	case LR3DS_FIELD_SUMMOVES: return s->moveCursor;
 	case LR3DS_FIELD_BAG: {
 		/* the item the game shows on the top screen (its index, kept twice: found the same on every boot), its place in
 		   the pocket's list */
@@ -416,7 +456,11 @@ static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, uns
 			if (s->promptStep) s->promptPick = cursor_of(LR3DS_FIELD_PROMPT);
 		} else if (f == LR3DS_FIELD_PROMPT && s->lastField == LR3DS_FIELD_PROMPT && (s->pressedSince & 1u) && s->promptStep)
 			s->promptStep = 0;
-		if (f != s->lastField || !s->menuFlow || (f == LR3DS_FIELD_PROMPT && (s->pressedSince & ((1u << 8) | 1u)))) s->pressedSince = 0;
+		/* the moves' order: A picks one, A again puts it there; B back a step */
+		if (f == LR3DS_FIELD_SUMMOVES && s->lastField != LR3DS_FIELD_SUMMOVES) s->moveStep = 0;
+		else if (f == LR3DS_FIELD_SUMMOVES && (s->pressedSince & (1u << 8))) s->moveStep ^= 1, s->movePicked = s->moveCursor;
+		else if (f == LR3DS_FIELD_SUMMOVES && (s->pressedSince & 1u) && s->moveStep) s->moveStep = 0;
+		if (f != s->lastField || !s->menuFlow || (f == LR3DS_FIELD_SUMMOVES && (s->pressedSince & ((1u << 8) | 1u))) || (f == LR3DS_FIELD_PROMPT && (s->pressedSince & ((1u << 8) | 1u)))) s->pressedSince = 0;
 		s->field = f, s->lastField = f, s->menuFlow = true, s->unknownFrames = 0;
 		if (f == LR3DS_FIELD_SAVE) s->pressedSince &= 1u << 8; /* (only A matters there) */
 		/* Capsule draws it: a window the bridge opened for a screen of the menus closes */
@@ -647,6 +691,48 @@ static void draw_bag_menu(const LR3DSCanvas* c, int cur) {
 	}
 }
 
+/* ---- a summary: the game's top screen kept, the moves and ability where they help ---- */
+
+/* the types' colours (the games' own, roughly), by the 3DS tables' type index */
+static const uint32_t TYPE_FILL[18] = {0x9C9C90, 0xB04A2A, 0x8AA0E8, 0x9050A0, 0xC8A050, 0xA89040, 0x90A828, 0x6060A8, 0x9898B0,
+                                       0xE86030, 0x3C8CE8, 0x58B048, 0xE8C020, 0xE85888, 0x70C8E0, 0x6A58D8, 0x5A4838, 0xE07AD8};
+
+static void move_row(const LR3DSCanvas* c, const LR3DSTeamMon* m, int k, int x, int y, int w, bool on, bool picked) {
+	if (!m->moves[k]) {
+		lr3dsui_box(c, x, y, w, 20, 6, 0x5A5A50, 0x3A3A30, 1);
+		lr3dsui_text(c, x + 10, y + 2, "-", 0xE0E0D0, LR3DSUI_NO_SHADOW);
+		return;
+	}
+	const int t = m->moveType[k] >= 0 && m->moveType[k] < 18 ? m->moveType[k] : 0;
+	if (on || picked) lr3dsui_box(c, x - 2, y - 2, w + 4, 24, 8, picked ? 0xFFD838 : 0xFFFFFF, picked ? 0xFFD838 : 0xFFFFFF, 0);
+	lr3dsui_box(c, x, y, w, 20, 6, TYPE_FILL[t], 0x202020, 1);
+	lr3dsui_text(c, x + (on ? 18 : 8), y + 2, m->moveName[k], 0xFFFFFF, 0x202020);
+	char pp[20];
+	snprintf(pp, sizeof pp, "%d/%d", m->pp[k], m->ppMax[k]);
+	lr3dsui_text(c, x + w - 8 - lr3dsui_text_width(pp), y + 2, pp, 0xFFFFFF, 0x202020);
+	if (on) arrow(c, x + 7, y + 10, 0xFFFFFF);
+}
+
+static void draw_summary(const LR3DSCanvas* c, int field, int cur) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	const int i = summary_mon();
+	if (i < 0) return;
+	const LR3DSTeamMon* m = &team[i];
+	if (field == LR3DS_FIELD_SUMMARY) {
+		/* over the experience box (bottom left): its ability, its four moves */
+		lr3dsui_box(c, 2, 126, 196, 112, 8, 0x0E3A18, 0x6ACF5A, 2);
+		char t[64];
+		snprintf(t, sizeof t, "Talent : %s", m->ability);
+		lr3dsui_text(c, 10, 130, t, 0xFFFFFF, 0x0A200E);
+		for (int k = 0; k < 4; k++) move_row(c, m, k, 8, 148 + k * 22, 184, false, false);
+	} else {
+		/* over the stats (top right, while one move's details fill the bottom): the four, the game's cursor, the
+		   question */
+		lr3dsui_box(c, 200, 2, 198, 98, 8, 0x0E3A18, 0x6ACF5A, 2);
+		for (int k = 0; k < 4; k++) move_row(c, m, k, 207, 7 + k * 23, 184, cur == k, s->moveStep && s->movePicked == k && cur != k);
+	}
+}
+
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	const int cur = cursor_of(s->field);
@@ -656,6 +742,10 @@ static void draw_overlay(const LR3DSCanvas* c) {
 	}
 	if (s->field == LR3DS_FIELD_BAGMENU) {
 		draw_bag_menu(c, cur);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_SUMMARY || s->field == LR3DS_FIELD_SUMMOVES) {
+		draw_summary(c, s->field, cur);
 		return;
 	}
 	lr3dsui_dim(c, 92);
@@ -756,6 +846,16 @@ static void overlay_touch(double x, double y) {
 			}
 		}
 		press(0); /* (outside them: back) */
+	} else if (s->field == LR3DS_FIELD_SUMMARY) {
+		/* the moves' panel: their details (A, the game's "Capacités"); elsewhere back */
+		if (x < 198 && y >= 126) press(8);
+		else press(0);
+	} else if (s->field == LR3DS_FIELD_SUMMOVES) {
+		if (x >= 200 && y < 100) {
+			/* a move: the game's own on the touch screen */
+			const int k = (int) ((y - 5) / 23);
+			if (k >= 0 && k < 4) tap_at(260, 30 + 48 * k);
+		} else press(0);
 	} else if (s->field == LR3DS_FIELD_SAVE && !s->saving) {
 		if (inside(YES_BTN, x, y)) tap_at(257, 66), s->pressedSince |= 1u << 8, s->saving = true;
 		else if (inside(NO_BTN, x, y)) tap_at(257, 95);
