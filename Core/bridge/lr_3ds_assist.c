@@ -766,8 +766,31 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	return b.len;
 }
 
-/* Abilities' French names: Gen 3-5's from pkcore (pk_ndsdata_gen.c), Gen 6 and 7's (165-233, Poképédia's list) here */
-extern const char* const pk_nds_ability_names[165];
+/* Abilities' French names: Gen 3-5's (pkcore's pk_ndsdata_gen.c, copied: the bridge builds without pkcore on Windows),
+   Gen 6 and 7's (165-233, Poképédia's list) */
+static const char* const ABILITY_GEN35[165] = {
+	"-", "Puanteur", "Crachin", "Turbo", "Armurbaston", "Fermeté", "Moiteur", "Échauffement",
+	"Voile Sable", "Statik", "Absorbe-Volt", "Absorbe-Eau", "Benêt", "Ciel Gris", "Œil Composé", "Insomnia",
+	"Homochromie", "Vaccin", "Torche", "Écran Poudre", "Tempo Perso", "Ventouse", "Intimidation", "Marque Ombre",
+	"Peau Dure", "Garde Mystik", "Lévitation", "Pose Spore", "Synchro", "Corps Sain", "Médic Nature", "Paratonnerre",
+	"Sérénité", "Glissade", "Chlorophylle", "Luminescence", "Calque", "Coloforce", "Point Poison", "Attention",
+	"Armumagma", "Ignifu-Voile", "Magnépiège", "Anti-Bruit", "Cuvette", "Sable Volant", "Pression", "Isograisse",
+	"Matinal", "Corps Ardent", "Fuite", "Regard Vif", "Hyper Cutter", "Ramassage", "Absentéisme", "Agitation",
+	"Joli Sourire", "Plus", "Moins", "Météo", "Glu", "Mue", "Cran", "Écaille Spéciale",
+	"Suintement", "Engrais", "Brasier", "Torrent", "Essaim", "Tête de Roc", "Sécheresse", "Piège Sable",
+	"Esprit Vital", "Écran Fumée", "Force Pure", "Coque Armure", "Air Lock", "Pieds Confus", "Motorisé", "Rivalité",
+	"Impassible", "Rideau Neige", "Gloutonnerie", "Colérique", "Délestage", "Ignifugé", "Simple", "Peau Sèche",
+	"Télécharge", "Poing de Fer", "Soin Poison", "Adaptabilité", "Multi-Coups", "Hydratation", "Force Soleil", "Pied Véloce",
+	"Normalise", "Sniper", "Garde Magik", "Annule Garde", "Frein", "Technicien", "Feuille Garde", "Maladresse",
+	"Brise Moule", "Chanceux", "Boom Final", "Anticipation", "Prédiction", "Inconscient", "Lentiteintée", "Filtre",
+	"Début Calme", "Querelleur", "Lavabo", "Corps Gel", "Solide Roc", "Alerte Neige", "Cherche Miel", "Fouille",
+	"Téméraire", "Multi-Type", "Don Floral", "Mauvais Rêve", "Pickpocket", "Sans Limite", "Contestation", "Tension",
+	"Acharné", "Défaitiste", "Corps Maudit", "Cœur Soin", "Garde-Ami", "Armurouillée", "Heavy Metal", "Light Metal",
+	"Multiécaille", "Rage Poison", "Rage Brûlure", "Récolte", "Télépathe", "Lunatique", "Envelocape", "Toxitouche",
+	"Régé-Force", "Cœur de Coq", "Baigne Sable", "Peau Miracle", "Analyste", "Illusion", "Imposteur", "Infiltration",
+	"Momie", "Impudence", "Cœur Noble", "Phobique", "Miroir Magik", "Herbivore", "Farceur", "Force Sable",
+	"Épine de Fer", "Mode Transe", "Victorieux", "Turbo Brasier", "Téra-Voltage",
+};
 static const char* const ABILITY_GEN67[69] = {"Aroma-Voile", "Flora-Voile", "Bajoues", "Protéen", "Toison Épaisse", "Magicien",
 	"Pare-Balles", "Battant", "Prognathe", "Peau Gelée", "Gluco-Voile", "Déclic Tactique", "Ailes Bourrasque", "Méga Blaster",
 	"Toison Herbue", "Symbiose", "Griffe Dure", "Peau Féérique", "Poisseux", "Peau Céleste", "Amour Filial", "Aura Ténébreuse",
@@ -779,7 +802,7 @@ static const char* const ABILITY_GEN67[69] = {"Aroma-Voile", "Flora-Voile", "Baj
 	"Créa-Élec", "Créa-Psy", "Créa-Brume", "Créa-Herbe", "Métallo-Garde", "Spectro-Bouclier", "Prisme-Armure", "Cérébro-Force"};
 
 static const char* ability_name(int a) {
-	if (a > 0 && a < 165) return pk_nds_ability_names[a];
+	if (a > 0 && a < 165) return ABILITY_GEN35[a];
 	if (a >= 165 && a < 165 + 69) return ABILITY_GEN67[a - 165];
 	return "";
 }
