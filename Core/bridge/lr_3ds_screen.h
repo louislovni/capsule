@@ -4,11 +4,16 @@
  *
  * On one screen the picture is always the top screen's size (400x240 x the scale). The bottom screen comes as a window
  * over it, the top one dimmed round it, when the game needs it: a battle's team / bag screens that the apps' panel
- * isn't driving, X in Sun / Moon / Ultra (their menu is on the touch screen), or L3. A tap on the dimmed sides or L3
- * closes it; one opened for a battle's screen closes by itself when that screen goes. */
+ * isn't driving, a menu screen of Ultra Sun / Ultra Moon that Capsule doesn't draw yet, or L3. A tap on the dimmed sides
+ * or L3 closes it; one the bridge opened closes by itself when its screen goes.
+ *
+ * Ultra Sun / Ultra Moon's own menus are Capsule's instead, drawn over the top screen (the touch screen never shown):
+ * the X menu and the save window so far, the game's cursor followed, the game driven by its buttons (they work there)
+ * or by taps on the hidden touch screen. */
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* The menu on the bottom screen, from its colours: none, a battle's (Attack / Bag / Run / Pokémon), its moves, the
@@ -17,6 +22,9 @@ enum {
 	LR3DS_MENU_NONE, LR3DS_MENU_BATTLE, LR3DS_MENU_MOVES, LR3DS_MENU_BAG, LR3DS_MENU_ITEMS, LR3DS_MENU_ITEM,
 	LR3DS_MENU_TEAM, LR3DS_MENU_MON, LR3DS_MENU_PICK /* (Sun / Moon / Ultra: the team for an item) */
 };
+
+/* Ultra Sun / Ultra Moon's screens on the touch screen that Capsule draws itself: none, the X menu, the save window */
+enum { LR3DS_FIELD_NONE, LR3DS_FIELD_XMENU, LR3DS_FIELD_SAVE };
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
    LR3DS_ACT_SWITCH + 0-5 that creature in, LR3DS_ACT_ITEM + pocket (0 HP/PP, 1 balls, 2 status, 3 battle) << 12 +
@@ -28,7 +36,8 @@ enum {
 typedef struct {
 	bool single;     /* one screen */
 	bool bottom;     /* the bottom screen's window open */
-	bool autoOpen;   /* opened for a battle's screen: closed when it goes */
+	bool autoOpen;   /* opened by the bridge: closed when its screen goes */
+	int autoWhy;     /* (1: a battle's screen, 2: a menu screen Capsule doesn't draw) */
 	int fade;        /* the window coming in / going out: 0 (none) .. LR3DS_FADE (all there) */
 	bool closing;    /* (going out) */
 	int menu;        /* LR3DS_MENU_* (of the last frame) */
@@ -43,6 +52,16 @@ typedef struct {
 	int failFrames, failMenu;    /* an action given up (shown 3 s): the menu it was on */      /* a press going on (4 down, 4 up); how many made on this screen */
 	int tapX, tapY;  /* a tap going on (the bottom screen's pixels), tapFrames left of it */
 	int tapFrames;
+	/* Ultra Sun / Ultra Moon's menus (lr_3ds_screen.c's "Capsule's menus") */
+	uint32_t title;              /* the game's title id's low word (0x1B5000 Ultra Sun) */
+	const uint8_t* ram;          /* its FCRAM (the bridge's, each frame), ramSize bytes */
+	size_t ramSize;
+	int field;                   /* LR3DS_FIELD_*: of the last frame */
+	int lastField;               /* the last one seen (not NONE) */
+	bool menuFlow;               /* in the game's menus (from the X menu until back on the map) */
+	unsigned pressedSince;       /* the buttons pressed since lastField was seen */
+	int unknownFrames;           /* frames in the menus on a screen Capsule doesn't draw */
+	bool saving;                 /* the save started (Oui): "Sauvegarde en cours" until it's done */
 } LR3DSScreen;
 
 extern LR3DSScreen lr3ds_screen;
@@ -50,6 +69,9 @@ extern LR3DSScreen lr3ds_screen;
 extern void (*lr3ds_log)(const char* fmt, ...);
 /* An action given up: the picture it was on, for the journal's reader (the bridge writes it beside the journal) */
 extern void (*lr3ds_dump)(const uint8_t* rgba, unsigned width, unsigned height);
+
+/* Ultra Sun / Ultra Moon: Capsule's menu over the top screen now (the touch screen hidden) */
+bool lr3ds_screen_overlay(void);
 
 /* The picture's scale (1-3: both screens, 400k x 480k), 0: not one of the 3DS core's */
 int lr3ds_screen_scale(unsigned width, unsigned height);

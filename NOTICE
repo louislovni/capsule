@@ -120,3 +120,8 @@ Wrangler  -  https://github.com/cloudflare/workers-sdk
 The co-op link (Core/coop) speaks PokeDaisy's co-op protocol (its Android
 app's CoopNoise, CoopChannel, CoopWire, CoopTicket, CoopPairing and
 CoopLinkImpl), so Capsule and PokeDaisy devices pair and play together.
+
+Pixel Operator  -  https://notabug.org/HarvettFox96/ttf-pixeloperator
+  The font of Capsule's menus over a 3DS game's top screen (Core/bridge/lr_3ds_ui.c), as
+  the engine's 1-bit bitmap of it (Engine/ui/pd_font_gen.c). By Jayvee Enaguas. CC0 1.0
+  (public domain).

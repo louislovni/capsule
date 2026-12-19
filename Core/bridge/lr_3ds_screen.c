@@ -1,6 +1,7 @@
 /* lr_3ds_screen.h: one screen at a time, and a battle's menu driven from the top screen (see the header).
  * Places and colours: Pokémon X / Y's bottom screen (320x240), as Capsule for Windows shows it. */
 #include "lr_3ds_screen.h"
+#include "lr_3ds_ui.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -203,6 +204,7 @@ void lr3ds_screen_open(bool open, bool automatic) {
 	if (open) {
 		if (!s->bottom || s->closing) LOG("one screen: the touch screen's window opens (%s)", automatic ? "auto" : "asked");
 		s->bottom = true, s->closing = false, s->autoOpen = automatic;
+		if (!automatic) s->autoWhy = 0;
 	} else if (s->bottom && !s->closing) {
 		LOG("one screen: the touch screen's window closes");
 		s->closing = true, s->autoOpen = false;
@@ -213,9 +215,8 @@ void lr3ds_screen_keys(unsigned keys, unsigned last) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	const unsigned pressed = keys & ~last;
 	if (!s->single) return;
+	lr3ds_screen.pressedSince |= pressed;
 	if (pressed & (1u << 14)) lr3ds_screen_open(!s->bottom || s->closing, false);
-	/* Sun / Moon / Ultra: X opens their menu, on the touch screen */
-	else if ((pressed & (1u << 9)) && s->gen7 && s->action < 0 && (!s->bottom || s->closing)) lr3ds_screen_open(true, false);
 }
 
 /* The window's own frames: in and out, and closed by itself after a battle's screen it was opened for */
@@ -223,17 +224,177 @@ static void window_frame(LR3DSScreen* s) {
 	if (s->bottom && !s->closing && s->fade < LR3DS_FADE) s->fade++;
 	if (s->closing && --s->fade <= 0) s->fade = 0, s->bottom = false, s->closing = false;
 	if (!s->single) return;
-	const bool battleScreen = s->menu >= LR3DS_MENU_BAG && s->menu != LR3DS_MENU_MOVES;
+	const bool battleScreen = s->menu >= LR3DS_MENU_BAG && s->menu <= LR3DS_MENU_PICK && s->menu != LR3DS_MENU_MOVES;
 	/* a battle's team / bag screen up with no panel action driving it (after a faint, or the player's own buttons) */
-	if (battleScreen && s->action < 0 && s->stable >= 3 && (!s->bottom || s->closing)) lr3ds_screen_open(true, true);
-	if (s->autoOpen && s->bottom && !s->closing && !battleScreen && s->stable >= 10) lr3ds_screen_open(false, true);
+	if (battleScreen && s->action < 0 && s->stable >= 3 && (!s->bottom || s->closing)) lr3ds_screen_open(true, true), s->autoWhy = 1;
+	if (s->autoOpen && s->autoWhy == 1 && s->bottom && !s->closing && !battleScreen && s->stable >= 10) lr3ds_screen_open(false, true);
 	/* (a panel action going on taps the screen itself: no window over the game meanwhile) */
 	if (s->action >= 0 && s->bottom && s->autoOpen && !s->closing) lr3ds_screen_open(false, true);
+}
+
+/* ---- Capsule's menus: Ultra Sun / Ultra Moon (the player's Ultra Sun, Europe, run headless: its X menu and save window,
+   their colours, their cursors in memory) ---- */
+
+static bool ultra(void) { return lr3ds_screen.gen7 && (lr3ds_screen.title == 0x1B5000 || lr3ds_screen.title == 0x1B5100); }
+
+static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
+	if (!rgba || !lr3ds_screen_scale(width, height) || !ultra()) return LR3DS_FIELD_NONE;
+#define AT(x, y) at(rgba, width, x, y)
+	if (near(AT(90, 62), 0x84FF74) && near(AT(230, 62), 0xCD0112) && near(AT(230, 122), 0x0538F3) && near(AT(230, 182), 0xAB12BC) &&
+	    near(AT(280, 224), 0x11B6FF))
+		return LR3DS_FIELD_XMENU;
+	if (near(AT(5, 5), 0x8A7B54) && near(AT(160, 5), 0x4B432C) && near(AT(5, 120), 0xDE716B) && near(AT(315, 120), 0x6B4131) &&
+	    near(AT(20, 224), 0x8C8783))
+		return LR3DS_FIELD_SAVE;
+#undef AT
+	return LR3DS_FIELD_NONE;
+}
+
+/* the game's cursor: the X menu's (0-5: Pokémon, Pokédex, Sac, Passe Dresseur, Poké Détente, Options), the save
+   window's (0 Oui, 1 Non); -1 unknown (Ultra Sun, Europe: found in its FCRAM, the same on every boot) */
+static int cursor_of(int field) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	if (!s->ram || s->title != 0x1B5000) return -1;
+	const size_t at = field == LR3DS_FIELD_XMENU ? 0x1841732 : field == LR3DS_FIELD_SAVE ? 0x1842D45 : 0;
+	if (!at || at >= s->ramSize) return -1; // (size_t)
+	const int v = s->ram[at];
+	return v <= (field == LR3DS_FIELD_XMENU ? 5 : 1) ? v : -1;
+}
+
+bool lr3ds_screen_overlay(void) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	return s->single && s->field != LR3DS_FIELD_NONE && (!s->bottom || s->closing) && s->action < 0;
+}
+
+static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, unsigned height) {
+	const int f = field_of(rgba, width, height);
+	if (f != LR3DS_FIELD_NONE) {
+		if (f == LR3DS_FIELD_SAVE && s->lastField == LR3DS_FIELD_SAVE && (s->pressedSince & (1u << 8)) && cursor_of(f) == 0)
+			s->saving = true; /* (A on Oui) */
+		if (f != LR3DS_FIELD_SAVE) s->saving = false;
+		if (f != s->lastField || !s->menuFlow) s->pressedSince = 0;
+		s->field = f, s->lastField = f, s->menuFlow = true, s->unknownFrames = 0;
+		if (f == LR3DS_FIELD_SAVE) s->pressedSince &= 1u << 8; /* (only A matters there) */
+		/* Capsule draws it: a window the bridge opened for a screen of the menus closes */
+		if (s->bottom && s->autoOpen && s->autoWhy == 2 && !s->closing) lr3ds_screen_open(false, true);
+		return;
+	}
+	s->field = LR3DS_FIELD_NONE;
+	if (!s->menuFlow) return;
+	/* a screen Capsule doesn't draw: back on the map (the save done; B / X on the X menu), or one of the menus' */
+	const bool out = s->lastField == LR3DS_FIELD_SAVE ? s->saving : (s->pressedSince & ((1u << 0) | (1u << 9))) != 0;
+	if (out) {
+		s->menuFlow = false, s->saving = false, s->lastField = LR3DS_FIELD_NONE;
+		if (s->bottom && s->autoOpen && s->autoWhy == 2) lr3ds_screen_open(false, true);
+		return;
+	}
+	if (++s->unknownFrames == 24 && (!s->bottom || s->closing) && s->action < 0)
+		lr3ds_screen_open(true, true), s->autoWhy = 2;
+	/* (the window up: back on the map from there, the touch screen's map again - not told yet: its own tap or L3) */
+}
+
+/* The X menu as Capsule's: six tiles in the game's order and colours, the save and back buttons along the bottom */
+static const struct {
+	const char* name;
+	uint32_t fill, frame;
+	int tap[2]; /* its button on the touch screen */
+} TILES[6] = {
+	{"Pokémon", 0x2DB34A, 0x16702A, {90, 47}},          {"Pokédex", 0xD8283A, 0x7E1220, {230, 47}},
+	{"Sac", 0xE8741E, 0x8C3C0A, {90, 107}},             {"Passe Dresseur", 0x2A5BE0, 0x14307E, {230, 107}},
+	{"Poké Détente", 0xD9A81C, 0x7A5A08, {90, 167}},   {"Options", 0x9A2BC0, 0x561470, {230, 167}},
+};
+#define TILE_W 156
+#define TILE_H 44
+static void tile_place(int i, int* x, int* y) {
+	*x = 200 - TILE_W - 6 + (i & 1) * (TILE_W + 12);
+	*y = 30 + (i >> 1) * (TILE_H + 10);
+}
+static const int SAVE_BTN[4] = {240, 200, 148, 30}, BACK_BTN[4] = {12, 200, 110, 30};
+static const int YES_BTN[4] = {118, 128, 164, 30}, NO_BTN[4] = {118, 164, 164, 30};
+
+/* the game's arrow, as a small one at a button's left */
+static void arrow(const LR3DSCanvas* c, int x, int y, uint32_t rgb) {
+	for (int k = 0; k < 6; k++) lr3dsui_fill(c, x + k, y - 6 + k, 2, 12 - 2 * k, rgb);
+}
+
+/* a button; on: the game's cursor on it (a ring of [ring]'s colour round it, the arrow) */
+static void button(const LR3DSCanvas* c, const int b[4], const char* key, const char* label, uint32_t fill, uint32_t frame, bool on,
+                   uint32_t ring) {
+	if (on) lr3dsui_box(c, b[0] - 3, b[1] - 3, b[2] + 6, b[3] + 6, 9, ring, ring, 0);
+	lr3dsui_box(c, b[0], b[1], b[2], b[3], 7, fill, frame, 2);
+	int x = b[0] + 10;
+	if (key) {
+		lr3dsui_box(c, x, b[1] + 7, 16, 16, 8, 0xFFFFFF, 0xFFFFFF, 0);
+		lr3dsui_text_center(c, x + 8, b[1] + 7, key, frame, LR3DSUI_NO_SHADOW);
+		x += 22;
+	}
+	if (key) lr3dsui_text(c, x, b[1] + 7, label, 0xFFFFFF, 0x202020);
+	else lr3dsui_text_center(c, b[0] + b[2] / 2, b[1] + 7, label, 0xFFFFFF, 0x202020);
+	if (on && !key) arrow(c, b[0] + 8, b[1] + b[3] / 2, 0xFFFFFF);
+}
+
+static void draw_overlay(const LR3DSCanvas* c) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	lr3dsui_dim(c, 92);
+	const int cur = cursor_of(s->field);
+	if (s->field == LR3DS_FIELD_XMENU) {
+		lr3dsui_text(c, 14, 6, "Menu", 0xFFFFFF, 0x202020);
+		for (int i = 0; i < 6; i++) {
+			int x, y;
+			tile_place(i, &x, &y);
+			const bool on = cur == i;
+			if (on) lr3dsui_box(c, x - 3, y - 3, TILE_W + 6, TILE_H + 6, 12, 0xFFFFFF, 0xFFFFFF, 0);
+			lr3dsui_box(c, x, y, TILE_W, TILE_H, 10, TILES[i].fill, TILES[i].frame, 2);
+			lr3dsui_text_center(c, x + TILE_W / 2, y + (TILE_H - LR3DSUI_LINE) / 2, TILES[i].name, 0xFFFFFF, 0x202020);
+			if (on) arrow(c, x + 8, y + TILE_H / 2, 0xFFFFFF);
+		}
+		button(c, BACK_BTN, "B", "Retour", 0x3C8FE0, 0x1A4E86, false, 0);
+		button(c, SAVE_BTN, "Y", "Sauvegarder", 0x16A6E8, 0x0B5C86, false, 0);
+	} else if (s->field == LR3DS_FIELD_SAVE) {
+		lr3dsui_box(c, 60, 60, 280, 150, 12, 0xFFFDF4, 0x5A4A2C, 3);
+		if (s->saving) {
+			lr3dsui_text_center(c, 200, 122, "Sauvegarde en cours…", 0x3A3020, LR3DSUI_NO_SHADOW);
+		} else {
+			lr3dsui_text_center(c, 200, 82, "Sauvegarder la partie ?", 0x3A3020, LR3DSUI_NO_SHADOW);
+			button(c, YES_BTN, NULL, "Oui", 0x2DB34A, 0x16702A, cur == 0, 0x3A3020);
+			button(c, NO_BTN, NULL, "Non", 0xD8283A, 0x7E1220, cur == 1, 0x3A3020);
+		}
+	}
+}
+
+static bool inside(const int b[4], double x, double y) { return x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]; }
+
+static void tap_at(int x, int y) {
+	LOG("menu: tap %d,%d (screen %d)", x, y, lr3ds_screen.field);
+	lr3ds_screen.tapX = x, lr3ds_screen.tapY = y, lr3ds_screen.tapFrames = 8;
+}
+
+/* A touch on Capsule's menu: the game's own button tapped on the hidden touch screen (or B) */
+static void overlay_touch(double x, double y) {
+	LR3DSScreen* s = &lr3ds_screen;
+	if (s->field == LR3DS_FIELD_XMENU) {
+		for (int i = 0; i < 6; i++) {
+			int tx, ty;
+			tile_place(i, &tx, &ty);
+			const int b[4] = {tx, ty, TILE_W, TILE_H};
+			if (inside(b, x, y)) {
+				tap_at(TILES[i].tap[0], TILES[i].tap[1]);
+				s->pressedSince |= 1u << 8;
+				return;
+			}
+		}
+		if (inside(SAVE_BTN, x, y)) tap_at(280, 224);
+		else if (inside(BACK_BTN, x, y)) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_SAVE && !s->saving) {
+		if (inside(YES_BTN, x, y)) tap_at(257, 66), s->pressedSince |= 1u << 8, s->saving = true;
+		else if (inside(NO_BTN, x, y)) tap_at(257, 95);
+	}
 }
 
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	LR3DSScreen* s = &lr3ds_screen;
 	s->menu = rgba ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
+	field_frame(s, rgba, width, height);
 	window_frame(s);
 	if (s->failFrames > 0) s->failFrames--;
 	s->battleAgo = s->menu != LR3DS_MENU_NONE ? 0 : s->battleAgo < 0x7FFFFFFF ? s->battleAgo + 1 : s->battleAgo;
@@ -316,13 +477,21 @@ const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned h
 	*w = 400 * k;
 	*h = 240 * k;
 	const int f = lr3ds_screen.fade;
+	const bool overlay = lr3ds_screen_overlay();
 	/* the top screen alone: the first 240 (x k) rows */
-	if (!lr3ds_screen.bottom || f <= 0) return rgba;
+	if ((!lr3ds_screen.bottom || f <= 0) && !overlay) return rgba;
 	const size_t need = (size_t) 400 * k * 240 * k * 4;
 	if (viewSize < need) {
 		uint8_t* v = realloc(view, need);
 		if (!v) return NULL;
 		view = v, viewSize = need;
+	}
+	if (overlay && (!lr3ds_screen.bottom || f <= 0)) {
+		/* Capsule's menu over the top screen */
+		memcpy(view, rgba, need);
+		const LR3DSCanvas c = {view, 400 * k, 240 * k, k};
+		draw_overlay(&c);
+		return view;
 	}
 	/* the top screen dimmed (to 30 % when all there), the bottom one over it in the middle, coming in from below */
 	const unsigned dim = 256 - (unsigned) (179 * f / LR3DS_FADE);
@@ -356,7 +525,12 @@ bool lr3ds_screen_pointer(bool appDown, int appX, int appY, int* x, int* y) {
 	static bool wasDown;
 	const bool press = appDown && !wasDown;
 	wasDown = appDown;
-	if (!s->bottom || s->closing) return false; /* (the top screen isn't one to touch) */
+	if (!s->bottom || s->closing) {
+		/* Capsule's menu: its buttons; else the top screen isn't one to touch */
+		if (press && lr3ds_screen_overlay())
+			overlay_touch((appX + 32767) / 65534.0 * 400.0, (appY + 32767) / 65534.0 * 240.0);
+		return false;
+	}
 	/* the picture shown is the top screen's size, the window in its middle (x 40-360) */
 	const double px = (appX + 32767) / 65534.0 * 400.0, py = (appY + 32767) / 65534.0 * 240.0;
 	if (px < BX || px >= BX + 320) {

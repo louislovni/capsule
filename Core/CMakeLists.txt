@@ -61,7 +61,7 @@ add_library(xdelta OBJECT
 target_include_directories(xdelta PRIVATE third_party/xz-shim third_party/xz-embedded)
 target_compile_options(xdelta PRIVATE -w)
 
-add_library(bridge OBJECT bridge/lr_bridge.c bridge/lr_gl.c bridge/lr_vk.c bridge/lr_3ds_save.c bridge/lr_3ds_assist.c bridge/lr_3ds_screen.c)
+add_library(bridge OBJECT bridge/lr_bridge.c bridge/lr_gl.c bridge/lr_vk.c bridge/lr_3ds_save.c bridge/lr_3ds_assist.c bridge/lr_3ds_screen.c bridge/lr_3ds_ui.c)
 target_include_directories(bridge PUBLIC bridge)
 target_include_directories(bridge PRIVATE third_party/vulkan/include) # (Vulkan-Headers, libretro_vulkan.h: lr_vk.c)
 target_include_directories(bridge PRIVATE "${ENGINE_DIR}/third_party/mgba/src/platform/libretro")
@@ -118,7 +118,8 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 	target_compile_definitions(test_pkpatch PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 	add_test(NAME pkpatch COMMAND test_pkpatch)
 
-	add_executable(test_3dsscreen tests/test_3dsscreen.c bridge/lr_3ds_screen.c)
+	add_executable(test_3dsscreen tests/test_3dsscreen.c bridge/lr_3ds_screen.c bridge/lr_3ds_ui.c)
+	target_link_libraries(test_3dsscreen PRIVATE m)
 	add_test(NAME 3dsscreen COMMAND test_3dsscreen)
 
 	add_executable(test_dsitems tests/test_dsitems.cpp)

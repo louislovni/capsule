@@ -60,9 +60,11 @@ Les sauvegardes se synchronisent entre les trois par le cloud de Capsule (compte
   l'écran DS, jusqu'aux bords du téléphone, avec le HUD dans les coins ; hors de la carte (menus,
   combats), les côtés restent noirs. En mode un seul écran, les commandes de combat s'affichent sous le
   combat.
-- **3DS sur un seul écran** : l'écran du haut, toujours ; l'écran tactile s'ouvre par-dessus (le jeu
-  assombri autour) quand le jeu en a besoin : un écran d'équipe ou de sac en combat, X dans Soleil / Lune /
-  Ultra, ou L3 (« Écran tactile »). Toucher les côtés sombres ou L3 le referme.
+- **3DS sur un seul écran** : l'écran du haut, toujours. Dans Ultra Soleil / Ultra Lune, les menus de l'écran
+  tactile deviennent ceux de Capsule, dessinés par-dessus l'écran du haut (le curseur du jeu suivi, aux
+  boutons ou au toucher) : le menu X et la sauvegarde pour l'instant. Pour un écran que Capsule ne dessine pas
+  encore (et les écrans d'équipe ou de sac en combat), l'écran tactile s'ouvre en fenêtre de secours par-dessus,
+  le jeu assombri autour ; L3 (« Écran tactile ») l'ouvre ou le ferme, toucher les côtés sombres aussi.
 - **PC** : touches et manette décrites dans `windows/LISEZMOI.txt`.
 
 ## État du projet

@@ -64,16 +64,10 @@ int main(void) {
 	CHECK(!lr3ds_screen.bottom && lr3ds_screen.fade == 0);
 	CHECK(lr3ds_screen_view(pic, W, H, &w, &h) == pic);
 
-	/* X: only in Sun / Moon / Ultra */
-	lr3ds_screen_keys(1u << 9, 0);
-	frames(2);
-	CHECK(!lr3ds_screen.bottom);
+	/* X no longer opens it (Ultra Sun / Ultra Moon's menus are Capsule's own, over the top screen) */
 	lr3ds_screen.gen7 = true;
 	lr3ds_screen_keys(1u << 9, 0);
 	frames(2);
-	CHECK(lr3ds_screen.bottom && !lr3ds_screen.autoOpen);
-	lr3ds_screen_keys(1u << 14, 0); /* L3 closes it */
-	frames(LR3DS_FADE + 1);
 	CHECK(!lr3ds_screen.bottom);
 	lr3ds_screen.gen7 = false;
 
