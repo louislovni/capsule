@@ -30,7 +30,8 @@ enum {
 	LR3DS_FIELD_PROMPT,  /* the same, choosing one to move (Y) or whose item to move (X) */
 	LR3DS_FIELD_MONMENU, /* one of them chosen: Résumé, Soigner, Objet, Retour */
 	LR3DS_FIELD_OBJMENU, /* its item: Utiliser/Donner, Prendre, Déplacer, Retour */
-	LR3DS_FIELD_BAG      /* the bag: a pocket's list (the pocket told by the top screen's colours) */
+	LR3DS_FIELD_BAG,     /* the bag: a pocket's list (the pocket told by the top screen's colours) */
+	LR3DS_FIELD_BAGMENU  /* an item of it chosen: Utiliser, Donner, Ajouter au Fourre-Tout, Retour (or without Utiliser) */
 };
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
@@ -74,6 +75,7 @@ typedef struct {
 	int pocket;                  /* BAG: 0 Soins, 1 Objets, 2 CT, 3 Baies, 4 Objets rares, 5 Fourre-Tout */
 	unsigned queue[24];          /* buttons Capsule presses one after another for a touch (libretro's bit numbers) */
 	int queueN, queueWait;
+	int bagMenuButtons, bagMenuCursor; /* BAGMENU: 3 or 4 buttons; the game's arrow on which (the last seen: it blinks) */
 } LR3DSScreen;
 
 extern LR3DSScreen lr3ds_screen;
