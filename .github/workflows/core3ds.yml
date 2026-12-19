@@ -92,8 +92,31 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: azahar_libretro.dll }
 
+  # Linux x86_64: not shipped, for capturing and testing a 3DS game headless (its screens, the bridge's menus)
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: capsule, sparse-checkout: .github }
+      - name: Azahar's source, with Capsule's patch (.github/azahar-capsule.patch)
+        run: |
+          git clone --filter=blob:none https://github.com/azahar-emu/azahar az
+          cd az && git checkout "$AZAHAR_COMMIT" && git submodule update --init --recursive --depth 1 --jobs 8
+          git apply ../capsule/.github/azahar-capsule.patch
+      - name: Build
+        run: |
+          sudo apt-get update -y && sudo apt-get install -y ninja-build libgl-dev libegl-dev
+          cd az
+          cmake $CORE_ARGS -DCMAKE_BUILD_TYPE=Release -G Ninja . -B build
+          cmake --build build --target citra_libretro -j $(nproc)
+          f=$(find build -name 'azahar_libretro*.so' | head -n 1)
+          strip -s "$f"
+          cp "$f" ../azahar_libretro_linux_x86_64.so
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: azahar_libretro_linux_x86_64.so }
+
   publish:
-    needs: [android, ios, windows]
+    needs: [android, ios, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
