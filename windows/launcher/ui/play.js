@@ -1227,7 +1227,7 @@ const game = (() => {
       parts.push(el("div", "bp-idle", page === "busy" ? "Capsule s'en occupe…" : "Un menu est ouvert sur l'écran du bas"));
       if (page === "open") {
         const r = [button("bp-small", "Retour au combat", () => battleAct(ACT_BACK)),
-          button("bp-small", "Voir l'écran du bas", () => { held |= 1 << 14; sendKeys(); setTimeout(() => { held &= ~(1 << 14); sendKeys(); }, 120); })];
+          button("bp-small", "Écran tactile", () => { held |= 1 << 14; sendKeys(); setTimeout(() => { held &= ~(1 << 14); sendKeys(); }, 120); })];
         rows.push(r);
         const row = el("div", "bp-row");
         row.append(...r);

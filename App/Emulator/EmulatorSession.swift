@@ -34,7 +34,7 @@ enum PadKey {
     static let r: UInt32 = 1 << 11
     static let l2: UInt32 = 1 << 12
     static let r2: UInt32 = 1 << 13
-    /// L3: a 3DS game's screen swap (on one screen)
+    /// L3: a 3DS game's touch screen window (on one screen)
     static let l3: UInt32 = 1 << 14
 }
 

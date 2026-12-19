@@ -18,7 +18,7 @@ type gameCore interface {
 	setPointer(down bool, x, y int)
 	// setAnalog: a stick (0 left: a 3DS's circle pad, 1 right: its C-stick), -32767..32767 each axis, y down
 	setAnalog(stick, x, y int)
-	// setSingleScreen: a 3DS game on one screen at a time (L3 swaps which) or both
+	// setSingleScreen: a 3DS game on one screen (the touch screen as a window over it, L3) or both
 	setSingleScreen(single bool)
 	// battleAction: a Pokémon 3DS battle, from the page's panel over the top screen: 0-3 a move, 4 bag, 5 run, 6 Pokémon
 	battleAction(action int)

@@ -1004,6 +1004,9 @@ LRCore* lr_create(const char* corePath, const char* romPath, const char* savePat
 	snprintf(dump_dir, sizeof dump_dir, "%s", core->dataDir);
 	lr3ds_dump = dump_3ds;
 	lr3ds_screen.bottom = false;
+	lr3ds_screen.closing = false;
+	lr3ds_screen.autoOpen = false;
+	lr3ds_screen.fade = 0;
 	lr3ds_screen.action = -1;
 	lr3ds_screen.tapFrames = 0;
 	/* A 3DS game: its save (one file, the apps' sync) back into Azahar's folder before it starts */
@@ -1146,9 +1149,8 @@ void lr_set_keys(LRCore* core, uint32_t keys) {
 	}
 	if (core && !core->azahar) core->lastKeys = keys;
 	if (core && core->azahar) {
-		/* one screen: L3 shows the other one (the core never sees it) */
-		if ((keys & (1u << 14)) && !(core->lastKeys & (1u << 14)) && lr3ds_screen.single)
-			lr3ds_screen.bottom = !lr3ds_screen.bottom;
+		/* one screen: L3 opens / closes the touch screen's window (the core never sees it), X in Sun / Moon / Ultra */
+		lr3ds_screen_keys(keys, core->lastKeys);
 		core->lastKeys = keys;
 		keys &= ~(1u << 14);
 	}
@@ -1160,7 +1162,7 @@ void lr_set_keys(LRCore* core, uint32_t keys) {
 void lr_set_single_screen(LRCore* core, bool single) {
 	(void) core;
 	lr3ds_screen.single = single;
-	if (!single) lr3ds_screen.bottom = false;
+	if (!single) lr3ds_screen.bottom = false, lr3ds_screen.closing = false, lr3ds_screen.fade = 0, lr3ds_screen.autoOpen = false;
 }
 
 void lr_battle_action(LRCore* core, int action) {
@@ -1224,7 +1226,7 @@ const uint8_t* lr_video_buffer(const LRCore* core) {
 
 unsigned lr_video_width(const LRCore* core) {
 	if (core && core->azahar && lr3ds_screen.single && lr3ds_screen_scale(core->width, core->height))
-		return (lr3ds_screen.bottom ? 320 : 400) * (unsigned) lr3ds_screen_scale(core->width, core->height);
+		return 400 * (unsigned) lr3ds_screen_scale(core->width, core->height);
 	return core ? core->width : 0;
 }
 

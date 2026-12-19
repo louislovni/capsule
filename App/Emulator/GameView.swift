@@ -16,7 +16,7 @@ struct GameView: View {
     @AppStorage(ScreenLook.effectsKey) private var weatherEffects = true
     @AppStorage(BattleSprites.key) private var battleSprites = true
     @AppStorage(DSWeather.key) private var dsWeather = true
-    /// A 3DS game on one screen at a time (its L3 swaps which)
+    /// A 3DS game on one screen (the touch screen as a window over it, its L3)
     @AppStorage(EmulatorSession.oneScreenKey) private var threeDSOneScreen = false
     @AppStorage(Follower.key) private var follower = true
     @AppStorage(FFSound.key) private var ffSound = true
@@ -522,7 +522,7 @@ struct GameView: View {
                 Button {
                     session.pulse(PadKey.l3)
                 } label: {
-                    Label("Changer d'écran", systemImage: "rectangle.2.swap")
+                    Label("Écran tactile", systemImage: "rectangle.on.rectangle")
                         .labelStyle(.iconOnly)
                 }
             }

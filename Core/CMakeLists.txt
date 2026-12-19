@@ -118,6 +118,9 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
 	target_compile_definitions(test_pkpatch PRIVATE TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
 	add_test(NAME pkpatch COMMAND test_pkpatch)
 
+	add_executable(test_3dsscreen tests/test_3dsscreen.c bridge/lr_3ds_screen.c)
+	add_test(NAME 3dsscreen COMMAND test_3dsscreen)
+
 	add_executable(test_dsitems tests/test_dsitems.cpp)
 	target_include_directories(test_dsitems PRIVATE ${ENGINE_DIR}/dsdata)
 	set_target_properties(test_dsitems PROPERTIES CXX_STANDARD 17)

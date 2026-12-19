@@ -520,10 +520,10 @@ class GameActivity : ComponentActivity() {
                         ListItem(headlineContent = { Text("Assistant") }, supportingContent = { Text("Équipe (IV, EV, nature, stats) et monstres de la zone") },
                             trailingContent = { Text("›", fontSize = 22.sp) }, modifier = Modifier.clickableRow { close(); assistMon = 0; assistOpen = true })
                         if (game.is3DS) {
-                            Toggle("Un seul écran", "Un écran à la fois ; « Changer d'écran » montre l'autre",
+                            Toggle("Un seul écran", "L'écran du haut ; l'écran tactile s'ouvre par-dessus quand le jeu en a besoin",
                                 settings.oneScreen3DS, true) { settings.oneScreen3DS = it; session.setSingleScreen(it); tick++ }
                             if (settings.oneScreen3DS) {
-                                ListItem(headlineContent = { Text("Changer d'écran") }, supportingContent = { Text("Le haut ou le bas") },
+                                ListItem(headlineContent = { Text("Écran tactile") }, supportingContent = { Text("L'ouvrir ou le fermer (L3) ; touche les côtés sombres pour le fermer") },
                                     modifier = Modifier.clickableRow {
                                         close()
                                         session.setKeys(padKeys or gamepadKeys or Native.KEY_L3)

@@ -21,7 +21,7 @@ object Native {
     const val KEY_R = 1 shl 11
     const val KEY_L2 = 1 shl 12 // a 3DS's ZL
     const val KEY_R2 = 1 shl 13 // a 3DS's ZR
-    const val KEY_L3 = 1 shl 14 // a 3DS game on one screen: the other one
+    const val KEY_L3 = 1 shl 14 // a 3DS game on one screen: the touch screen's window
     const val KEY_R3 = 1 shl 15 // the right stick's click: a GBA game's ZOOM OUT in EXPAND (the bridge's)
 
     @JvmStatic external fun create(core: String, rom: String, save: String, data: String, panel: String): Long
@@ -34,7 +34,7 @@ object Native {
     @JvmStatic external fun setKeys(core: Long, keys: Int)
     /** A stick (0: a 3DS's circle pad, 1: its C-stick), -32767..32767 each axis, y down. */
     @JvmStatic external fun setAnalog(core: Long, stick: Int, x: Int, y: Int)
-    /** A 3DS game on one screen at a time (KEY_L3 swaps which) or both; core 0: for the next game. */
+    /** A 3DS game on one screen (the touch screen as a window over it, KEY_L3) or both; core 0: for the next game. */
     @JvmStatic external fun setSingleScreen(core: Long, one: Boolean)
     @JvmStatic external fun setPointer(core: Long, down: Boolean, x: Int, y: Int)
     @JvmStatic external fun videoWidth(core: Long): Int

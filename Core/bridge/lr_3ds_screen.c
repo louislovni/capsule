@@ -197,9 +197,44 @@ static void frame7(LR3DSScreen* s) {
 	}
 }
 
+void lr3ds_screen_open(bool open, bool automatic) {
+	LR3DSScreen* s = &lr3ds_screen;
+	if (!s->single) open = false;
+	if (open) {
+		if (!s->bottom || s->closing) LOG("one screen: the touch screen's window opens (%s)", automatic ? "auto" : "asked");
+		s->bottom = true, s->closing = false, s->autoOpen = automatic;
+	} else if (s->bottom && !s->closing) {
+		LOG("one screen: the touch screen's window closes");
+		s->closing = true, s->autoOpen = false;
+	}
+}
+
+void lr3ds_screen_keys(unsigned keys, unsigned last) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	const unsigned pressed = keys & ~last;
+	if (!s->single) return;
+	if (pressed & (1u << 14)) lr3ds_screen_open(!s->bottom || s->closing, false);
+	/* Sun / Moon / Ultra: X opens their menu, on the touch screen */
+	else if ((pressed & (1u << 9)) && s->gen7 && s->action < 0 && (!s->bottom || s->closing)) lr3ds_screen_open(true, false);
+}
+
+/* The window's own frames: in and out, and closed by itself after a battle's screen it was opened for */
+static void window_frame(LR3DSScreen* s) {
+	if (s->bottom && !s->closing && s->fade < LR3DS_FADE) s->fade++;
+	if (s->closing && --s->fade <= 0) s->fade = 0, s->bottom = false, s->closing = false;
+	if (!s->single) return;
+	const bool battleScreen = s->menu >= LR3DS_MENU_BAG && s->menu != LR3DS_MENU_MOVES;
+	/* a battle's team / bag screen up with no panel action driving it (after a faint, or the player's own buttons) */
+	if (battleScreen && s->action < 0 && s->stable >= 3 && (!s->bottom || s->closing)) lr3ds_screen_open(true, true);
+	if (s->autoOpen && s->bottom && !s->closing && !battleScreen && s->stable >= 10) lr3ds_screen_open(false, true);
+	/* (a panel action going on taps the screen itself: no window over the game meanwhile) */
+	if (s->action >= 0 && s->bottom && s->autoOpen && !s->closing) lr3ds_screen_open(false, true);
+}
+
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	LR3DSScreen* s = &lr3ds_screen;
 	s->menu = rgba ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
+	window_frame(s);
 	if (s->failFrames > 0) s->failFrames--;
 	s->battleAgo = s->menu != LR3DS_MENU_NONE ? 0 : s->battleAgo < 0x7FFFFFFF ? s->battleAgo + 1 : s->battleAgo;
 	s->stable = s->menu == s->lastMenu ? s->stable + 1 : 0;
@@ -278,23 +313,30 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned height, unsigned* w, unsigned* h) {
 	const int k = lr3ds_screen_scale(width, height);
 	if (!lr3ds_screen.single || !rgba || !k) return NULL;
-	if (!lr3ds_screen.bottom) {
-		/* the top screen: the first 240 (x k) rows */
-		*w = 400 * k;
-		*h = 240 * k;
-		return rgba;
-	}
-	const size_t need = (size_t) 320 * k * 240 * k * 4;
+	*w = 400 * k;
+	*h = 240 * k;
+	const int f = lr3ds_screen.fade;
+	/* the top screen alone: the first 240 (x k) rows */
+	if (!lr3ds_screen.bottom || f <= 0) return rgba;
+	const size_t need = (size_t) 400 * k * 240 * k * 4;
 	if (viewSize < need) {
 		uint8_t* v = realloc(view, need);
 		if (!v) return NULL;
 		view = v, viewSize = need;
 	}
+	/* the top screen dimmed (to 30 % when all there), the bottom one over it in the middle, coming in from below */
+	const unsigned dim = 256 - (unsigned) (179 * f / LR3DS_FADE);
+	const size_t top = (size_t) 400 * k * 240 * k * 4;
+	for (size_t i = 0; i < top; i += 4) {
+		view[i] = (uint8_t) (rgba[i] * dim >> 8);
+		view[i + 1] = (uint8_t) (rgba[i + 1] * dim >> 8);
+		view[i + 2] = (uint8_t) (rgba[i + 2] * dim >> 8);
+		view[i + 3] = 255;
+	}
+	const int drop = 24 * k * (LR3DS_FADE - f) / LR3DS_FADE; /* (rows still below, coming in) */
 	const size_t row = (size_t) 320 * k * 4;
-	for (int y = 0; y < 240 * k; y++)
-		memcpy(view + (size_t) y * row, rgba + ((size_t) (BY * k + y) * width + (size_t) BX * k) * 4, row);
-	*w = 320 * k;
-	*h = 240 * k;
+	for (int y = drop; y < 240 * k; y++)
+		memcpy(view + ((size_t) y * 400 * k + (size_t) BX * k) * 4, rgba + ((size_t) (BY * k + y - drop) * width + (size_t) BX * k) * 4, row);
 	return view;
 }
 
@@ -311,10 +353,17 @@ bool lr3ds_screen_pointer(bool appDown, int appX, int appY, int* x, int* y) {
 		*x = appX, *y = appY;
 		return appDown;
 	}
-	if (!s->bottom) return false; /* (the top screen isn't one to touch) */
-	/* over the bottom screen shown alone: into its place in the whole */
-	const double fx = BX + (appX + 32767) / 65534.0 * 320.0, fy = BY + (appY + 32767) / 65534.0 * 240.0;
-	*x = (int) (fx * 65534.0 / 400.0) - 32767;
-	*y = (int) (fy * 65534.0 / 480.0) - 32767;
+	static bool wasDown;
+	const bool press = appDown && !wasDown;
+	wasDown = appDown;
+	if (!s->bottom || s->closing) return false; /* (the top screen isn't one to touch) */
+	/* the picture shown is the top screen's size, the window in its middle (x 40-360) */
+	const double px = (appX + 32767) / 65534.0 * 400.0, py = (appY + 32767) / 65534.0 * 240.0;
+	if (px < BX || px >= BX + 320) {
+		if (press) lr3ds_screen_open(false, false); /* a tap on the dimmed sides closes it */
+		return false;
+	}
+	*x = (int) (px * 65534.0 / 400.0) - 32767;
+	*y = (int) ((BY + py) * 65534.0 / 480.0) - 32767;
 	return appDown;
 }

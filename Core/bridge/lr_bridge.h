@@ -73,14 +73,15 @@ void lr_run_frame_hidden(LRCore* core, bool discardAudio, bool hideVideo);
 void lr_set_keys(LRCore* core, uint32_t keys);
 /* A stick (0: left, the 3DS's circle pad; 1: right, its C-stick), -32767..32767 each axis, y down. */
 void lr_set_analog(LRCore* core, int stick, int x, int y);
-/* A 3DS game on one screen at a time (true) or both; L3 (bit 14) swaps which one. Set before lr_create too. */
+/* A 3DS game on one screen (true): the top one, the touch screen as a window over it when the game needs it, L3 (bit
+   14) opening / closing it; or both. Set before lr_create too. */
 void lr_set_single_screen(LRCore* core, bool single);
 /* A 3DS game's 3D drawn at 1x (its own), 2x or 3x: set before lr_create */
 void lr_set_3ds_scale(int scale);
 /* A Pokémon 3DS battle, from the apps' panel over the top screen (one screen): 0-3 a move, 4 bag, 5 run, 6 Pokémon.
    The bridge taps the bottom screen for it (lr_3ds_screen.c). */
 void lr_battle_action(LRCore* core, int action);
-/* The battle's menu on the bottom screen (lr_3ds_screen.h's LR3DS_MENU_*): + 16 when the bottom screen is the one
+/* The battle's menu on the bottom screen (lr_3ds_screen.h's LR3DS_MENU_*): + 16 while the touch screen's window is
    shown, + 32 while an action of the panel's goes on, + 64 (and the menu it was on << 8) an action given up (3 s) */
 int lr_battle_menu(const LRCore* core);
 /* (diagnostics, a 3DS game on the PC: its memory and both screens next to the core log) */

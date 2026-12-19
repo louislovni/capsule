@@ -1,6 +1,11 @@
 /* lr_3ds_screen.h: a 3DS game on one screen (the bridge's: Azahar keeps drawing both, its default layout, 400x480:
  * the top screen 400x240, the bottom one 320x240 under it from x 40), and a Pokémon battle's menu driven from the
- * top one: the apps draw its moves (the assistant's JSON, "screen"), the bridge taps the bottom screen for them. */
+ * top one: the apps draw its moves (the assistant's JSON, "screen"), the bridge taps the bottom screen for them.
+ *
+ * On one screen the picture is always the top screen's size (400x240 x the scale). The bottom screen comes as a window
+ * over it, the top one dimmed round it, when the game needs it: a battle's team / bag screens that the apps' panel
+ * isn't driving, X in Sun / Moon / Ultra (their menu is on the touch screen), or L3. A tap on the dimmed sides or L3
+ * closes it; one opened for a battle's screen closes by itself when that screen goes. */
 #pragma once
 
 #include <stdbool.h>
@@ -22,7 +27,10 @@ enum {
 
 typedef struct {
 	bool single;     /* one screen */
-	bool bottom;     /* the one shown: the bottom one */
+	bool bottom;     /* the bottom screen's window open */
+	bool autoOpen;   /* opened for a battle's screen: closed when it goes */
+	int fade;        /* the window coming in / going out: 0 (none) .. LR3DS_FADE (all there) */
+	bool closing;    /* (going out) */
 	int menu;        /* LR3DS_MENU_* (of the last frame) */
 	int action;      /* a battle action going on (LR3DS_ACT_*): -1 none */
 	int step, wait;  /* its progress: frames since the last tap */
@@ -51,5 +59,10 @@ void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height);
 const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned height, unsigned* w, unsigned* h);
 /* The pointer the core gets: the app's (over the picture shown), or the bridge's taps. True: pressed. */
 bool lr3ds_screen_pointer(bool appDown, int appX, int appY, int* x, int* y);
+/* The joypad (libretro's bits) and the last frame's: L3 opens / closes the window, X opens it in Sun / Moon / Ultra */
+void lr3ds_screen_keys(unsigned keys, unsigned last);
+/* The bottom screen's window opened or closed (automatic: by the bridge, for a battle's screen) */
+void lr3ds_screen_open(bool open, bool automatic);
+#define LR3DS_FADE 6
 /* An action from the apps' battle panel (LR3DS_ACT_*) */
 void lr3ds_screen_action(int action);

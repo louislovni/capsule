@@ -30,7 +30,7 @@ struct BattlePanelView: View {
                 idle("Un menu est ouvert sur l'écran du bas")
                 HStack(spacing: 8) {
                     small("Retour au combat") { act(Self.actBack) }
-                    small("Voir l'écran du bas") { session.pulse(PadKey.l3) }
+                    small("Écran tactile") { session.pulse(PadKey.l3) }
                 }
             } else {
                 switch page {
