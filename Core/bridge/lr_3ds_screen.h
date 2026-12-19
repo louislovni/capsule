@@ -24,7 +24,13 @@ enum {
 };
 
 /* Ultra Sun / Ultra Moon's screens on the touch screen that Capsule draws itself: none, the X menu, the save window */
-enum { LR3DS_FIELD_NONE, LR3DS_FIELD_XMENU, LR3DS_FIELD_SAVE };
+enum {
+	LR3DS_FIELD_NONE, LR3DS_FIELD_XMENU, LR3DS_FIELD_SAVE,
+	LR3DS_FIELD_PARTY,   /* the POKéMON screen: the team */
+	LR3DS_FIELD_PROMPT,  /* the same, choosing one to move (Y) or whose item to move (X) */
+	LR3DS_FIELD_MONMENU, /* one of them chosen: Résumé, Soigner, Objet, Retour */
+	LR3DS_FIELD_OBJMENU  /* its item: Utiliser/Donner, Prendre, Déplacer, Retour */
+};
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
    LR3DS_ACT_SWITCH + 0-5 that creature in, LR3DS_ACT_ITEM + pocket (0 HP/PP, 1 balls, 2 status, 3 battle) << 12 +
@@ -62,6 +68,8 @@ typedef struct {
 	unsigned pressedSince;       /* the buttons pressed since lastField was seen */
 	int unknownFrames;           /* frames in the menus on a screen Capsule doesn't draw */
 	bool saving;                 /* the save started (Oui): "Sauvegarde en cours" until it's done */
+	int promptKind, promptStep;  /* PROMPT: 0 a Pokémon to move, 1 an item; 0 which, 1 where to */
+	int promptPick;              /* (the one picked: where to) */
 } LR3DSScreen;
 
 extern LR3DSScreen lr3ds_screen;

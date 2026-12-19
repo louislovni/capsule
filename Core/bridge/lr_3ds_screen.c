@@ -2,6 +2,7 @@
  * Places and colours: Pokémon X / Y's bottom screen (320x240), as Capsule for Windows shows it. */
 #include "lr_3ds_screen.h"
 #include "lr_3ds_ui.h"
+#include "lr_3ds_assist.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,9 @@ void (*lr3ds_dump)(const uint8_t* rgba, unsigned width, unsigned height);
 LR3DSScreen lr3ds_screen = {.action = -1, .battleAgo = 0x7FFFFFFF};
 
 static uint8_t* view;
+/* the team, for Ultra Sun / Ultra Moon's POKéMON screen as Capsule draws it */
+static LR3DSTeamMon team[6];
+static int teamCount;
 static size_t viewSize;
 
 /* The picture's scale: Azahar draws both screens at 1x-3x (its resolution factor: 400k x 480k); 0: not that picture */
@@ -207,6 +211,9 @@ void lr3ds_screen_open(bool open, bool automatic) {
 		if (!automatic) s->autoWhy = 0;
 	} else if (s->bottom && !s->closing) {
 		LOG("one screen: the touch screen's window closes");
+		/* the player closing the one opened for a screen of the menus: they're back on the map (an item used, a
+		   screen that leaves the menus) */
+		if (!automatic && s->autoOpen && s->autoWhy == 2) s->menuFlow = false, s->lastField = LR3DS_FIELD_NONE;
 		s->closing = true, s->autoOpen = false;
 	}
 }
@@ -246,6 +253,23 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 	if (near(AT(5, 5), 0x8A7B54) && near(AT(160, 5), 0x4B432C) && near(AT(5, 120), 0xDE716B) && near(AT(315, 120), 0x6B4131) &&
 	    near(AT(20, 224), 0x8C8783))
 		return LR3DS_FIELD_SAVE;
+	/* the POKéMON screen: its green ground and slots; the bottom bar's buttons, or a question in its place */
+	if (near(AT(5, 120), 0x1AE086) && near(AT(160, 140), 0x75DBCA) && near(AT(10, 110), 0x2EA550) && near(AT(315, 190), 0x00C98F)) {
+		if (near(AT(160, 226), 0x86C9FF) && near(AT(250, 226), 0x5AB6FF)) return LR3DS_FIELD_PARTY;
+		/* (the question's bar: past its words, which reach x 270) */
+		if (near(AT(300, 226), 0x2B2919) && near(AT(310, 226), 0x2B2919) && near(AT(200, 233), 0x343423)) return LR3DS_FIELD_PROMPT;
+	}
+	/* the same dimmed, four buttons at the right: a Pokémon's menu, or its item's (told by its first button's word:
+	   "Résumé" short, "Utiliser/Donner" long) */
+	if (near(AT(5, 120), 0x084227) && near(AT(160, 140), 0x22403B) && near(AT(10, 110), 0x0E3118) && near(AT(315, 190), 0x01B5FD)) {
+		int dark = 0;
+		for (int y = 128; y < 145; y++)
+			for (int x = 225; x < 318; x++) {
+				const uint8_t* q = AT(x, y);
+				dark += q[0] + q[1] + q[2] < 200;
+			}
+		return dark > 215 ? LR3DS_FIELD_OBJMENU : LR3DS_FIELD_MONMENU;
+	}
 #undef AT
 	return LR3DS_FIELD_NONE;
 }
@@ -255,24 +279,64 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 static int cursor_of(int field) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	if (!s->ram || s->title != 0x1B5000) return -1;
-	const size_t at = field == LR3DS_FIELD_XMENU ? 0x1841732 : field == LR3DS_FIELD_SAVE ? 0x1842D45 : 0;
-	if (!at || at >= s->ramSize) return -1; // (size_t)
+	size_t at = 0;
+	int most = 0;
+	switch (field) {
+	case LR3DS_FIELD_XMENU: at = 0x1841732, most = 5; break;
+	case LR3DS_FIELD_SAVE: at = 0x1842D45, most = 1; break;
+	case LR3DS_FIELD_PARTY: case LR3DS_FIELD_PROMPT: at = 0x46BDDF, most = 5; break;
+	case LR3DS_FIELD_MONMENU: at = 0x48CF79, most = 3; break;
+	case LR3DS_FIELD_OBJMENU: at = 0x48C699, most = 3; break;
+	}
+	if (!at || at >= s->ramSize) return -1;
 	const int v = s->ram[at];
-	return v <= (field == LR3DS_FIELD_XMENU ? 5 : 1) ? v : -1;
+	return v <= most ? v : -1;
 }
 
 bool lr3ds_screen_overlay(void) {
 	const LR3DSScreen* s = &lr3ds_screen;
-	return s->single && s->field != LR3DS_FIELD_NONE && (!s->bottom || s->closing) && s->action < 0;
+	return s->single && s->menuFlow && s->field != LR3DS_FIELD_NONE && (!s->bottom || s->closing) && s->action < 0;
 }
 
 static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, unsigned height) {
-	const int f = field_of(rgba, width, height);
+	int f = field_of(rgba, width, height);
+	/* (the X menu opens the menus; the other screens are Capsule's only from there: a battle's team screen looks like
+	   the POKéMON one) */
+	if (f != LR3DS_FIELD_XMENU && f != LR3DS_FIELD_PARTY && !s->menuFlow) f = LR3DS_FIELD_NONE;
+	/* (the POKéMON screen with its Y / X buttons isn't a battle's: it starts them too, back from a screen that ended them) */
+	/* the team, for the POKéMON screen (found once, then read as it is) */
+	if (f >= LR3DS_FIELD_PARTY || (f == LR3DS_FIELD_XMENU && !teamCount)) {
+		LR3DSTeamMon t[6];
+		const int n = s->ram ? lr3ds_team(s->ram, s->ramSize, t) : 0;
+		if (n > 0) {
+			/* in the order the POKéMON screen shows (its own copy of the team, slots 0x274 apart, moved at once when
+			   the player swaps two; the game's own record of the team only later): matched by who they are */
+			LR3DSTeamMon o[6];
+			int k = 0;
+			if (s->title == 0x1B5000 && 0x47E6A0 + 6 * 0x274 <= s->ramSize)
+				for (int i = 0; i < n; i++) {
+					const uint8_t* q = s->ram + 0x47E6A0 + (size_t) i * 0x274;
+					const uint32_t ec = q[0] | q[1] << 8 | q[2] << 16 | (uint32_t) q[3] << 24;
+					for (int j = 0; j < n; j++)
+						if (t[j].ec == ec) o[k++] = t[j];
+				}
+			if (k == n) memcpy(t, o, sizeof o);
+			memcpy(team, t, sizeof t), teamCount = n;
+		}
+	}
 	if (f != LR3DS_FIELD_NONE) {
 		if (f == LR3DS_FIELD_SAVE && s->lastField == LR3DS_FIELD_SAVE && (s->pressedSince & (1u << 8)) && cursor_of(f) == 0)
 			s->saving = true; /* (A on Oui) */
 		if (f != LR3DS_FIELD_SAVE) s->saving = false;
-		if (f != s->lastField || !s->menuFlow) s->pressedSince = 0;
+		if (f == LR3DS_FIELD_PROMPT && s->lastField == LR3DS_FIELD_PARTY) /* (Y: a Pokémon to move; X: an item) */
+			s->promptKind = (s->pressedSince & (1u << 9)) ? 1 : 0, s->promptStep = 0;
+		/* A in it: which one is picked (then where to), and back (the move made); B back a step */
+		if (f == LR3DS_FIELD_PROMPT && s->lastField == LR3DS_FIELD_PROMPT && (s->pressedSince & (1u << 8))) {
+			s->promptStep ^= 1;
+			if (s->promptStep) s->promptPick = cursor_of(LR3DS_FIELD_PROMPT);
+		} else if (f == LR3DS_FIELD_PROMPT && s->lastField == LR3DS_FIELD_PROMPT && (s->pressedSince & 1u) && s->promptStep)
+			s->promptStep = 0;
+		if (f != s->lastField || !s->menuFlow || (f == LR3DS_FIELD_PROMPT && (s->pressedSince & ((1u << 8) | 1u)))) s->pressedSince = 0;
 		s->field = f, s->lastField = f, s->menuFlow = true, s->unknownFrames = 0;
 		if (f == LR3DS_FIELD_SAVE) s->pressedSince &= 1u << 8; /* (only A matters there) */
 		/* Capsule draws it: a window the bridge opened for a screen of the menus closes */
@@ -288,7 +352,7 @@ static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, uns
 		if (s->bottom && s->autoOpen && s->autoWhy == 2) lr3ds_screen_open(false, true);
 		return;
 	}
-	if (++s->unknownFrames == 24 && (!s->bottom || s->closing) && s->action < 0)
+	if (++s->unknownFrames == 40 && (!s->bottom || s->closing) && s->action < 0)
 		lr3ds_screen_open(true, true), s->autoWhy = 2;
 	/* (the window up: back on the map from there, the touch screen's map again - not told yet: its own tap or L3) */
 }
@@ -333,6 +397,99 @@ static void button(const LR3DSCanvas* c, const int b[4], const char* key, const 
 	if (on && !key) arrow(c, b[0] + 8, b[1] + b[3] / 2, 0xFFFFFF);
 }
 
+/* ---- the POKéMON screen ---- */
+
+/* the game's slots on the touch screen (its two columns, the right one lower), its menus' four buttons */
+static const int SLOT_TAP[6][2] = {{88, 35}, {245, 53}, {88, 95}, {245, 113}, {88, 155}, {245, 173}};
+static const int MENU_TAP[4][2] = {{264, 135}, {264, 163}, {264, 191}, {264, 219}};
+#define CARD_W 182
+#define CARD_H 50
+static void card_place(int i, int* x, int* y) {
+	*x = 12 + (i & 1) * (CARD_W + 12);
+	*y = 26 + (i >> 1) * (CARD_H + 6) + (i & 1) * 8;
+}
+static const int ORDER_BTN[4] = {128, 206, 120, 28}, ITEMS_BTN[4] = {262, 206, 126, 28}, PBACK_BTN[4] = {12, 206, 106, 28};
+static void menu_button_place(int i, int b[4]) { b[0] = 200, b[1] = 66 + i * 40, b[2] = 188, b[3] = 32; }
+
+static void mon_card_xy(const LR3DSCanvas* c, int i, int x, int y, bool on, bool picked);
+static void mon_card_at(const LR3DSCanvas* c, int i, int x, int y) { mon_card_xy(c, i, x, y, false, true); }
+static void mon_card(const LR3DSCanvas* c, int i, bool on, bool picked) {
+	int x, y;
+	card_place(i, &x, &y);
+	mon_card_xy(c, i, x, y, on, picked);
+}
+static void mon_card_xy(const LR3DSCanvas* c, int i, int x, int y, bool on, bool picked) {
+	if (i >= teamCount) {
+		lr3dsui_box(c, x, y, CARD_W, CARD_H, 10, 0x1E5A3A, 0x2E7A52, 2);
+		return;
+	}
+	const LR3DSTeamMon* m = &team[i];
+	if (on) lr3dsui_box(c, x - 3, y - 3, CARD_W + 6, CARD_H + 6, 12, 0xFFFFFF, 0xFFFFFF, 0);
+	const bool out = m->maxHp && !m->hp;
+	lr3dsui_box(c, x, y, CARD_W, CARD_H, 10, picked ? 0xD8A820 : out ? 0x8A5A5A : 0x2FBF70, picked ? 0x7A5A08 : 0x14603A, 2);
+	const int tx = x + (on ? 20 : 10);
+	const int w = lr3dsui_text(c, tx, y + 4, m->name, 0xFFFFFF, 0x1A3020);
+	if (!m->egg && m->gender < 2) lr3dsui_text(c, tx + w + 4, y + 4, m->gender ? "♀" : "♂", m->gender ? 0xFF8AAA : 0x9AC8FF, 0x1A3020);
+	if (!m->egg) {
+		char lv[16];
+		snprintf(lv, sizeof lv, "N.%d", m->level);
+		lr3dsui_text(c, x + CARD_W - 10 - lr3dsui_text_width(lv), y + 4, lv, 0xFFFFFF, 0x1A3020);
+		/* its HP: the bar, the numbers */
+		const int bw = 92, bx = x + 10, by = y + 30;
+		lr3dsui_fill(c, bx - 1, by - 1, bw + 2, 8, 0x203828);
+		const int fillw = m->maxHp ? bw * m->hp / m->maxHp : 0;
+		const uint32_t col = m->hp * 2 > m->maxHp ? 0x48E070 : m->hp * 5 > m->maxHp ? 0xF0C828 : 0xF04830;
+		lr3dsui_fill(c, bx, by, fillw, 6, col);
+		char hp[24];
+		snprintf(hp, sizeof hp, "%d/%d", m->hp, m->maxHp);
+		lr3dsui_text(c, x + CARD_W - 10 - lr3dsui_text_width(hp), y + 26, hp, 0xFFFFFF, 0x1A3020);
+		if (m->status[0]) {
+			lr3dsui_box(c, bx + bw + 6, y + 28, 30, 11, 3, 0xC04040, 0xC04040, 0);
+		}
+	}
+	if (on) arrow(c, x + 9, y + 12, 0xFFFFFF);
+}
+
+static void draw_party(const LR3DSCanvas* c, int field, int cur) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	lr3dsui_text(c, 14, 4, "Pokémon", 0xFFFFFF, 0x202020);
+	const bool menu = field == LR3DS_FIELD_MONMENU || field == LR3DS_FIELD_OBJMENU;
+	const int sel = menu ? (s->ram && s->title == 0x1B5000 && s->ram[0x46BDDF] <= 5 ? s->ram[0x46BDDF] : -1) : cur;
+	if (!menu)
+		for (int i = 0; i < 6; i++)
+			mon_card(c, i, cur == i, field == LR3DS_FIELD_PROMPT && s->promptStep && s->promptPick == i && cur != i);
+
+	if (field == LR3DS_FIELD_PARTY) {
+		button(c, PBACK_BTN, "B", "Retour", 0x3C8FE0, 0x1A4E86, false, 0);
+		button(c, ORDER_BTN, "Y", "Ordre", 0x2A9AD8, 0x145478, false, 0);
+		button(c, ITEMS_BTN, "X", "Objets", 0x2A9AD8, 0x145478, false, 0);
+	} else if (field == LR3DS_FIELD_PROMPT) {
+		lr3dsui_box(c, 12, 206, 376, 28, 7, 0x2A2618, 0x6A6040, 2);
+		static const char* const Q[2][2] = {{"Quel Pokémon voulez-vous déplacer ?", "Où doit-il aller ?"},
+		                                    {"Quel objet voulez-vous déplacer ?", "À quel Pokémon le donner ?"}};
+		lr3dsui_text(c, 24, 212, Q[s->promptKind & 1][s->promptStep & 1], 0xFFFFFF, LR3DSUI_NO_SHADOW);
+	}
+	if (menu) {
+		/* the chosen one's menu: its card, four buttons at the right */
+		static const char* const L[2][4] = {{"Résumé", "Soigner", "Objet", "Retour"}, {"Utiliser / Donner", "Prendre", "Déplacer", "Retour"}};
+		const int k = field == LR3DS_FIELD_OBJMENU;
+		if (sel >= 0 && sel < teamCount) {
+			char t[80];
+			snprintf(t, sizeof t, k ? "L'objet de %s :" : "%s", team[sel].name);
+			lr3dsui_box(c, 12, 26, 376, 28, 7, 0x2A2618, 0x6A6040, 2);
+			const int w = lr3dsui_text(c, 24, 32, t, 0xFFFFFF, LR3DSUI_NO_SHADOW);
+			if (k) lr3dsui_text(c, 24 + w + 8, 32, team[sel].item[0] ? team[sel].item : "aucun", 0xF4D23C, LR3DSUI_NO_SHADOW);
+			/* its card under it, at the left */
+			mon_card_at(c, sel, 12, 70);
+		}
+		for (int i = 0; i < 4; i++) {
+			int b[4];
+			menu_button_place(i, b);
+			button(c, b, NULL, L[k][i], i == 3 ? 0x3C8FE0 : 0x2A9AD8, i == 3 ? 0x1A4E86 : 0x145478, cur == i, 0xFFFFFF);
+		}
+	}
+}
+
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	lr3dsui_dim(c, 92);
@@ -350,6 +507,8 @@ static void draw_overlay(const LR3DSCanvas* c) {
 		}
 		button(c, BACK_BTN, "B", "Retour", 0x3C8FE0, 0x1A4E86, false, 0);
 		button(c, SAVE_BTN, "Y", "Sauvegarder", 0x16A6E8, 0x0B5C86, false, 0);
+	} else if (s->field >= LR3DS_FIELD_PARTY) {
+		draw_party(c, s->field, cur);
 	} else if (s->field == LR3DS_FIELD_SAVE) {
 		lr3dsui_box(c, 60, 60, 280, 150, 12, 0xFFFDF4, 0x5A4A2C, 3);
 		if (s->saving) {
@@ -385,6 +544,30 @@ static void overlay_touch(double x, double y) {
 		}
 		if (inside(SAVE_BTN, x, y)) tap_at(280, 224);
 		else if (inside(BACK_BTN, x, y)) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_PARTY || s->field == LR3DS_FIELD_PROMPT) {
+		for (int i = 0; i < teamCount; i++) {
+			int cx, cy;
+			card_place(i, &cx, &cy);
+			const int b[4] = {cx, cy, CARD_W, CARD_H};
+			if (inside(b, x, y)) {
+				tap_at(SLOT_TAP[i][0], SLOT_TAP[i][1]);
+				s->pressedSince |= 1u << 8;
+				return;
+			}
+		}
+		if (s->field == LR3DS_FIELD_PARTY && inside(ORDER_BTN, x, y)) press(1), s->pressedSince |= 1u << 1;
+		else if (s->field == LR3DS_FIELD_PARTY && inside(ITEMS_BTN, x, y)) press(9), s->pressedSince |= 1u << 9;
+		else if (y >= 200) press(0); /* (Retour, or the question's bar: back) */
+	} else if (s->field == LR3DS_FIELD_MONMENU || s->field == LR3DS_FIELD_OBJMENU) {
+		for (int i = 0; i < 4; i++) {
+			int b[4];
+			menu_button_place(i, b);
+			if (inside(b, x, y)) {
+				tap_at(MENU_TAP[i][0], MENU_TAP[i][1]);
+				return;
+			}
+		}
+		press(0); /* (outside them: back) */
 	} else if (s->field == LR3DS_FIELD_SAVE && !s->saving) {
 		if (inside(YES_BTN, x, y)) tap_at(257, 66), s->pressedSince |= 1u << 8, s->saving = true;
 		else if (inside(NO_BTN, x, y)) tap_at(257, 95);
@@ -393,8 +576,9 @@ static void overlay_touch(double x, double y) {
 
 void lr3ds_screen_frame(const uint8_t* rgba, unsigned width, unsigned height) {
 	LR3DSScreen* s = &lr3ds_screen;
-	s->menu = rgba ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
 	field_frame(s, rgba, width, height);
+	/* (no battle in the game's menus: their POKéMON screen isn't a battle's team screen) */
+	s->menu = rgba && !s->menuFlow ? menu_of(rgba, width, height) : LR3DS_MENU_NONE;
 	window_frame(s);
 	if (s->failFrames > 0) s->failFrames--;
 	s->battleAgo = s->menu != LR3DS_MENU_NONE ? 0 : s->battleAgo < 0x7FFFFFFF ? s->battleAgo + 1 : s->battleAgo;

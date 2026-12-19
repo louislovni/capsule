@@ -62,7 +62,8 @@ Les sauvegardes se synchronisent entre les trois par le cloud de Capsule (compte
   combat.
 - **3DS sur un seul écran** : l'écran du haut, toujours. Dans Ultra Soleil / Ultra Lune, les menus de l'écran
   tactile deviennent ceux de Capsule, dessinés par-dessus l'écran du haut (le curseur du jeu suivi, aux
-  boutons ou au toucher) : le menu X et la sauvegarde pour l'instant. Pour un écran que Capsule ne dessine pas
+  boutons ou au toucher) : le menu X, la sauvegarde et l'écran Pokémon (l'équipe et ses PV, l'ordre, le menu
+  d'un Pokémon, celui de son objet) pour l'instant. Pour un écran que Capsule ne dessine pas
   encore (et les écrans d'équipe ou de sac en combat), l'écran tactile s'ouvre en fenêtre de secours par-dessus,
   le jeu assombri autour ; L3 (« Écran tactile ») l'ouvre ou le ferme, toucher les côtés sombres aussi.
 - **PC** : touches et manette décrites dans `windows/LISEZMOI.txt`.

@@ -764,3 +764,29 @@ int lr3ds_assist(const uint8_t* ram, size_t ramSize, const char* userDir, uint64
 	raw(&b, ",\"wild\":[],\"items\":[],\"itemsLeft\":0,\"missing\":0}");
 	return b.len;
 }
+
+int lr3ds_team(const uint8_t* ram, size_t ramSize, LR3DSTeamMon out[6]) {
+	static uint8_t team[6][PARTY_SIZE];
+	const int n = team_in_memory(ram, ramSize, team);
+	for (int i = 0; i < n; i++) {
+		const uint8_t* m = team[i];
+		LR3DSTeamMon* o = &out[i];
+		memset(o, 0, sizeof *o);
+		o->species = u16(m + 0x08);
+		o->ec = u32(m);
+		o->level = m[0xEC], o->hp = u16(m + 0xF0), o->maxHp = u16(m + 0xF2);
+		o->gender = (m[0x1D] >> 1) & 3;
+		o->egg = (u32(m + 0x74) >> 30) & 1;
+		const uint32_t pid = u32(m + 0x18);
+		o->shiny = (u16(m + 0x0C) ^ u16(m + 0x0E) ^ (pid >> 16) ^ (pid & 0xFFFF)) < 16;
+		nickname(m + 0x40, o->name, sizeof o->name);
+		if (o->egg) snprintf(o->name, sizeof o->name, "Œuf");
+		else if (!o->name[0] && o->species < LR3DS_SPECIES) snprintf(o->name, sizeof o->name, "%s", LR3DS_SPECIES_FR[o->species]);
+		const char* item = u16(m + 0x0A) ? item_name(u16(m + 0x0A)) : NULL;
+		if (item) snprintf(o->item, sizeof o->item, "%s", item);
+		const uint32_t st = u32(m + 0xE8);
+		snprintf(o->status, sizeof o->status, "%s", (st & 7) ? "SOM" : (st & 0x20) ? "GEL" : (st & 0x10) ? "BRU" : (st & 0x40) ? "PAR"
+		                                          : (st & 0x80) ? "PSN" : (st & 0x08) ? "PSN" : "");
+	}
+	return n;
+}
