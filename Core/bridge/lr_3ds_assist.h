@@ -19,3 +19,11 @@ typedef struct {
 } LR3DSTeamMon;
 /* The team from the game's memory (searched a slice a call, then kept): how many, 0 not found yet */
 int lr3ds_team(const uint8_t* ram, size_t ramSize, LR3DSTeamMon out[6]);
+
+/* Ultra Sun / Ultra Moon's bag as its screen lists a pocket (in its order on the screen: 0 Soins, 1 Objets, 2 CT,
+   3 Baies, 4 Objets rares, 5 Fourre-Tout): each item's name and count; how many, -1 the bag not found yet */
+typedef struct {
+	int item, count;
+	char name[40];
+} LR3DSBagItem;
+int lr3ds_bag_pocket(const uint8_t* ram, size_t ramSize, uint32_t title, int pocket, LR3DSBagItem* out, int max);

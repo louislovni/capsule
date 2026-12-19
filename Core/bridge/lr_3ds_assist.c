@@ -569,7 +569,8 @@ static const uint8_t* bagBase;
 static bool entry_ok(uint32_t e) {
 	const unsigned item = ent_item(e), count = ent_count(e);
 	if (bagPacked && e && ((e >> 31) || ((e >> 20) & 0x3FF) > 430)) return false;
-	return e == 0 || (item >= 1 && item <= (bagPacked ? 959u : 775u) && count >= 1 && count <= 999);
+	/* (Sun / Moon / Ultra keep no count for a key item: 0) */
+	return e == 0 || (item >= 1 && item <= (bagPacked ? 959u : 775u) && (count >= 1 || bagPacked) && count <= 999);
 }
 
 /* What each pouch holds (the Gen 6 games' indexes) */
@@ -582,8 +583,8 @@ static bool in_pouch(int pouch, uint32_t e) {
 	const unsigned item = ent_item(e), count = ent_count(e);
 	switch (pouch) {
 	case 0: return !tm_item(item) && !berry_item(item);
-	case 1: return count == 1 && !tm_item(item) && !berry_item(item) && !med_item(item);
-	case 2: return count == 1 && tm_item(item);
+	case 1: return count <= 1 && !tm_item(item) && !berry_item(item) && !med_item(item);
+	case 2: return count <= 1 && tm_item(item);
 	case 3: return med_item(item);
 	default: return berry_item(item);
 	}
@@ -787,6 +788,42 @@ int lr3ds_team(const uint8_t* ram, size_t ramSize, LR3DSTeamMon out[6]) {
 		const uint32_t st = u32(m + 0xE8);
 		snprintf(o->status, sizeof o->status, "%s", (st & 7) ? "SOM" : (st & 0x20) ? "GEL" : (st & 0x10) ? "BRU" : (st & 0x40) ? "PAR"
 		                                          : (st & 0x80) ? "PSN" : (st & 0x08) ? "PSN" : "");
+	}
+	return n;
+}
+
+int lr3ds_bag_pocket(const uint8_t* ram, size_t ramSize, uint32_t title, int pocket, LR3DSBagItem* out, int max) {
+	const bool ultra = title == 0x1B5000 || title == 0x1B5100;
+	const int(*layout)[2] = ultra ? BAG_USUM : BAG_SM;
+	if (layout != bagPouch) bagPouch = layout, bagPacked = true, bagAt = -1, bagScan = 0;
+	const uint8_t* bag = bag_in_memory(ram, ramSize);
+	if (!bag) return -1;
+	/* the screen's pockets as the save's pouches: medicine, items, TMs, berries, key items */
+	static const int POUCH[5] = {3, 0, 2, 4, 1};
+	int n = 0;
+	if (pocket >= 0 && pocket < 5) {
+		const int pouch = POUCH[pocket];
+		for (int i = 0; i < bagPouch[pouch][1] && n < max; i++) {
+			const uint32_t e = u32(bag + bagPouch[pouch][0] + 4 * i);
+			if (!e) break;
+			out[n].item = (int) ent_item(e), out[n].count = (int) ent_count(e);
+			const char* nm = item_name((uint16_t) out[n].item);
+			snprintf(out[n].name, sizeof out[n].name, "%s", nm ? nm : "?");
+			n++;
+		}
+	} else if (pocket == 5) {
+		/* the free space: what the player put there from every pouch, in its own order (each entry's place in it) */
+		for (int place = 1; place <= 430 && n < max; place++)
+			for (int pouch = 0; pouch < 5; pouch++)
+				for (int i = 0; i < bagPouch[pouch][1]; i++) {
+					const uint32_t e = u32(bag + bagPouch[pouch][0] + 4 * i);
+					if (!e) break;
+					if ((int) ((e >> 20) & 0x3FF) != place || n >= max) continue;
+					out[n].item = (int) ent_item(e), out[n].count = (int) ent_count(e);
+					const char* nm = item_name((uint16_t) out[n].item);
+					snprintf(out[n].name, sizeof out[n].name, "%s", nm ? nm : "?");
+					n++;
+				}
 	}
 	return n;
 }

@@ -18,6 +18,9 @@ static uint8_t* view;
 /* the team, for Ultra Sun / Ultra Moon's POKéMON screen as Capsule draws it */
 static LR3DSTeamMon team[6];
 static int teamCount;
+/* the bag's pocket shown, as the game keeps it */
+static LR3DSBagItem bagItems[64];
+static int bagCount;
 static size_t viewSize;
 
 /* The picture's scale: Azahar draws both screens at 1x-3x (its resolution factor: 400k x 480k); 0: not that picture */
@@ -270,6 +273,19 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 			}
 		return dark > 215 ? LR3DS_FIELD_OBJMENU : LR3DS_FIELD_MONMENU;
 	}
+	/* the bag: its orange stripes under the list, the back button's blue; its pocket from the top screen's colour */
+	if (near(AT(60, 208), 0xFF7429) && near(AT(200, 208), 0xFF7329) && near(AT(300, 208), 0xFF7429) && near(AT(60, 214), 0xFF772D) &&
+	    near(AT(10, 224), 0x8CCFFF)) {
+		static const uint32_t POCKET[6] = {0x3C9A2E, 0x2BA19C, 0x7C4C96, 0x155F9E, 0xB32525, 0xB34B7E};
+		const unsigned k = width / 400;
+		const uint8_t* top = rgba + ((size_t) 170 * k * width + (size_t) 60 * k) * 4;
+		for (int i = 0; i < 6; i++)
+			if (near(top, POCKET[i])) {
+				lr3ds_screen.pocket = i;
+				return LR3DS_FIELD_BAG;
+			}
+		/* (another pocket: the Z-Crystals'...) not drawn yet */
+	}
 #undef AT
 	return LR3DS_FIELD_NONE;
 }
@@ -287,6 +303,18 @@ static int cursor_of(int field) {
 	case LR3DS_FIELD_PARTY: case LR3DS_FIELD_PROMPT: at = 0x46BDDF, most = 5; break;
 	case LR3DS_FIELD_MONMENU: at = 0x48CF79, most = 3; break;
 	case LR3DS_FIELD_OBJMENU: at = 0x48C699, most = 3; break;
+	case LR3DS_FIELD_BAG: {
+		/* the item the game shows on the top screen (its index, kept twice: found the same on every boot), its place in
+		   the pocket's list */
+		static const size_t ITEM_AT[2] = {0x3799A8, 0x548};
+		for (int k = 0; k < 2; k++) {
+			if (ITEM_AT[k] + 2 > s->ramSize) continue;
+			const int item = s->ram[ITEM_AT[k]] | s->ram[ITEM_AT[k] + 1] << 8;
+			for (int i = 0; i < bagCount; i++)
+				if (bagItems[i].item == item) return i;
+		}
+		return -1;
+	}
 	}
 	if (!at || at >= s->ramSize) return -1;
 	const int v = s->ram[at];
@@ -298,12 +326,38 @@ bool lr3ds_screen_overlay(void) {
 	return s->single && s->menuFlow && s->field != LR3DS_FIELD_NONE && (!s->bottom || s->closing) && s->action < 0;
 }
 
+/* the presses queued for a touch, one at a time */
+static void queue_frame(LR3DSScreen* s) {
+	if (!s->queueN || s->keyFrames > 0 || s->tapFrames > 0) return;
+	if (s->queueWait > 0) {
+		s->queueWait--;
+		return;
+	}
+	press(s->queue[0]);
+	s->pressedSince |= 1u << s->queue[0];
+	memmove(s->queue, s->queue + 1, sizeof s->queue[0] * (size_t) --s->queueN);
+	s->queueWait = s->queue[0] == 8 ? 10 : 4;
+}
+
+static void queue_key(unsigned bit) {
+	LR3DSScreen* s = &lr3ds_screen;
+	if (s->queueN < (int) (sizeof s->queue / sizeof s->queue[0])) s->queue[s->queueN++] = bit;
+}
+
 static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, unsigned height) {
+	queue_frame(s);
 	int f = field_of(rgba, width, height);
 	/* (the X menu opens the menus; the other screens are Capsule's only from there: a battle's team screen looks like
 	   the POKéMON one) */
 	if (f != LR3DS_FIELD_XMENU && f != LR3DS_FIELD_PARTY && !s->menuFlow) f = LR3DS_FIELD_NONE;
 	/* (the POKéMON screen with its Y / X buttons isn't a battle's: it starts them too, back from a screen that ended them) */
+	/* the bag's pocket shown */
+	if (f == LR3DS_FIELD_BAG && s->ram) {
+		const int n = lr3ds_bag_pocket(s->ram, s->ramSize, s->title, s->pocket, bagItems, 64);
+		bagCount = 0;
+		for (int i = 0; i < n; i++) /* (the Sparkling Stone: in the key items, never shown) */
+			if (!(s->pocket == 4 && bagItems[i].item == 845)) bagItems[bagCount++] = bagItems[i];
+	}
 	/* the team, for the POKéMON screen (found once, then read as it is) */
 	if (f >= LR3DS_FIELD_PARTY || (f == LR3DS_FIELD_XMENU && !teamCount)) {
 		LR3DSTeamMon t[6];
@@ -490,10 +544,64 @@ static void draw_party(const LR3DSCanvas* c, int field, int cur) {
 	}
 }
 
+/* ---- the bag: the game's top screen kept (the pocket, the item chosen, its description, the money), the pocket's list
+   under it ---- */
+
+static const char* const POCKET_NAME[6] = {"Soins", "Objets", "CT", "Baies", "Objets rares", "Fourre-Tout"};
+static const uint32_t POCKET_FILL[6] = {0x2F8A28, 0x219590, 0x6C3E86, 0x14548E, 0xA02020, 0xA0406E};
+#define BAG_X 122
+#define BAG_Y 140
+#define BAG_W 270
+#define BAG_ROWS 4
+#define BAG_ROW 19
+static const int POCKET_PREV[4] = {BAG_X + 4, BAG_Y + 2, 24, 16}, POCKET_NEXT[4] = {BAG_X + BAG_W - 28, BAG_Y + 2, 24, 16};
+
+static int bag_first(int cur) {
+	int first = cur - BAG_ROWS / 2;
+	if (first > bagCount - BAG_ROWS) first = bagCount - BAG_ROWS;
+	return first < 0 ? 0 : first;
+}
+
+static void draw_bag(const LR3DSCanvas* c, int cur) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	const int p = s->pocket >= 0 && s->pocket < 6 ? s->pocket : 0;
+	lr3dsui_box(c, BAG_X, BAG_Y, BAG_W, 98, 9, 0xFFF8E8, POCKET_FILL[p], 3);
+	lr3dsui_box(c, BAG_X + 3, BAG_Y + 3, BAG_W - 6, 18, 6, POCKET_FILL[p], POCKET_FILL[p], 0);
+	lr3dsui_text_center(c, BAG_X + BAG_W / 2, BAG_Y + 4, POCKET_NAME[p], 0xFFFFFF, 0x202020);
+	/* the pockets either side: the game's LEFT / RIGHT */
+	for (int k = 0; k < 6; k++) lr3dsui_fill(c, POCKET_PREV[0] + 8 + k, BAG_Y + 12 - k, 2, 2 * k + 1, 0xFFFFFF);
+	for (int k = 0; k < 6; k++) lr3dsui_fill(c, POCKET_NEXT[0] + 14 - k, BAG_Y + 12 - k, 2, 2 * k + 1, 0xFFFFFF);
+	if (!bagCount) {
+		lr3dsui_text_center(c, BAG_X + BAG_W / 2, BAG_Y + 50, "Vide", 0x7A6A50, LR3DSUI_NO_SHADOW);
+		return;
+	}
+	const int first = bag_first(cur);
+	for (int r = 0; r < BAG_ROWS && first + r < bagCount; r++) {
+		const int i = first + r, y = BAG_Y + 24 + r * BAG_ROW;
+		const bool on = i == cur;
+		if (on) lr3dsui_box(c, BAG_X + 6, y, BAG_W - 12, BAG_ROW - 1, 5, POCKET_FILL[p], POCKET_FILL[p], 0);
+		const uint32_t ink = on ? 0xFFFFFF : 0x3A3020;
+		lr3dsui_text(c, BAG_X + 22, y + 1, bagItems[i].name, ink, LR3DSUI_NO_SHADOW);
+		if (bagItems[i].count > 0 && p != 4) {
+			char n[24];
+			snprintf(n, sizeof n, "× %d", bagItems[i].count);
+			lr3dsui_text(c, BAG_X + BAG_W - 14 - lr3dsui_text_width(n), y + 1, n, ink, LR3DSUI_NO_SHADOW);
+		}
+		if (on) arrow(c, BAG_X + 11, y + BAG_ROW / 2, 0xFFFFFF);
+	}
+	/* more above / below */
+	if (first > 0) lr3dsui_fill(c, BAG_X + BAG_W / 2 - 6, BAG_Y + 23, 12, 1, POCKET_FILL[p]);
+	if (first + BAG_ROWS < bagCount) lr3dsui_fill(c, BAG_X + BAG_W / 2 - 6, BAG_Y + 95, 12, 1, POCKET_FILL[p]);
+}
+
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
-	lr3dsui_dim(c, 92);
 	const int cur = cursor_of(s->field);
+	if (s->field == LR3DS_FIELD_BAG) {
+		draw_bag(c, cur);
+		return;
+	}
+	lr3dsui_dim(c, 92);
 	if (s->field == LR3DS_FIELD_XMENU) {
 		lr3dsui_text(c, 14, 6, "Menu", 0xFFFFFF, 0x202020);
 		for (int i = 0; i < 6; i++) {
@@ -568,6 +676,18 @@ static void overlay_touch(double x, double y) {
 			}
 		}
 		press(0); /* (outside them: back) */
+	} else if (s->field == LR3DS_FIELD_BAG) {
+		if (inside(POCKET_PREV, x, y)) queue_key(6);
+		else if (inside(POCKET_NEXT, x, y)) queue_key(7);
+		else if (y >= BAG_Y + 24 && x >= BAG_X && x < BAG_X + BAG_W) {
+			/* an item: the game's cursor taken there, then A */
+			const int cur = cursor_of(LR3DS_FIELD_BAG), row = (int) ((y - BAG_Y - 24) / BAG_ROW);
+			const int to = bag_first(cur < 0 ? 0 : cur) + row;
+			if (cur < 0 || row >= BAG_ROWS || to >= bagCount) return;
+			for (int d = cur; d < to; d++) queue_key(5);
+			for (int d = cur; d > to; d--) queue_key(4);
+			queue_key(8);
+		} else if (y < BAG_Y) press(0); /* (above the list: back) */
 	} else if (s->field == LR3DS_FIELD_SAVE && !s->saving) {
 		if (inside(YES_BTN, x, y)) tap_at(257, 66), s->pressedSince |= 1u << 8, s->saving = true;
 		else if (inside(NO_BTN, x, y)) tap_at(257, 95);
