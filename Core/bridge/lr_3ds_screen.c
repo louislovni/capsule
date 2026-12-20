@@ -341,6 +341,28 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 			return LR3DS_FIELD_DEXGRID;
 #undef TOP
 	}
+	/* the trainer card (its frame on the top screen), its photo (the help's dark box), the options (their rows) */
+	{
+		const unsigned k = width / 400;
+#define TOP(x, y) (rgba + ((size_t) (y) * k * width + (size_t) (x) * k) * 4)
+		if (near(TOP(3, 3), 0x4A9D8C) && near(TOP(396, 3), 0x50A392) && near(TOP(200, 236), 0x007B84) && near(AT(13, 224), 0x63BAFF) &&
+		    near(AT(20, 224), 0xFFFFFF))
+			return LR3DS_FIELD_CARD;
+		if (near(TOP(3, 3), 0x9CBEC2) && near(AT(10, 60), 0x2A2922) && near(AT(160, 60), 0x272A23) && near(AT(306, 82), 0x252923) &&
+		    near(AT(250, 232), 0x4FB8FF))
+			return LR3DS_FIELD_PHOTO;
+		if (near(TOP(200, 236), 0xA38B6A) && near(AT(160, 19), 0xB6F2FF) && near(AT(160, 146), 0xB6F2FF) && near(AT(10, 146), 0x00AAF6) &&
+		    near(AT(13, 224), 0x63BAFF) && near(AT(20, 224), 0xFFFFFF)) {
+			for (int r = 0; r < 5; r++) {
+				int reds = 0;
+				for (int y = 32 * r + 11; y < 32 * r + 25; y++)
+					for (int x = 0; x < 16; x++) reds += red(AT(x, y));
+				if (reds >= 8) lr3ds_screen.optCursor = r;
+			}
+			return LR3DS_FIELD_OPTIONS;
+		}
+#undef TOP
+	}
 	/* a summary: the top screen's green boxes (N° Pokédex...), the touch screen's yellow column; its moves chosen: a
 	   question's bar along the bottom (the arrow on one of the four, the last seen kept) */
 	{
@@ -400,6 +422,7 @@ static int cursor_of(int field) {
 	case LR3DS_FIELD_OBJMENU: at = 0x48C699, most = 3; break;
 	case LR3DS_FIELD_BAGMENU: return s->bagMenuCursor;
 	case LR3DS_FIELD_SUMMOVES: return s->moveCursor;
+	case LR3DS_FIELD_OPTIONS: return s->optCursor;
 	case LR3DS_FIELD_DEXPICK: at = 0x1485E54, most = s->dexRows - 1; break; /* (a u16 there, the same on every boot) */
 	case LR3DS_FIELD_DEXLIST: case LR3DS_FIELD_DEXGRID: {
 		/* (the list's place, a u16 found the same on every boot) */
@@ -873,6 +896,58 @@ static void draw_dex_grid(const LR3DSCanvas* c, int cur) {
 	}
 }
 
+/* ---- the trainer card, its photo, the options ---- */
+
+static const uint8_t* src; /* (the whole picture, for a piece of the touch screen shown as it is) */
+static unsigned srcWidth;
+
+/* a piece of the touch screen (x, y, w, h in its pixels) put at (dx, dy) */
+static void blit_bottom(const LR3DSCanvas* c, int x, int y, int w, int h, int dx, int dy) {
+	if (!src) return;
+	const int k = c->k;
+	for (int j = 0; j < h * k; j++) {
+		const int ty = dy * k + j;
+		if (ty < 0 || ty >= (int) c->h) continue;
+		memcpy(c->px + ((size_t) ty * c->w + (size_t) dx * k) * 4, src + ((size_t) ((BY + y) * k + j) * srcWidth + (size_t) (BX + x) * k) * 4,
+		       (size_t) w * k * 4);
+	}
+}
+
+/* a strip of keys along the bottom: "key label" pairs */
+static void legend(const LR3DSCanvas* c, const char* const* items, int n) {
+	int w = 0;
+	for (int i = 0; i < n; i++) w += lr3dsui_text_width(items[i]) + 16;
+	int x = 200 - w / 2;
+	lr3dsui_box(c, x - 6, 216, w + 12, 22, 8, 0x14303A, 0x8CDEF2, 2);
+	for (int i = 0; i < n; i++) {
+		lr3dsui_text(c, x + 2, 219, items[i], 0xFFFFFF, 0x202020);
+		x += lr3dsui_text_width(items[i]) + 16;
+	}
+}
+
+static const char* const OPT_NAME[5] = {"Vitesse du texte", "Animations de combat", "Style de combat", "Commandes", "Équipe / Boîte"};
+#define OPT_X 16
+#define OPT_Y 10
+#define OPT_W 368
+#define OPT_ROW 30
+static const int OPT_OK[4] = {256, OPT_Y + 5 * OPT_ROW + 8, 128, 26}, OPT_BACK[4] = {OPT_X, OPT_Y + 5 * OPT_ROW + 8, 110, 26};
+
+static void draw_options(const LR3DSCanvas* c, int cur) {
+	lr3dsui_box(c, OPT_X - 6, OPT_Y - 6, OPT_W + 12, 5 * OPT_ROW + 46, 10, 0x10305A, 0x8CDEF2, 2);
+	for (int r = 0; r < 5; r++) {
+		const int y = OPT_Y + r * OPT_ROW;
+		const bool on = cur == r;
+		if (on) lr3dsui_box(c, OPT_X - 2, y - 2, OPT_W + 4, OPT_ROW, 8, 0xFFFFFF, 0xFFFFFF, 0);
+		lr3dsui_box(c, OPT_X, y, OPT_W, OPT_ROW - 4, 7, 0x2A6AB8, 0x0A2A5A, 1);
+		lr3dsui_text(c, OPT_X + (on ? 18 : 8), y + 5, OPT_NAME[r], 0xFFFFFF, 0x0A2A5A);
+		if (on) arrow(c, OPT_X + 8, y + (OPT_ROW - 4) / 2, 0xFFFFFF);
+		/* its value as the game writes it, with its arrows (the touch screen's) */
+		blit_bottom(c, 160, 32 * r + 8, 158, 22, OPT_X + OPT_W - 162, y + 2);
+	}
+	button(c, OPT_BACK, "B", "Retour", 0x3C8FE0, 0x1A4E86, false, 0);
+	button(c, OPT_OK, "A", "OK", 0x16A6E8, 0x0B5C86, false, 0);
+}
+
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	const int cur = cursor_of(s->field);
@@ -898,6 +973,20 @@ static void draw_overlay(const LR3DSCanvas* c) {
 	}
 	if (s->field == LR3DS_FIELD_DEXGRID) {
 		draw_dex_grid(c, cur);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_CARD) {
+		static const char* const KEYS[] = {"< > Tampons", "A Aspect/Photo", "B Retour"};
+		legend(c, KEYS, 3);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_PHOTO) {
+		static const char* const KEYS[] = {"Y Zoom", "L R Pivoter", "Haut Bas", "A Photo", "B Retour"};
+		legend(c, KEYS, 5);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_OPTIONS) {
+		draw_options(c, cur);
 		return;
 	}
 	lr3dsui_dim(c, 92);
@@ -1037,6 +1126,19 @@ static void overlay_touch(double x, double y) {
 			for (int d = cur % 15; d < col; d++) queue_key(7);
 			for (int d = cur % 15; d > col; d--) queue_key(6);
 		} else if (x < DEXG_X - 6 || y > DEXG_Y + rows * DEXG_CELL + 6) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_OPTIONS) {
+		const int r = (int) ((y - OPT_Y) / OPT_ROW);
+		if (y >= OPT_Y && r < 5 && x >= OPT_X && x < OPT_X + OPT_W) {
+			/* the value's arrows (the game's), else the row */
+			const int vx = OPT_X + OPT_W - 162;
+			if (x >= vx && x < vx + 30) tap_at(166, 32 * r + 19);
+			else if (x >= vx + 128) tap_at(308, 32 * r + 19);
+			else tap_at(100, 32 * r + 19);
+		} else if (inside(OPT_OK, x, y)) tap_at(315, 226);
+		else if (inside(OPT_BACK, x, y)) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_CARD || s->field == LR3DS_FIELD_PHOTO) {
+		if (y >= 214) press(0), s->pressedSince |= 1u;
+		else if (s->field == LR3DS_FIELD_CARD) queue_key(x < 200 ? 6 : 7);
 	} else if (s->field == LR3DS_FIELD_SAVE && !s->saving) {
 		if (inside(YES_BTN, x, y)) tap_at(257, 66), s->pressedSince |= 1u << 8, s->saving = true;
 		else if (inside(NO_BTN, x, y)) tap_at(257, 95);
@@ -1143,6 +1245,7 @@ const uint8_t* lr3ds_screen_view(const uint8_t* rgba, unsigned width, unsigned h
 		/* Capsule's menu over the top screen */
 		memcpy(view, rgba, need);
 		const LR3DSCanvas c = {view, 400 * k, 240 * k, k};
+		src = rgba, srcWidth = width;
 		draw_overlay(&c);
 		return view;
 	}
