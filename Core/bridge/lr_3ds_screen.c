@@ -307,6 +307,16 @@ static int field_of_xy(const uint8_t* rgba, unsigned width) {
 		}
 		return LR3DS_FIELD_XMENU;
 	}
+	/* the Pokédex (X / Y): its pick of a dex (the Poké Ball's red over green) and its grid (cyan, the party's bar below):
+	 * the touch screen beside the top screen's page */
+	if (!oras6() && ((near(AT(5, 5), 0xBB0011) && near(AT(2, 228), 0x478F37) && near(AT(300, 228), 0x30485C)) ||
+	                 (near(AT(5, 5), 0x00EDEF) && near(AT(160, 5), 0x00ECEE) && near(AT(300, 228), 0x30485C))))
+		return LR3DS_FIELD_PANEL;
+	/* Omega Ruby / Alpha Sapphire's: its pick (the PokéNav's blue) and its list (grey bar, the red side) */
+	if (oras6() && ((near(AT(5, 5), 0x1A7ECF) && near(AT(160, 5), 0x0170CA) && near(AT(2, 228), 0x114AC7)) ||
+	                (near(AT(5, 5), 0x434845) && near(AT(160, 5), 0x434845) && near(AT(315, 120), 0xD31E19) &&
+	                 near(AT(300, 228), 0xC2B68E))))
+		return LR3DS_FIELD_PANEL;
 	if (near(AT(2, 228), LP[0]) && near(AT(30, 228), LP[1]) && near(AT(180, 228), LP[2]) && near(AT(240, 228), LP[3]) &&
 	    near(AT(300, 228), LP[4])) {
 		for (int i = 0; i < 6; i++) {
