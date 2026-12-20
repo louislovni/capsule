@@ -3608,7 +3608,8 @@ RETRO_API void retro_run(){
     pd_ds::update_fly();
     pd_ds::swallowMenuInput=menuWasOpen;
     if(pd_ds::field_free(field))
-      pk_nds_field_state(pd_ds::game,pd_ds::read32,pd_ds::write32,false) /* Capsule: WILD left the ring */;
+      // (with the player's WILD ENCOUNTERS: a plain false here put the map's rates back every free frame, so OFF did nothing)
+      pk_nds_field_state(pd_ds::game,pd_ds::read32,pd_ds::write32,pd_ds::shell.settings.wildOff?1:0);
     constexpr unsigned directions=(1u<<RETRO_DEVICE_ID_JOYPAD_UP)|(1u<<RETRO_DEVICE_ID_JOYPAD_DOWN)|
       (1u<<RETRO_DEVICE_ID_JOYPAD_LEFT)|(1u<<RETRO_DEVICE_ID_JOYPAD_RIGHT);
     pd_ds::autoRunThisFrame=pd_ds::shell.autoRun && !pd_ds::manualTouch &&
