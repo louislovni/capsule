@@ -90,7 +90,8 @@ typedef struct {
 	int queueN, queueWait;
 	int moveCursor, moveStep, movePicked;
 	int dexKind, dexRows, optCursor, askCursor;
-	bool kbdFlow; /* the menus' flow on when the keyboard came (else it ends with it) */ /* the dex open (0 Alola...), how many there are so far */    /* SUMMOVES: the game's arrow on which (the last seen); 1: where to put the one picked */
+	bool kbdFlow;
+	int pxCursor, pxButtons, pxPartySel; /* X / Y: the cursor read from the red frame, its menu's buttons, the Pokémon chosen */ /* the menus' flow on when the keyboard came (else it ends with it) */ /* the dex open (0 Alola...), how many there are so far */    /* SUMMOVES: the game's arrow on which (the last seen); 1: where to put the one picked */
 	int bagMenuButtons, bagMenuCursor; /* BAGMENU: 3 or 4 buttons; the game's arrow on which (the last seen: it blinks) */
 } LR3DSScreen;
 

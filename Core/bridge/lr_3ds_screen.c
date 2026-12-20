@@ -249,8 +249,59 @@ static void window_frame(LR3DSScreen* s) {
 
 static bool ultra(void) { return lr3ds_screen.gen7 && (lr3ds_screen.title == 0x1B5000 || lr3ds_screen.title == 0x1B5100); }
 
+/* ---- Pokémon X / Y (the player's Y, Europe, run headless): their X menu, POKéMON screen and a Pokémon's menu, the
+   cursor read from the red frame the game draws round its choice ---- */
+
+static bool xy(void) { return lr3ds_screen.title == 0x55D00 || lr3ds_screen.title == 0x55E00; }
+
+/* the red of the frame in [x0, x1) x [y0, y1) */
+static int reds_in(const uint8_t* rgba, unsigned width, int x0, int y0, int x1, int y1) {
+	int n = 0;
+	for (int y = y0; y < y1; y++)
+		for (int x = x0; x < x1; x++) n += red(at(rgba, width, x, y));
+	return n;
+}
+
+static const int XY_TILE_TAP[6][2] = {{80, 60}, {240, 60}, {80, 120}, {240, 120}, {80, 180}, {240, 180}};
+static const int XY_SLOT_TAP[6][2] = {{79, 31}, {240, 44}, {79, 94}, {240, 107}, {79, 157}, {240, 170}};
+/* a Pokémon's menu: its buttons from the bottom one (Retour) up, 30 apart */
+static int xy_menu_y(int i) { return 225 - 30 * (lr3ds_screen.pxButtons - 1 - i); }
+
+static int field_of_xy(const uint8_t* rgba, unsigned width) {
+	LR3DSScreen* s = &lr3ds_screen;
+#define AT(x, y) at(rgba, width, x, y)
+	if (near(AT(2, 228), 0x0D204B) && near(AT(150, 228), 0x0D204B) && near(AT(300, 228), 0xE3ECF4) && near(AT(240, 5), 0x0C1C43) &&
+	    near(AT(159, 100), 0xD0CAC3)) {
+		for (int i = 0; i < 6; i++) {
+			const int x = XY_TILE_TAP[i][0], y = XY_TILE_TAP[i][1];
+			if (reds_in(rgba, width, x - 78, y - 20, x + 78, y + 20) >= 40) s->pxCursor = i;
+		}
+		return LR3DS_FIELD_XMENU;
+	}
+	if (near(AT(2, 228), 0xE0E0E0) && near(AT(30, 228), 0x37383A) && near(AT(180, 228), 0xE0E0E0) && near(AT(240, 228), 0xE0E0E0) &&
+	    near(AT(300, 228), 0x30485C)) {
+		for (int i = 0; i < 6; i++) {
+			const int x = XY_SLOT_TAP[i][0], y = XY_SLOT_TAP[i][1];
+			if (reds_in(rgba, width, x - 79, y - 28, x + 79, y + 28) >= 40) s->pxCursor = i, s->pxPartySel = i;
+		}
+		return LR3DS_FIELD_PARTY;
+	}
+	if (near(AT(2, 228), 0xF2F2F2) && near(AT(180, 228), 0xF2F2F2) && near(AT(300, 225), 0x6D88B1) && near(AT(300, 195), 0xEBEDF0)) {
+		int n = 1;
+		while (n < 6 && near(AT(300, 225 - 30 * n), 0xEBEDF0)) n++;
+		s->pxButtons = n;
+		for (int i = 0; i < n; i++)
+			if (reds_in(rgba, width, 230, xy_menu_y(i) - 16, 320, xy_menu_y(i) + 16) >= 40) s->pxCursor = i;
+		return LR3DS_FIELD_MONMENU;
+	}
+#undef AT
+	return LR3DS_FIELD_NONE;
+}
+
 static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
-	if (!rgba || !lr3ds_screen_scale(width, height) || !ultra()) return LR3DS_FIELD_NONE;
+	if (!rgba || !lr3ds_screen_scale(width, height)) return LR3DS_FIELD_NONE;
+	if (xy()) return field_of_xy(rgba, width);
+	if (!ultra()) return LR3DS_FIELD_NONE;
 #define AT(x, y) at(rgba, width, x, y)
 	if (near(AT(90, 62), 0x84FF74) && near(AT(230, 62), 0xCD0112) && near(AT(230, 122), 0x0538F3) && near(AT(230, 182), 0xAB12BC) &&
 	    near(AT(280, 224), 0x11B6FF))
@@ -446,6 +497,7 @@ static int summary_mon(void) {
    window's (0 Oui, 1 Non); -1 unknown (Ultra Sun, Europe: found in its FCRAM, the same on every boot) */
 static int cursor_of(int field) {
 	const LR3DSScreen* s = &lr3ds_screen;
+	if (xy()) return field == LR3DS_FIELD_XMENU || field == LR3DS_FIELD_PARTY || field == LR3DS_FIELD_MONMENU ? s->pxCursor : -1;
 	if (!s->ram || s->title != 0x1B5000) return -1;
 	size_t at = 0;
 	int most = 0;
@@ -693,19 +745,23 @@ static void mon_card_xy(const LR3DSCanvas* c, int i, int x, int y, bool on, bool
 	if (on) arrow(c, x + 9, y + 12, 0xFFFFFF);
 }
 
+static void blit_label(const LR3DSCanvas* c, int x, int y, int w, int h, int dx, int dy);
+
 static void draw_party(const LR3DSCanvas* c, int field, int cur) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	lr3dsui_text(c, 14, 4, "Pokémon", 0xFFFFFF, 0x202020);
 	const bool menu = field == LR3DS_FIELD_MONMENU || field == LR3DS_FIELD_OBJMENU;
-	const int sel = menu ? (s->ram && s->title == 0x1B5000 && s->ram[0x46BDDF] <= 5 ? s->ram[0x46BDDF] : -1) : cur;
+	const int sel = menu ? (xy() ? s->pxPartySel : s->ram && s->title == 0x1B5000 && s->ram[0x46BDDF] <= 5 ? s->ram[0x46BDDF] : -1) : cur;
 	if (!menu)
 		for (int i = 0; i < 6; i++)
 			mon_card(c, i, cur == i, field == LR3DS_FIELD_PROMPT && s->promptStep && s->promptPick == i && cur != i);
 
 	if (field == LR3DS_FIELD_PARTY) {
 		button(c, PBACK_BTN, "B", "Retour", 0x3C8FE0, 0x1A4E86, false, 0);
-		button(c, ORDER_BTN, "Y", "Ordre", 0x2A9AD8, 0x145478, false, 0);
-		button(c, ITEMS_BTN, "X", "Objets", 0x2A9AD8, 0x145478, false, 0);
+		if (!xy()) {
+			button(c, ORDER_BTN, "Y", "Ordre", 0x2A9AD8, 0x145478, false, 0);
+			button(c, ITEMS_BTN, "X", "Objets", 0x2A9AD8, 0x145478, false, 0);
+		}
 	} else if (field == LR3DS_FIELD_PROMPT) {
 		lr3dsui_box(c, 12, 206, 376, 28, 7, 0x2A2618, 0x6A6040, 2);
 		static const char* const Q[2][2] = {{"Quel Pokémon voulez-vous déplacer ?", "Où doit-il aller ?"},
@@ -725,6 +781,17 @@ static void draw_party(const LR3DSCanvas* c, int field, int cur) {
 			/* its card under it, at the left */
 			mon_card_at(c, sel, 12, 70);
 		}
+		if (xy()) {
+			/* (its buttons as many as the game's, their words the game's own: a field move's comes and goes) */
+			for (int i = 0; i < s->pxButtons; i++) {
+				const int b[4] = {200, 66 + i * 30, 188, 26};
+				const bool last = i == s->pxButtons - 1;
+				if (cur == i) lr3dsui_box(c, b[0] - 3, b[1] - 3, b[2] + 6, b[3] + 6, 9, 0xFFFFFF, 0xFFFFFF, 0);
+				lr3dsui_box(c, b[0], b[1], b[2], b[3], 7, last ? 0x3C8FE0 : 0x2A9AD8, last ? 0x1A4E86 : 0x145478, 2);
+				blit_label(c, 240, xy_menu_y(i) - 9, 54, 18, b[0] + 40, b[1] + 4);
+				if (cur == i) arrow(c, b[0] + 8, b[1] + b[3] / 2, 0xFFFFFF);
+			}
+		} else
 		for (int i = 0; i < 4; i++) {
 			int b[4];
 			menu_button_place(i, b);
@@ -958,6 +1025,19 @@ static void blit_bottom(const LR3DSCanvas* c, int x, int y, int w, int h, int dx
 	}
 }
 
+/* a word of the touch screen (dark on a pale button) written white on Capsule's: only its dark pixels, at (dx, dy) */
+static void blit_label(const LR3DSCanvas* c, int x, int y, int w, int h, int dx, int dy) {
+	if (!src) return;
+	const int k = c->k;
+	for (int j = 0; j < h * k; j++)
+		for (int i = 0; i < w * k; i++) {
+			const uint8_t* q = src + ((size_t) ((BY + y) * k + j) * srcWidth + (size_t) (BX + x) * k + i) * 4;
+			if (q[0] + q[1] + q[2] >= 240) continue;
+			uint8_t* o = c->px + ((size_t) (dy * k + j) * c->w + (size_t) (dx * k + i)) * 4;
+			o[0] = o[1] = o[2] = 255, o[3] = 255;
+		}
+}
+
 /* a strip of keys along the bottom: "key label" pairs */
 static void legend(const LR3DSCanvas* c, const char* const* items, int n) {
 	int w = 0;
@@ -1125,11 +1205,12 @@ static void draw_overlay(const LR3DSCanvas* c) {
 			const bool on = cur == i;
 			if (on) lr3dsui_box(c, x - 3, y - 3, TILE_W + 6, TILE_H + 6, 12, 0xFFFFFF, 0xFFFFFF, 0);
 			lr3dsui_box(c, x, y, TILE_W, TILE_H, 10, TILES[i].fill, TILES[i].frame, 2);
-			lr3dsui_text_center(c, x + TILE_W / 2, y + (TILE_H - LR3DSUI_LINE) / 2, TILES[i].name, 0xFFFFFF, 0x202020);
+			lr3dsui_text_center(c, x + TILE_W / 2, y + (TILE_H - LR3DSUI_LINE) / 2, xy() && i == 4 ? "Sauvegarder" : TILES[i].name,
+			                    0xFFFFFF, 0x202020);
 			if (on) arrow(c, x + 8, y + TILE_H / 2, 0xFFFFFF);
 		}
 		button(c, BACK_BTN, "B", "Retour", 0x3C8FE0, 0x1A4E86, false, 0);
-		button(c, SAVE_BTN, "Y", "Sauvegarder", 0x16A6E8, 0x0B5C86, false, 0);
+		if (!xy()) button(c, SAVE_BTN, "Y", "Sauvegarder", 0x16A6E8, 0x0B5C86, false, 0);
 	} else if (s->field >= LR3DS_FIELD_PARTY) {
 		draw_party(c, s->field, cur);
 	} else if (s->field == LR3DS_FIELD_SAVE) {
@@ -1160,7 +1241,8 @@ static void overlay_touch(double x, double y) {
 			tile_place(i, &tx, &ty);
 			const int b[4] = {tx, ty, TILE_W, TILE_H};
 			if (inside(b, x, y)) {
-				tap_at(TILES[i].tap[0], TILES[i].tap[1]);
+				if (xy()) tap_at(XY_TILE_TAP[i][0], XY_TILE_TAP[i][1]);
+				else tap_at(TILES[i].tap[0], TILES[i].tap[1]);
 				s->pressedSince |= 1u << 8;
 				return;
 			}
@@ -1173,7 +1255,8 @@ static void overlay_touch(double x, double y) {
 			card_place(i, &cx, &cy);
 			const int b[4] = {cx, cy, CARD_W, CARD_H};
 			if (inside(b, x, y)) {
-				tap_at(SLOT_TAP[i][0], SLOT_TAP[i][1]);
+				if (xy()) tap_at(XY_SLOT_TAP[i][0], XY_SLOT_TAP[i][1]);
+				else tap_at(SLOT_TAP[i][0], SLOT_TAP[i][1]);
 				s->pressedSince |= 1u << 8;
 				return;
 			}
@@ -1181,6 +1264,15 @@ static void overlay_touch(double x, double y) {
 		if (s->field == LR3DS_FIELD_PARTY && inside(ORDER_BTN, x, y)) press(1), s->pressedSince |= 1u << 1;
 		else if (s->field == LR3DS_FIELD_PARTY && inside(ITEMS_BTN, x, y)) press(9), s->pressedSince |= 1u << 9;
 		else if (y >= 200) press(0); /* (Retour, or the question's bar: back) */
+	} else if (xy() && s->field == LR3DS_FIELD_MONMENU) {
+		for (int i = 0; i < s->pxButtons; i++) {
+			const int b[4] = {200, 66 + i * 30, 188, 26};
+			if (inside(b, x, y)) {
+				tap_at(275, xy_menu_y(i));
+				return;
+			}
+		}
+		press(0);
 	} else if (s->field == LR3DS_FIELD_MONMENU || s->field == LR3DS_FIELD_OBJMENU) {
 		for (int i = 0; i < 4; i++) {
 			int b[4];
