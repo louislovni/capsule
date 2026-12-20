@@ -61,6 +61,19 @@ index b8ee621b..9a6d1747 100644
    alignas(16) std::array<Pixel, 256> objpal18_{};
    u32 objpal18_gen_ = 0;
    alignas(16) std::array<Pixel, 4096> objext18_{};
+diff --git a/src/core/gpu/engine2d_regs.h b/src/core/gpu/engine2d_regs.h
+index d3d954ca..db6dcf95 100644
+--- a/src/core/gpu/engine2d_regs.h
++++ b/src/core/gpu/engine2d_regs.h
+@@ -55,6 +55,8 @@ public:
+   u16  master_bright() const { return master_bright_; }
+   int  screen() const { return screen_; }
+   u32  dispcnt() const { return dispcnt_; }
++  // BG2's affine parameters as the game last wrote them (Capsule: Black / White's door zoom, carried out to EXPAND's margins)
++  void bg2_affine(s16& pa, s16& pd, s32& x, s32& y) const { pa = pa_[0]; pd = pd_[0]; x = ref_x_reload_[0]; y = ref_y_reload_[0]; }
+   bool forced_blank() const { return forced_blank_; }
+   u32  bldcnt() const { return bldcnt_; }
+   u32  eva() const { return eva_; }
 diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
 index 01112906..9401dfd9 100644
 --- a/src/core/gpu/gpu3d.cpp

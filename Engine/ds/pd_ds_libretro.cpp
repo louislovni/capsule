@@ -279,6 +279,7 @@ double zoom=1,zoomShown=1;   // (set from any thread: read by the frame's read_p
 // (as tall as ZOOM OUT upright makes it: MAX_Y above, twice that below)
 constexpr unsigned OUT_MAX=(512+4*MAX_X)*(384+6*MAX_Y);
 uint32_t out[OUT_MAX];
+uint32_t lastWide[OUT_MAX];unsigned lastWideW=0,lastWideH=0;int lastWideX0=0,lastWideY0=0;   // the last wide field frame
 // The HUD over the whole wide frame (DS pixels, 2x on the frame): drawn by present, laid on by emit; 0 = none.
 uint32_t hud[(256+2*MAX_X)*(192+2*MAX_Y)];
 int hudW=0,hudH=0;   // its size in DS pixels; from the frame's top left
@@ -1023,6 +1024,39 @@ void emit(const uint32_t* px,bool field3D){
       goto framed;
     }
   }
+  // Black / White (and their sequels) going through a door: the game zooms a capture of the field (BG2, a bitmap in
+  // mode 5, the 3D off) - the margins zoom the last wide field frame the same way, instead of the screen alone over a blur.
+  if(!field3D&&!battleFill&&lastWideW==W&&lastWideH==H&&unovaBelow&&engineA&&
+     arrangement.top.w==512&&arrangement.top.h==384&&arrangement.touch.w<=0){
+    const uint32_t d=nds->gpu.engine[0].dispcnt();
+    if((d&7)==5&&(d&0x400)&&!(d&0x100)){
+      int16_t pa,pd;int32_t rx,ry;
+      nds->gpu.engine[0].regs().bg2_affine(pa,pd,rx,ry);
+      if(pa>0&&pd>0&&pa<=256&&pd<=256){
+        const uint32_t mode=mb>>14,f=std::min<uint32_t>(mb&31,16);
+        for(unsigned Y=0;Y<H;++Y){
+          uint32_t* row=out+Y*W;
+          const int sy=int(Y)-Y0;
+          const bool onScreen=sy>=0&&sy<384;
+          const int64_t srcY=(int64_t(ry)*2+int64_t(pd)*(int64_t(Y)-Y0))/256+lastWideY0;
+          const uint32_t* srcRow=lastWide+size_t(std::clamp<int64_t>(srcY,0,H-1))*W;
+          for(unsigned X=0;X<W;++X){
+            if(onScreen&&int(X)>=sa&&int(X)<sb){row[X]=px[sy*512+(int(X)-X0)];continue;}
+            const int64_t srcX=(int64_t(rx)*2+int64_t(pa)*(int64_t(X)-X0))/256+lastWideX0;
+            uint32_t c=srcRow[std::clamp<int64_t>(srcX,0,W-1)];
+            if(f&&(mode==1||mode==2)){
+              uint32_t r=(c>>16)&255,g=(c>>8)&255,b=c&255;
+              if(mode==1){r+=((255-r)*f)>>4;g+=((255-g)*f)>>4;b+=((255-b)*f)>>4;}
+              else{r-=(r*f)>>4;g-=(g*f)>>4;b-=(b*f)>>4;}
+              c=(r<<16)|(g<<8)|b;
+            }
+            row[X]=c;
+          }
+        }
+        goto framed;
+      }
+    }
+  }
   for(unsigned Y=0;Y<H;++Y){
     uint32_t* row=out+Y*W;
     const int sy=int(Y)-Y0;   // stage row
@@ -1191,6 +1225,7 @@ void emit(const uint32_t* px,bool field3D){
     }
   }
 framed:
+  if(field3D){std::memcpy(lastWide,out,size_t(W)*H*4);lastWideW=W;lastWideH=H;lastWideX0=X0;lastWideY0=Y0;}
   if(field3D&&sky::shown)sky::draw(out,W,0,0,int(W),int(H),2,float(X0+256),float(Y0+196));
   if(hudW==int(W/2)&&hudH>0&&unsigned(2*(hudH+hudTop))<=H){
     for(unsigned y=0;y<unsigned(2*hudH);++y){
