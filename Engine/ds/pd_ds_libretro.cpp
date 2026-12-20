@@ -544,6 +544,15 @@ inline bool cell(const Row& r,int& u,int& w){
   return true;
 }
 inline void next(Row& r){r.u+=r.du;r.w+=r.dw;r.h+=r.dh;r.cw+=r.dcw;}
+// Is a ground cell at most a few DS pixels across at (x, y)? Near the camera one cell covers many pixels, and a colour
+// kept per cell came back as big flat blocks (a player's report: Black 2's towns upright, the margin below "pixelated").
+inline bool fine(const Geo& g,double x,double y){
+  const Row a=row(g,x,y),b=row(g,x+1,y),c=row(g,x,y+1);
+  if(std::fabs(a.h)<1e-12||std::fabs(b.h)<1e-12||std::fabs(c.h)<1e-12)return false;
+  const double au=a.u/a.h,aw=a.w/a.h;
+  const double sx=std::fabs(b.u/b.h-au)+std::fabs(b.w/b.h-aw),sy=std::fabs(c.u/c.h-au)+std::fabs(c.w/c.h-aw);
+  return sx>=0.4&&sy>=0.4;   // (a cell 2.5 pixels across at most, both ways)
+}
 void put(int u,int w,uint32_t c){
   Page* p=page(u>>6,w>>6,true);
   p->c[(w&63)*PAGE+(u&63)]=c;
@@ -571,7 +580,7 @@ inline uint32_t at_fill(int x,int y){
   if(f==UNKNOWN){
     const Row r=row(*fillGeo,x+0.5,y+0.5);
     int u,w;
-    f=cell(r,u,w)?get(u,w):0;
+    f=cell(r,u,w)&&fine(*fillGeo,x+0.5,y+0.5)?get(u,w):0;
   }
   return f;
 }
@@ -1484,7 +1493,8 @@ static bool xmenu_touch(int x,int y){
 }
 
 void choose_layout() {
-  int bits=game?pk_nds_field_state(game,read32,nullptr,0):0;
+  // (WILD ENCOUNTERS off, the quick menu's: the map's rates held at 0 while it's on, put back from the cart's after)
+  int bits=game?pk_nds_field_state(game,read32,write32,shell.settings.wildOff?1:0):0;
   const bool inBattle=bits&PK_NDS_FIELD_BATTLE;
   // A screen peek in the overworld shouldn't carry into the next fight.
   // Screen changes made during a fight still give access to the native panel.
