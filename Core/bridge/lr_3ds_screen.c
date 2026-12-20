@@ -341,9 +341,10 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 			return LR3DS_FIELD_DEXGRID;
 #undef TOP
 	}
-	/* the keyboard: the name's white strip, the grey under it, the green Effacer, the orange shift key */
-	if (near(AT(5, 5), 0xFFFFFF) && near(AT(310, 5), 0xFFFFFF) && near(AT(5, 50), 0xC0BFBF) && near(AT(160, 50), 0xC0BFBF) &&
-	    near(AT(250, 76), 0x91CC24) && near(AT(275, 215), 0xFE7625))
+	/* the keyboard (the player's name's, a nickname's: its keys laid out otherwise): the name's white strip, the grey
+	   round the keys */
+	if (near(AT(5, 5), 0xFFFFFF) && near(AT(310, 5), 0xFFFFFF) && near(AT(5, 50), 0xC0BFBF) && near(AT(5, 230), 0xBEBEBD) &&
+	    near(AT(310, 230), 0xBDBDBD) && near(AT(5, 200), 0xC4C4C4) && near(AT(318, 120), 0xE1E1E1))
 		return LR3DS_FIELD_KEYBOARD;
 	/* a Pokédex entry's pages: the back button, its page's dark blue edge (the habitat: its blue map, the orange L / R) */
 	if (near(AT(13, 224), 0x63BAFF) && near(AT(20, 224), 0xFFFFFF) &&
@@ -354,6 +355,17 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 	if (near(AT(13, 224), 0x63BAFF) && near(AT(20, 224), 0xFFFFFF) && near(AT(315, 120), 0x4B5B66) &&
 	    ((near(AT(160, 5), 0x626262) && near(AT(250, 226), 0x5AB6FF)) || (near(AT(160, 5), 0xEE2B24) && near(AT(5, 40), 0xEE2B24))))
 		return LR3DS_FIELD_DEXSEARCH;
+	/* a question's Oui / Non: the dark teal ground, two pale buttons */
+	if (near(AT(5, 5), 0x0A3033) && near(AT(310, 5), 0x0A3033) && near(AT(5, 230), 0x0B2833) && near(AT(250, 90), 0xD7FFFF) &&
+	    near(AT(250, 150), 0xD7FFFF) && near(AT(160, 120), 0x0F3133)) {
+		for (int r = 0; r < 2; r++) {
+			int reds = 0;
+			for (int y = 82 + 60 * r; y < 98 + 60 * r; y++)
+				for (int x = 8; x < 36; x++) reds += red(AT(x, y));
+			if (reds >= 8) lr3ds_screen.askCursor = r;
+		}
+		return LR3DS_FIELD_YESNO;
+	}
 	/* the trainer card (its frame on the top screen), its photo (the help's dark box), the options (their rows) */
 	{
 		const unsigned k = width / 400;
@@ -446,7 +458,7 @@ static int cursor_of(int field) {
 	case LR3DS_FIELD_BAGMENU: return s->bagMenuCursor;
 	case LR3DS_FIELD_SUMMOVES: return s->moveCursor;
 	case LR3DS_FIELD_OPTIONS: return s->optCursor;
-	case LR3DS_FIELD_OPTASK: return s->askCursor;
+	case LR3DS_FIELD_OPTASK: case LR3DS_FIELD_YESNO: return s->askCursor;
 	case LR3DS_FIELD_DEXPICK: at = 0x1485E54, most = s->dexRows - 1; break; /* (a u16 there, the same on every boot) */
 	case LR3DS_FIELD_DEXLIST: case LR3DS_FIELD_DEXGRID: {
 		/* (the list's place, a u16 found the same on every boot) */
@@ -500,10 +512,13 @@ static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, uns
 	int f = field_of(rgba, width, height);
 	/* (the X menu opens the menus; the other screens are Capsule's only from there: a battle's team screen looks like
 	   the POKéMON one) */
-	if (f != LR3DS_FIELD_XMENU && f != LR3DS_FIELD_PARTY && f != LR3DS_FIELD_KEYBOARD && !s->menuFlow) f = LR3DS_FIELD_NONE;
+	if (f != LR3DS_FIELD_XMENU && f != LR3DS_FIELD_PARTY && f != LR3DS_FIELD_KEYBOARD && f != LR3DS_FIELD_YESNO && !s->menuFlow)
+		f = LR3DS_FIELD_NONE;
 	/* (the keyboard comes from anywhere: the menus' flow on while it's up, ended with it if it wasn't on before) */
-	if (f == LR3DS_FIELD_KEYBOARD && s->lastField != LR3DS_FIELD_KEYBOARD) s->kbdFlow = s->menuFlow;
-	if (f == LR3DS_FIELD_NONE && s->lastField == LR3DS_FIELD_KEYBOARD && !s->kbdFlow) {
+	const bool anywhere = f == LR3DS_FIELD_KEYBOARD || f == LR3DS_FIELD_YESNO;
+	const bool wasAnywhere = s->lastField == LR3DS_FIELD_KEYBOARD || s->lastField == LR3DS_FIELD_YESNO;
+	if (anywhere && !wasAnywhere) s->kbdFlow = s->menuFlow;
+	if (f == LR3DS_FIELD_NONE && wasAnywhere && !s->kbdFlow) {
 		s->menuFlow = false, s->lastField = LR3DS_FIELD_NONE, s->field = LR3DS_FIELD_NONE;
 		return;
 	}
@@ -978,19 +993,6 @@ static void draw_options(const LR3DSCanvas* c, int cur) {
 	button(c, OPT_OK, "A", "OK", 0x16A6E8, 0x0B5C86, false, 0);
 }
 
-/* the keyboard: the game's own name line and keys, laid on the top screen above its question */
-static const int KBD_NAME[4] = {40, 16, 260, 22}, KBD_KEYS[4] = {12, 52, 288, 176};
-#define KBD_NAME_X 70
-#define KBD_NAME_Y 0
-#define KBD_KEYS_X 56
-#define KBD_KEYS_Y 22
-
-static void draw_keyboard(const LR3DSCanvas* c) {
-	lr3dsui_box(c, KBD_KEYS_X - 8, KBD_NAME_Y, KBD_KEYS[2] + 16, KBD_KEYS_Y + KBD_KEYS[3] - KBD_NAME_Y + 4, 8, 0xF4F4F4, 0x8CDEF2, 2);
-	blit_bottom(c, KBD_NAME[0], KBD_NAME[1], KBD_NAME[2], KBD_NAME[3], KBD_NAME_X, KBD_NAME_Y);
-	blit_bottom(c, KBD_KEYS[0], KBD_KEYS[1], KBD_KEYS[2], KBD_KEYS[3], KBD_KEYS_X, KBD_KEYS_Y);
-}
-
 /* a piece of the touch screen made smaller (num / den: 3 / 4 = three quarters), each pixel the mean of those it covers */
 static void blit_bottom_scaled(const LR3DSCanvas* c, int x, int y, int w, int h, int dx, int dy, int num, int den) {
 	if (!src) return;
@@ -1015,6 +1017,22 @@ static void blit_bottom_scaled(const LR3DSCanvas* c, int x, int y, int w, int h,
 	}
 }
 
+/* the keyboard: the game's own name line and keys, laid on the top screen above its question */
+static const int KBD_NAME[4] = {40, 14, 260, 22}, KBD_KEYS[4] = {12, 48, 300, 184};
+#define KBD_NAME_X 70
+#define KBD_NAME_Y 0
+#define KBD_KEYS_X 65
+#define KBD_KEYS_Y 23
+#define KBD_W (KBD_KEYS[2] * 9 / 10)
+#define KBD_H (KBD_KEYS[3] * 9 / 10)
+
+static void draw_keyboard(const LR3DSCanvas* c) {
+	/* (the keys at nine tenths, to stay above the game's question) */
+	lr3dsui_box(c, KBD_KEYS_X - 8, KBD_NAME_Y, KBD_W + 16, KBD_KEYS_Y + KBD_H - KBD_NAME_Y + 4, 8, 0xF4F4F4, 0x8CDEF2, 2);
+	blit_bottom(c, KBD_NAME[0], KBD_NAME[1], KBD_NAME[2], KBD_NAME[3], KBD_NAME_X, KBD_NAME_Y);
+	blit_bottom_scaled(c, KBD_KEYS[0], KBD_KEYS[1], KBD_KEYS[2], KBD_KEYS[3], KBD_KEYS_X, KBD_KEYS_Y, 9, 10);
+}
+
 /* a Pokédex entry: the top screen's Pokémon moved left, the touch screen beside it at three quarters (its buttons with it) */
 #define PAGE_X 154
 #define PAGE_Y 28
@@ -1028,6 +1046,8 @@ static void draw_dex_page(const LR3DSCanvas* c, bool shift) {
 	lr3dsui_box(c, PAGE_X - 4, PAGE_Y - 4, 248, 188, 8, 0x14303A, 0x8CDEF2, 2);
 	blit_bottom_scaled(c, 0, 0, 320, 240, PAGE_X, PAGE_Y, 3, 4);
 }
+
+static const int ASK_YES[4] = {262, 104, 120, 32}, ASK_NO[4] = {262, 142, 120, 32};
 
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
@@ -1080,6 +1100,12 @@ static void draw_overlay(const LR3DSCanvas* c) {
 	}
 	if (s->field == LR3DS_FIELD_DEXPAGE) {
 		draw_dex_page(c, true);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_YESNO) {
+		/* (beside the game's question, as its own Oui / Non sit on the top screen elsewhere) */
+		button(c, ASK_YES, NULL, "Oui", 0x2DB34A, 0x16702A, cur == 0, 0xFFFFFF);
+		button(c, ASK_NO, NULL, "Non", 0xD8283A, 0x7E1220, cur == 1, 0xFFFFFF);
 		return;
 	}
 	if (s->field == LR3DS_FIELD_OPTASK) {
@@ -1244,8 +1270,11 @@ static void overlay_touch(double x, double y) {
 		else press(0), s->pressedSince |= 1u;
 	} else if (s->field == LR3DS_FIELD_KEYBOARD) {
 		/* a key: the same place on the touch screen */
-		if (x >= KBD_KEYS_X && x < KBD_KEYS_X + KBD_KEYS[2] && y >= KBD_KEYS_Y && y < KBD_KEYS_Y + KBD_KEYS[3])
-			tap_at((int) x - KBD_KEYS_X + KBD_KEYS[0], (int) y - KBD_KEYS_Y + KBD_KEYS[1]);
+		if (x >= KBD_KEYS_X && x < KBD_KEYS_X + KBD_W && y >= KBD_KEYS_Y && y < KBD_KEYS_Y + KBD_H)
+			tap_at((int) ((x - KBD_KEYS_X) * 10 / 9) + KBD_KEYS[0], (int) ((y - KBD_KEYS_Y) * 10 / 9) + KBD_KEYS[1]);
+	} else if (s->field == LR3DS_FIELD_YESNO) {
+		if (inside(ASK_YES, x, y)) tap_at(200, 90);
+		else if (inside(ASK_NO, x, y)) tap_at(200, 150);
 	} else if (s->field == LR3DS_FIELD_OPTASK) {
 		if (inside(YES_BTN, x, y)) tap_at(255, 108);
 		else if (inside(NO_BTN, x, y)) tap_at(255, 136);
