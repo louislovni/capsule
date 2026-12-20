@@ -252,7 +252,21 @@ static bool ultra(void) { return lr3ds_screen.gen7 && (lr3ds_screen.title == 0x1
 /* ---- Pokémon X / Y (the player's Y, Europe, run headless): their X menu, POKéMON screen and a Pokémon's menu, the
    cursor read from the red frame the game draws round its choice ---- */
 
-static bool xy(void) { return lr3ds_screen.title == 0x55D00 || lr3ds_screen.title == 0x55E00; }
+static bool oras6(void) { return lr3ds_screen.title == 0x11C400 || lr3ds_screen.title == 0x11C500; }
+/* X / Y, and Omega Ruby / Alpha Sapphire: the same screens in other colours (the player's Omega Ruby, Europe) */
+static bool xy(void) { return lr3ds_screen.title == 0x55D00 || lr3ds_screen.title == 0x55E00 || oras6(); }
+
+/* each screen's colours: X / Y's, Omega Ruby / Alpha Sapphire's */
+static const struct {
+	uint32_t menu[5];  /* the X menu: (2, 228), (150, 228), (300, 228), (240, 5), (159, 100) */
+	uint32_t party[5]; /* the POKéMON screen's bar: (2, 228), (30, 228), (180, 228), (240, 228), (300, 228) */
+	uint32_t mon[4];   /* a Pokémon's menu: (2, 228), (180, 228), Retour (300, 225), a button (300, y) */
+} XY_LOOK[2] = {
+	{{0x0D204B, 0x0D204B, 0xE3ECF4, 0x0C1C43, 0xD0CAC3}, {0xE0E0E0, 0x37383A, 0xE0E0E0, 0xE0E0E0, 0x30485C},
+	 {0xF2F2F2, 0xF2F2F2, 0x6D88B1, 0xEBEDF0}},
+	{{0x696979, 0x5C5C5C, 0xD7DFF0, 0x616161, 0xE8E8EF}, {0x18504A, 0xE0DAC5, 0x317163, 0x376B5F, 0xC2B68E},
+	 {0xA0B7B4, 0xAAC5BF, 0x2F5691, 0xCACACA}},
+};
 
 /* the red of the frame in [x0, x1) x [y0, y1) */
 static int reds_in(const uint8_t* rgba, unsigned width, int x0, int y0, int x1, int y1) {
@@ -269,29 +283,39 @@ static int xy_menu_y(int i) { return 225 - 30 * (lr3ds_screen.pxButtons - 1 - i)
 
 static int field_of_xy(const uint8_t* rgba, unsigned width) {
 	LR3DSScreen* s = &lr3ds_screen;
+	const uint32_t* LM = XY_LOOK[oras6()].menu;
+	const uint32_t* LP = XY_LOOK[oras6()].party;
+	const uint32_t* LN = XY_LOOK[oras6()].mon;
 #define AT(x, y) at(rgba, width, x, y)
-	if (near(AT(2, 228), 0x0D204B) && near(AT(150, 228), 0x0D204B) && near(AT(300, 228), 0xE3ECF4) && near(AT(240, 5), 0x0C1C43) &&
-	    near(AT(159, 100), 0xD0CAC3)) {
+	if (near(AT(2, 228), LM[0]) && near(AT(150, 228), LM[1]) && near(AT(300, 228), LM[2]) && near(AT(240, 5), LM[3]) &&
+	    near(AT(159, 100), LM[4])) {
 		for (int i = 0; i < 6; i++) {
 			const int x = XY_TILE_TAP[i][0], y = XY_TILE_TAP[i][1];
-			if (reds_in(rgba, width, x - 78, y - 20, x + 78, y + 20) >= 40) s->pxCursor = i;
+			/* (the frame's corners alone: the Pokédex's icon is red too) */
+			if (reds_in(rgba, width, x - 80, y - 20, x - 68, y + 20) + reds_in(rgba, width, x + 68, y - 20, x + 80, y + 20) >= 30)
+				s->pxCursor = i;
 		}
 		return LR3DS_FIELD_XMENU;
 	}
-	if (near(AT(2, 228), 0xE0E0E0) && near(AT(30, 228), 0x37383A) && near(AT(180, 228), 0xE0E0E0) && near(AT(240, 228), 0xE0E0E0) &&
-	    near(AT(300, 228), 0x30485C)) {
+	if (near(AT(2, 228), LP[0]) && near(AT(30, 228), LP[1]) && near(AT(180, 228), LP[2]) && near(AT(240, 228), LP[3]) &&
+	    near(AT(300, 228), LP[4])) {
 		for (int i = 0; i < 6; i++) {
 			const int x = XY_SLOT_TAP[i][0], y = XY_SLOT_TAP[i][1];
 			if (reds_in(rgba, width, x - 79, y - 28, x + 79, y + 28) >= 40) s->pxCursor = i, s->pxPartySel = i;
 		}
 		return LR3DS_FIELD_PARTY;
 	}
-	if (near(AT(2, 228), 0xF2F2F2) && near(AT(180, 228), 0xF2F2F2) && near(AT(300, 225), 0x6D88B1) && near(AT(300, 195), 0xEBEDF0)) {
+	if (near(AT(2, 228), LN[0]) && near(AT(180, 228), LN[1]) && near(AT(300, 225), LN[2]) && near(AT(300, 195), LN[3])) {
 		int n = 1;
-		while (n < 6 && near(AT(300, 225 - 30 * n), 0xEBEDF0)) n++;
+		while (n < 6) {
+			const uint8_t* q = AT(300, 225 - 30 * n);
+			const uint32_t f = LN[3];
+			if (abs(q[0] - (int) (f >> 16)) + abs(q[1] - (int) ((f >> 8) & 255)) + abs(q[2] - (int) (f & 255)) > 12) break;
+			n++;
+		}
 		s->pxButtons = n;
 		for (int i = 0; i < n; i++)
-			if (reds_in(rgba, width, 230, xy_menu_y(i) - 16, 320, xy_menu_y(i) + 16) >= 40) s->pxCursor = i;
+			if (reds_in(rgba, width, 230, xy_menu_y(i) - 16, 320, xy_menu_y(i) + 16) >= 30) s->pxCursor = i;
 		return LR3DS_FIELD_MONMENU;
 	}
 #undef AT
