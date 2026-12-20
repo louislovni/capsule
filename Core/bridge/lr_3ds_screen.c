@@ -328,6 +328,16 @@ static int field_of_xy(const uint8_t* rgba, unsigned width) {
 			if (reds_in(rgba, width, 230, xy_menu_y(i) - 16, 320, xy_menu_y(i) + 16) >= 30) s->pxCursor = i;
 		return LR3DS_FIELD_MONMENU;
 	}
+	/* the bag (its item's name, count and words on the top screen), an item chosen in it: beside the top screen */
+	{
+		static const uint32_t BAG[2][2][4] = {
+			{{0xCAC08F, 0x3A3A32, 0xC0C0C0, 0xD3C78D}, {0x534F3B, 0x181815, 0x4F4F4F, 0x56564E}},  /* X / Y */
+			{{0x508394, 0x024454, 0x2C4D46, 0x83AE54}, {0x21363D, 0x011C23, 0x12201D, 0xB6625A}}}; /* Omega Ruby / Alpha Sapphire */
+		for (int m = 0; m < 2; m++) {
+			const uint32_t* B = BAG[oras6()][m];
+			if (near(AT(2, 100), B[0]) && near(AT(100, 232), B[1]) && near(AT(180, 232), B[2]) && near(AT(5, 40), B[3])) return LR3DS_FIELD_PANEL;
+		}
+	}
 	/* a Pokémon's summary: the top screen's boxes, its name box and bar below */
 	{
 		static const uint32_t SUM[2][5] = {{0x5F4C43, 0x5A4439, 0x827169, 0xD8D8D8, 0x1D1D1F}, /* X / Y */
@@ -1232,7 +1242,7 @@ static void draw_overlay(const LR3DSCanvas* c) {
 		draw_keyboard(c);
 		return;
 	}
-	if (s->field == LR3DS_FIELD_DEXSEARCH) {
+	if (s->field == LR3DS_FIELD_DEXSEARCH || s->field == LR3DS_FIELD_PANEL) {
 		draw_dex_page(c, false);
 		return;
 	}
@@ -1413,7 +1423,7 @@ static void overlay_touch(double x, double y) {
 			else tap_at(100, 32 * r + 19);
 		} else if (inside(OPT_OK, x, y)) tap_at(315, 226);
 		else if (inside(OPT_BACK, x, y)) press(0), s->pressedSince |= 1u;
-	} else if (s->field == LR3DS_FIELD_DEXPAGE || s->field == LR3DS_FIELD_DEXSEARCH) {
+	} else if (s->field == LR3DS_FIELD_DEXPAGE || s->field == LR3DS_FIELD_DEXSEARCH || s->field == LR3DS_FIELD_PANEL) {
 		/* the page: the same place on the touch screen; elsewhere back */
 		if (x >= PAGE_X && x < PAGE_X + 240 && y >= PAGE_Y && y < PAGE_Y + 180)
 			tap_at((int) ((x - PAGE_X) * 4 / 3), (int) ((y - PAGE_Y) * 4 / 3));

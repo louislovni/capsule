@@ -44,7 +44,8 @@ enum {
 	LR3DS_FIELD_KEYBOARD, /* the keyboard (a name to write: the player's, a Pokémon's, a box's), wherever it comes */
 	LR3DS_FIELD_DEXPAGE, /* a Pokédex entry: its page, its forms and cry, its habitat (the Pokémon on the top screen) */
 	LR3DS_FIELD_DEXSEARCH, /* its search: the criteria, a criterion's choices (what's found on the top screen) */
-	LR3DS_FIELD_YESNO    /* a question's Oui / Non (the question on the top screen: a nickname?...), wherever it comes */
+	LR3DS_FIELD_YESNO,   /* a question's Oui / Non (the question on the top screen: a nickname?...), wherever it comes */
+	LR3DS_FIELD_PANEL    /* a screen shown beside the top one at three quarters, touched as itself (X / Y's bag...) */
 };
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
