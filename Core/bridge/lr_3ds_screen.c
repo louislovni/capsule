@@ -361,6 +361,16 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 			}
 			return LR3DS_FIELD_OPTIONS;
 		}
+		if (near(AT(5, 5), 0x7D7851) && near(AT(310, 5), 0x41391A) && near(AT(5, 40), 0x4A441E) && near(AT(310, 40), 0x2A2310) &&
+		    near(AT(300, 108), 0x88FB7D) && near(AT(300, 136), 0x88FB7D)) {
+			for (int r = 0; r < 2; r++) {
+				int reds = 0;
+				for (int y = 100 + 28 * r; y < 114 + 28 * r; y++)
+					for (int x = 200; x < 225; x++) reds += red(AT(x, y));
+				if (reds >= 8) lr3ds_screen.askCursor = r;
+			}
+			return LR3DS_FIELD_OPTASK;
+		}
 #undef TOP
 	}
 	/* a summary: the top screen's green boxes (N° Pokédex...), the touch screen's yellow column; its moves chosen: a
@@ -423,6 +433,7 @@ static int cursor_of(int field) {
 	case LR3DS_FIELD_BAGMENU: return s->bagMenuCursor;
 	case LR3DS_FIELD_SUMMOVES: return s->moveCursor;
 	case LR3DS_FIELD_OPTIONS: return s->optCursor;
+	case LR3DS_FIELD_OPTASK: return s->askCursor;
 	case LR3DS_FIELD_DEXPICK: at = 0x1485E54, most = s->dexRows - 1; break; /* (a u16 there, the same on every boot) */
 	case LR3DS_FIELD_DEXLIST: case LR3DS_FIELD_DEXGRID: {
 		/* (the list's place, a u16 found the same on every boot) */
@@ -989,6 +1000,14 @@ static void draw_overlay(const LR3DSCanvas* c) {
 		draw_options(c, cur);
 		return;
 	}
+	if (s->field == LR3DS_FIELD_OPTASK) {
+		lr3dsui_dim(c, 140);
+		lr3dsui_box(c, 60, 60, 280, 150, 12, 0xFFFDF4, 0x5A4A2C, 3);
+		lr3dsui_text_center(c, 200, 82, "Appliquer les changements ?", 0x3A3020, LR3DSUI_NO_SHADOW);
+		button(c, YES_BTN, NULL, "Oui", 0x2DB34A, 0x16702A, cur == 0, 0x3A3020);
+		button(c, NO_BTN, NULL, "Non", 0xD8283A, 0x7E1220, cur == 1, 0x3A3020);
+		return;
+	}
 	lr3dsui_dim(c, 92);
 	if (s->field == LR3DS_FIELD_XMENU) {
 		lr3dsui_text(c, 14, 6, "Menu", 0xFFFFFF, 0x202020);
@@ -1136,6 +1155,9 @@ static void overlay_touch(double x, double y) {
 			else tap_at(100, 32 * r + 19);
 		} else if (inside(OPT_OK, x, y)) tap_at(315, 226);
 		else if (inside(OPT_BACK, x, y)) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_OPTASK) {
+		if (inside(YES_BTN, x, y)) tap_at(255, 108);
+		else if (inside(NO_BTN, x, y)) tap_at(255, 136);
 	} else if (s->field == LR3DS_FIELD_CARD || s->field == LR3DS_FIELD_PHOTO) {
 		if (y >= 214) press(0), s->pressedSince |= 1u;
 		else if (s->field == LR3DS_FIELD_CARD) queue_key(x < 200 ? 6 : 7);

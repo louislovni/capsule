@@ -39,7 +39,8 @@ enum {
 	LR3DS_FIELD_DEXGRID, /* an island's: a grid of 15 a row (the island's map and the one picked on the top screen) */
 	LR3DS_FIELD_CARD,    /* the trainer card (on the top screen; its stamps' book below) */
 	LR3DS_FIELD_PHOTO,   /* its photo: the trainer on the top screen, the buttons' help below */
-	LR3DS_FIELD_OPTIONS  /* the options: five rows (their help on the top screen) */
+	LR3DS_FIELD_OPTIONS, /* the options: five rows (their help on the top screen) */
+	LR3DS_FIELD_OPTASK   /* leaving them changed: apply? Oui / Non */
 };
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
@@ -84,7 +85,7 @@ typedef struct {
 	unsigned queue[24];          /* buttons Capsule presses one after another for a touch (libretro's bit numbers) */
 	int queueN, queueWait;
 	int moveCursor, moveStep, movePicked;
-	int dexKind, dexRows, optCursor; /* the dex open (0 Alola...), how many there are so far */    /* SUMMOVES: the game's arrow on which (the last seen); 1: where to put the one picked */
+	int dexKind, dexRows, optCursor, askCursor; /* the dex open (0 Alola...), how many there are so far */    /* SUMMOVES: the game's arrow on which (the last seen); 1: where to put the one picked */
 	int bagMenuButtons, bagMenuCursor; /* BAGMENU: 3 or 4 buttons; the game's arrow on which (the last seen: it blinks) */
 } LR3DSScreen;
 
