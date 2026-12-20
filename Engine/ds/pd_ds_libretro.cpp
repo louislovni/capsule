@@ -1373,6 +1373,94 @@ void refresh() {
   ds_map_update(map,snapshot);
   hudLayerValid=false;
 }
+// ---- Capsule's menus in place of the touch screen (one screen): HeartGold / SoulSilver's X menu ----
+// The game's X menu is eight places in two columns on the touch screen (start_menu.c's sActionToIconIndex: POKéDEX,
+// POKéMON, SAC, POKéGEAR on the left, the card, SAUVER, OPTIONS on the right); which are there and which one the red
+// frame is on are read from its pixels, and Capsule draws them over the field, tapping the game's own when touched.
+struct DsCapsuleMenu {
+  bool up=false;
+  int slots=0,cursor=-1;    // the places shown (bits), the one framed in red
+  int tapFrames=0,tapX=0,tapY=0;
+};
+DsCapsuleMenu xmenu;
+static bool near_rgb(uint32_t a,uint32_t b){
+  const int dr=int((a>>16)&255)-int((b>>16)&255),dg=int((a>>8)&255)-int((b>>8)&255),db=int(a&255)-int(b&255);
+  return std::abs(dr)+std::abs(dg)+std::abs(db)<=40;
+}
+static int xmenu_slot_x(int i){return i<4?44:124;}
+static int xmenu_slot_y(int i){return 36+40*(i%4);}
+// [lower]: the touch screen (256 x 192, 0xRRGGBB). False when it isn't the X menu.
+static bool xmenu_read(const uint32_t* lower){
+  auto at=[&](int x,int y){return lower[y*256+x]&0xffffff;};
+  if(!near_rgb(at(150,180),0x18CB71)||!near_rgb(at(160,10),0x188241))return false;
+  int slots=0,cursor=-1;
+  for(int i=0;i<8;++i){
+    const uint32_t c=at(xmenu_slot_x(i)-18,xmenu_slot_y(i));
+    if(near_rgb(c,0x18CB71))continue;
+    slots|=1<<i;
+    // (the red frame round it)
+    int reds=0;
+    for(int y=xmenu_slot_y(i)-18;y<xmenu_slot_y(i)+18;++y)
+      for(int x=xmenu_slot_x(i)-26;x<xmenu_slot_x(i)+26;++x){
+        const uint32_t q=at(x,y);
+        reds+=((q>>16)&255)>200&&((q>>8)&255)<110&&(q&255)<110;
+      }
+    if(reds>=12)cursor=i;
+  }
+  if(!slots)return false;
+  xmenu.slots=slots;
+  if(cursor>=0)xmenu.cursor=cursor;
+  return true;
+}
+static const char* xmenu_label(int i){
+  static const char* const FR[8]={"POKéDEX","POKéMON","SAC","POKéGEAR","DRESSEUR","SAUVER","OPTIONS",""};
+  static const char* const EN[8]={"POKéDEX","POKéMON","BAG","POKéGEAR","TRAINER","SAVE","OPTIONS",""};
+  const char* l=pd_tr_language();
+  return (l&&std::strcmp(l,"fr")==0?FR:EN)[i&7];
+}
+// The panel: a column of the places there, on the right of the field
+static void xmenu_rects(int out[8][4],int* n){
+  *n=0;
+  for(int i=0;i<8;++i)if(xmenu.slots&(1<<i))++*n;
+  int y=192-(*n*34)/2,k=0;
+  for(int i=0;i<8;++i){
+    if(!(xmenu.slots&(1<<i))){out[i][2]=0;continue;}
+    out[i][0]=352,out[i][1]=y+k*34,out[i][2]=148,out[i][3]=28;++k;
+  }
+}
+void draw_xmenu(uint32_t* out){
+  // (the field as it was before the menu: the game's top screen under it carries the menu's own tab)
+  if(fieldValid)
+    for(int y=0;y<192;++y){
+      uint32_t* row=out+y*1024;
+      for(int x=0;x<256;++x)row[2*x]=row[2*x+1]=fieldFrame[y*256+x]&0xffffff;
+      std::copy_n(row,512,row+512);
+    }
+  pd_canvas c;pd_canvas_init(&c,512,384,out);
+  int r[8][4],n;xmenu_rects(r,&n);
+  if(!n)return;
+  int top=192-(n*34)/2;
+  pd_round_rect(&c,344,top-10,164,n*34+14,8,0x8CDEF2);
+  pd_round_rect(&c,346,top-8,160,n*34+10,7,0x0E4A2A);
+  for(int i=0;i<8;++i){
+    if(!r[i][2])continue;
+    const bool on=xmenu.cursor==i||(xmenu.tapFrames>0&&xmenu.tapX==xmenu_slot_x(i)&&xmenu.tapY==xmenu_slot_y(i));
+    if(on)pd_round_rect(&c,r[i][0]-2,r[i][1]-2,r[i][2]+4,r[i][3]+4,7,0xFFFFFF);
+    pd_round_rect(&c,r[i][0],r[i][1],r[i][2],r[i][3],6,on?0x2FBF6A:0x1E9A52);
+    pd_text(&c,r[i][0]+(on?18:10),r[i][1]+6,xmenu_label(i),0xFFFFFF,0x0A2A18);
+    if(on)pd_text(&c,r[i][0]+5,r[i][1]+6,">",0xFFFFFF,0x0A2A18);
+  }
+}
+// A tap on the stage (512 x 384) while the menu is drawn: a place's button taps the game's own; elsewhere it closes (B).
+static bool xmenu_touch(int x,int y){
+  int r[8][4],n;xmenu_rects(r,&n);
+  for(int i=0;i<8;++i)
+    if(r[i][2]&&x>=r[i][0]&&x<r[i][0]+r[i][2]&&y>=r[i][1]&&y<r[i][1]+r[i][3]){
+      xmenu.tapX=xmenu_slot_x(i),xmenu.tapY=xmenu_slot_y(i),xmenu.tapFrames=8;return true;
+    }
+  return false;
+}
+
 void choose_layout() {
   int bits=game?pk_nds_field_state(game,read32,nullptr,0):0;
   const bool inBattle=bits&PK_NDS_FIELD_BATTLE;
@@ -1480,6 +1568,11 @@ void choose_layout() {
   // HeartGold, a player's report). A bag or the party (a touch screen the game fades in) still comes up.
   const bool between=inBattle && holdStrip>0 && drawnBattle.panel!=DsBattlePanel::Native && !(bits&PK_NDS_FIELD_TOUCH_FADES);
   if((battleActive || between) && !scene.dark)arrangement={{0,0,512,384},{}};
+  // HeartGold / SoulSilver's X menu: Capsule's over the field, the touch screen not shown
+  xmenu.up=mode==DS_ONE&&!manualTouch&&!inBattle&&companionGame==DsGame::Johto&&(bits&PK_NDS_FIELD_TOUCH)&&
+           (bits&PK_NDS_FIELD_SCREEN)&&!bottomBlank&&xmenu_read(nds->gpu.framebuffer(1));
+  if(xmenu.up)arrangement={{0,0,512,384},{}};
+  else xmenu.cursor=-1;
   layout=mode==DS_BOTTOM?1:mode==DS_SIDE?2:mode==DS_STACKED?3:0;
   if(scene.hud&&!scene.dark&&!(bits&PK_NDS_FIELD_LOCKED)){std::memcpy(fieldFrame,nds->gpu.framebuffer(0),sizeof fieldFrame);fieldValid=true;++fieldRevision;}
 }
@@ -2061,6 +2154,7 @@ void present_frame(const void* data) {
   ds_compose(stage,arrangement,nds->gpu.framebuffer(0),nds->gpu.framebuffer(1),
              fieldValid?fieldFrame:nullptr,stripLast?keep_composing:showStrip?draw_strip:noticeFrames?keep_composing:nullptr,&backdrop,fieldRevision);
   stageReady=true;stageMarked=false;
+  if(xmenu.up)draw_xmenu(stage);
   if(perfOn)perfCompose+=perf_now()-c0;
   // BATTLE SPRITES on the top screen, wherever it is on the stage.
   if(arrangement.top.w>0){
@@ -2272,6 +2366,22 @@ int16_t filtered_input(unsigned p,unsigned d,unsigned i,unsigned id) {
       if(id==RETRO_DEVICE_ID_POINTER_PRESSED)return !!(buttons&(1u<<RETRO_DEVICE_ID_JOYPAD_A));
       if(id==RETRO_DEVICE_ID_POINTER_X)return (cursor_x*65535+255)/256-32767;
       if(id==RETRO_DEVICE_ID_POINTER_Y)return (cursor_y*32768+191)/192;
+    }
+    if(xmenu.tapFrames>0) {
+      if(id==RETRO_DEVICE_ID_POINTER_PRESSED)return xmenu.tapFrames>2;
+      if(id==RETRO_DEVICE_ID_POINTER_X)return (xmenu.tapX*65535+255)/256-32767;
+      if(id==RETRO_DEVICE_ID_POINTER_Y)return (xmenu.tapY*32768+191)/192;
+    }
+    if(xmenu.up) {
+      // a finger on Capsule's X menu: one of its places (a tap of the game's own), never the hidden touch screen
+      const int x=input(p,d,i,RETRO_DEVICE_ID_POINTER_X),y=input(p,d,i,RETRO_DEVICE_ID_POINTER_Y);
+      static bool wasDown=false;
+      const bool down=input(p,d,i,RETRO_DEVICE_ID_POINTER_PRESSED);
+      if(id==RETRO_DEVICE_ID_POINTER_PRESSED&&down&&!wasDown)
+        xmenu_touch(int(((x+32767)*double(wide::outW)/65535-wide::stageX)/wide::stageS),
+                    int(((y+32767)*double(wide::outH)/65535-wide::stageY)/wide::stageS));
+      if(id==RETRO_DEVICE_ID_POINTER_PRESSED)wasDown=down;
+      return 0;
     }
     if(injectBattleTap) {
       if(id==RETRO_DEVICE_ID_POINTER_PRESSED)return battleTap.down;
@@ -3418,6 +3528,7 @@ RETRO_API int retro_pd_ff_audio(int16_t* out,int maxFrames){
 }
 RETRO_API void retro_unload_game(){pd_ds::coop::reset();pd_ds::coop::artState=0;pd_ds::coop::zone=-1;for(auto& f:pd_ds::coop::follows)f.key=-1;pd_ds_assist_names({});pd_ds::sky::table=1;pd_ds::sky::cartState=0;pd_ds::sky::kind=DSW_NONE;pd_ds::sky::skyNow=0;dsw_close();pd_ds::ffs::reset();pd_ds::ffs::copy.reset();pd_ds::ffs::on=pd_ds::ffs::broken=false;pd_ds::wide::stop();pd_ds::wide::seen::clear();pd_ds::wide::lookSlices=false;pd_ds::wide::lx=pd_ds::wide::ly=0;pd_ds::wide::mx=pd_ds::wide::my=pd_ds::wide::myT=pd_ds::wide::myB=pd_ds::wide::clearBelow=pd_ds::wide::hudTop=0;pd_ds::wide::fB=1;pd_ds::wide::outW=512;pd_ds::wide::outH=384;ds_unload_game();pd_ds::clear();}
 RETRO_API void retro_run(){
+  if(pd_ds::xmenu.tapFrames>0)--pd_ds::xmenu.tapFrames;
   if(!nds)return;
   input_poll_cb();
   if(pd_ds::tick%30==0||pd_ds::wide::zoom!=pd_ds::wide::zoomShown)pd_ds::wide::read_panel(false);   // the phone turned, ZOOM
