@@ -622,7 +622,9 @@ void add_to(ds::gpu::Gpu3D& dst,ds::gpu::Gpu3D& g,const ds::gpu::Vertex* const* 
     cv[i]=*v[i];
     if(shift)for(int j=0;j<4;++j)cv[i].pos[j]+=shift[j];
     if(k==8){seen=true;allL=allR=allT=allB=false;continue;}
-    const int64_t w=cv[i].pos[3]&0x00FFFFFF;
+    // (signed: a vertex behind the camera has w < 0, and moving it by w keeps it on its line - masked to 24 bits it
+    // came out a huge positive w, the polygon flung across the margin as a box that followed the view)
+    const int64_t w=int32_t(uint32_t(cv[i].pos[3])<<8)>>8;
     // The slice left of the screen is clip-space x in [-3w,-w]: moved by +2w (a little less: OVERLAP pixels) it's
     // [-w,w]. Above / below the same in y, which runs up the screen.
     const int64_t x=int64_t(cv[i].pos[0])-sx*(w*(256-OVERLAP)/128);
