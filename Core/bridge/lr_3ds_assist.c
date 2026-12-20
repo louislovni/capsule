@@ -878,3 +878,34 @@ int lr3ds_bag_pocket(const uint8_t* ram, size_t ramSize, uint32_t title, int poc
 	}
 	return n;
 }
+
+/* Ultra Sun (Europe)'s Pokédex: while it's open, its five dexes' numbers by species (808 u16 each, 0 = not in it) at
+   0xD42410 (found the same on every boot); the Pokédex in the save's copy (its 0x2F120F17 block): caught a bit per
+   species at +0x88, seen in four 0x8C-byte sets (male, female and their shiny ones) from +0xF0 */
+int lr3ds_dex(const uint8_t* ram, size_t ramSize, uint32_t title, int dex, LR3DSDexEntry* out, int max, int* seen, int* caught) {
+	static const size_t TABLES = 0xD42410, ZUKAN = 0x3013D08;
+	static const int COUNT[5] = {403, 150, 160, 160, 130};
+	*seen = *caught = 0;
+	if (title != 0x1B5000 || dex < 0 || dex > 4 || !ram || TABLES + 5 * 0x650 > ramSize || ZUKAN + 0x400 > ramSize) return 0;
+	if (u32(ram + ZUKAN) != 0x2F120F17u) return 0;
+	const uint8_t* t = ram + TABLES + (size_t) dex * 0x650;
+	/* (Alola's: the three starters' places) */
+	if (u16(ram + TABLES + 722 * 2) != 1 || u16(ram + TABLES + 725 * 2) != 4 || u16(ram + TABLES + 728 * 2) != 7) return 0;
+	const int n = COUNT[dex] < max ? COUNT[dex] : max;
+	for (int i = 0; i < n; i++) out[i].species = 0, out[i].state = 0;
+	const uint8_t* z = ram + ZUKAN;
+	for (int sp = 1; sp <= 807; sp++) {
+		const int no = u16(t + sp * 2);
+		if (no < 1 || no > n) continue;
+		const int b = sp - 1;
+		int st = (z[0x88 + b / 8] >> (b % 8)) & 1 ? 2 : 0;
+		if (!st)
+			for (int k = 0; k < 4; k++)
+				if ((z[0xF0 + 0x8C * k + b / 8] >> (b % 8)) & 1) st = 1;
+		out[no - 1].species = (uint16_t) sp, out[no - 1].state = (uint8_t) st;
+		*seen += st >= 1, *caught += st == 2;
+	}
+	return n;
+}
+
+const char* lr3ds_species_name(int species) { return species > 0 && species < LR3DS_SPECIES ? LR3DS_SPECIES_FR[species] : ""; }

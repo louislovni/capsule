@@ -30,3 +30,12 @@ typedef struct {
 	char name[40];
 } LR3DSBagItem;
 int lr3ds_bag_pocket(const uint8_t* ram, size_t ramSize, uint32_t title, int pocket, LR3DSBagItem* out, int max);
+
+/* Ultra Sun's Pokédex, while it's open: one of its dexes (0 Alola, 1 Mele-Mele, 2 Akala, 3 Ula-Ula, 4 Poni), its
+   entries in order (0 unseen, 1 seen, 2 caught) and their species; returns how many (0: not readable) */
+typedef struct {
+	uint16_t species;
+	uint8_t state;
+} LR3DSDexEntry;
+const char* lr3ds_species_name(int species); /* French, "" past the table */
+int lr3ds_dex(const uint8_t* ram, size_t ramSize, uint32_t title, int dex, LR3DSDexEntry* out, int max, int* seen, int* caught);

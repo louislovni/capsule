@@ -20,6 +20,8 @@ static LR3DSTeamMon team[6];
 static int teamCount;
 /* the bag's pocket shown, as the game keeps it */
 static LR3DSBagItem bagItems[64];
+static LR3DSDexEntry dex[403];
+static int dexCount, dexSeen, dexCaught, dexSeenOf[5], dexCaughtOf[5];
 static int bagCount;
 static size_t viewSize;
 
@@ -310,6 +312,35 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 		}
 		return LR3DS_FIELD_BAGMENU;
 	}
+	/* the Pokédex's choice of dexes: five rows (dark brown till found), the back button alone along the bottom */
+	if (near(AT(300, 123), 0x140506) && near(AT(300, 147), 0x140506) && near(AT(300, 177), 0x140506) && near(AT(10, 224), 0x8CCFFF) &&
+	    near(AT(60, 225), 0x86D5F1)) {
+		static const int ROW[5] = {40, 76, 106, 136, 166};
+		int rows = 0;
+		for (int r = 0; r < 5; r++) {
+			if (!near(AT(40, ROW[r]), 0x4C1D00)) rows = r + 1;
+		}
+		lr3ds_screen.dexRows = rows ? rows : 1;
+		return LR3DS_FIELD_DEXPICK;
+	}
+	/* one of them: the top screen's pale stripe (the Pokémon picked over it), the back and search buttons */
+	{
+		const unsigned k = width / 400;
+#define TOP(x, y) (rgba + ((size_t) (y) * k * width + (size_t) (x) * k) * 4)
+		if (near(TOP(10, 10), 0x00EEFF) && near(TOP(10, 230), 0xA3FFFF) && near(AT(60, 225), 0x31AAFF) && near(AT(80, 226), 0xDEF3FF) &&
+		    near(AT(10, 224), 0x8CCFFF))
+			return LR3DS_FIELD_DEXLIST;
+#undef TOP
+	}
+	/* an island's dex: the top screen's red bars (its name, the one picked), the grid's blue ground, the back button */
+	{
+		const unsigned k = width / 400;
+#define TOP(x, y) (rgba + ((size_t) (y) * k * width + (size_t) (x) * k) * 4)
+		if (near(TOP(100, 4), 0xCC3F41) && near(TOP(300, 4), 0xCC3F41) && near(TOP(390, 10), 0xCC3F41) && near(TOP(390, 232), 0xCD4541) &&
+		    near(AT(5, 195), 0x1B8EC8) && near(AT(13, 224), 0x6BBEFF) && near(AT(20, 224), 0xFFFFFF))
+			return LR3DS_FIELD_DEXGRID;
+#undef TOP
+	}
 	/* a summary: the top screen's green boxes (N° Pokédex...), the touch screen's yellow column; its moves chosen: a
 	   question's bar along the bottom (the arrow on one of the four, the last seen kept) */
 	{
@@ -369,6 +400,13 @@ static int cursor_of(int field) {
 	case LR3DS_FIELD_OBJMENU: at = 0x48C699, most = 3; break;
 	case LR3DS_FIELD_BAGMENU: return s->bagMenuCursor;
 	case LR3DS_FIELD_SUMMOVES: return s->moveCursor;
+	case LR3DS_FIELD_DEXPICK: at = 0x1485E54, most = s->dexRows - 1; break; /* (a u16 there, the same on every boot) */
+	case LR3DS_FIELD_DEXLIST: case LR3DS_FIELD_DEXGRID: {
+		/* (the list's place, a u16 found the same on every boot) */
+		if (0x9FF072 > s->ramSize) return -1;
+		const int v = s->ram[0x9FF070] | s->ram[0x9FF071] << 8;
+		return v < dexCount ? v : -1;
+	}
 	case LR3DS_FIELD_BAG: {
 		/* the item the game shows on the top screen (its index, kept twice: found the same on every boot), its place in
 		   the pocket's list */
@@ -424,8 +462,18 @@ static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, uns
 		for (int i = 0; i < n; i++) /* (the Sparkling Stone: in the key items, never shown) */
 			if (!(s->pocket == 4 && bagItems[i].item == 845)) bagItems[bagCount++] = bagItems[i];
 	}
+	/* the Pokédex: the dex picked (its row when leaving the choice), its entries */
+	if (f == LR3DS_FIELD_DEXPICK && cursor_of(f) >= 0) s->dexKind = cursor_of(f);
+	if ((f == LR3DS_FIELD_DEXPICK || f == LR3DS_FIELD_DEXLIST || f == LR3DS_FIELD_DEXGRID) && s->ram)
+		dexCount = lr3ds_dex(s->ram, s->ramSize, s->title, s->dexKind, dex, 403, &dexSeen, &dexCaught);
+	if ((f == LR3DS_FIELD_DEXPICK || f == LR3DS_FIELD_DEXLIST || f == LR3DS_FIELD_DEXGRID) && !dexCount) f = LR3DS_FIELD_NONE;
+	if (f == LR3DS_FIELD_DEXPICK)
+		for (int k = 0; k < s->dexRows && k < 5; k++) {
+			static LR3DSDexEntry other[403];
+			lr3ds_dex(s->ram, s->ramSize, s->title, k, other, 403, &dexSeenOf[k], &dexCaughtOf[k]);
+		}
 	/* the team, for the POKéMON screen (found once, then read as it is) */
-	if (f >= LR3DS_FIELD_PARTY || (f == LR3DS_FIELD_XMENU && !teamCount)) {
+	if ((f >= LR3DS_FIELD_PARTY && f <= LR3DS_FIELD_SUMMOVES) || (f == LR3DS_FIELD_XMENU && !teamCount)) {
 		LR3DSTeamMon t[6];
 		const int n = s->ram ? lr3ds_team(s->ram, s->ramSize, t) : 0;
 		if (n > 0) {
@@ -470,7 +518,9 @@ static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, uns
 	s->field = LR3DS_FIELD_NONE;
 	if (!s->menuFlow) return;
 	/* a screen Capsule doesn't draw: back on the map (the save done; B / X on the X menu), or one of the menus' */
-	const bool out = s->lastField == LR3DS_FIELD_SAVE ? s->saving : (s->pressedSince & ((1u << 0) | (1u << 9))) != 0;
+	const bool out = s->lastField == LR3DS_FIELD_SAVE ? s->saving
+	                 : s->lastField == LR3DS_FIELD_XMENU && (s->pressedSince & ((1u << 0) | (1u << 9))) != 0;
+	/* (B on a screen past those: back to one of them, not out) */
 	if (out) {
 		s->menuFlow = false, s->saving = false, s->lastField = LR3DS_FIELD_NONE;
 		if (s->bottom && s->autoOpen && s->autoWhy == 2) lr3ds_screen_open(false, true);
@@ -733,6 +783,96 @@ static void draw_summary(const LR3DSCanvas* c, int field, int cur) {
 	}
 }
 
+/* ---- the Pokédex ---- */
+
+static const char* const DEX_NAME[5] = {"Pokédex d'Alola", "Pokédex de Mele-Mele", "Pokédex d'Akala", "Pokédex d'Ula-Ula",
+                                        "Pokédex de Poni"};
+static const uint32_t DEX_FILL[5] = {0xE02A1C, 0xF06A08, 0x2C9A3C, 0x2A6AD0, 0x8A4AC8};
+static const int DEXPICK_ROW[5] = {40, 76, 106, 136, 166}; /* (the game's rows, to tap) */
+#define DEX_X 70
+#define DEX_Y 122
+#define DEX_W 260
+#define DEX_ROW 22
+
+/* a caught one's ball / a seen one's grey dot */
+static void dex_mark(const LR3DSCanvas* c, int x, int y, int state) {
+	if (state == 2) {
+		lr3dsui_box(c, x, y, 12, 12, 6, 0xF04030, 0x202020, 1);
+		lr3dsui_fill(c, x + 1, y + 6, 10, 5, 0xFFFFFF);
+		lr3dsui_fill(c, x + 1, y + 5, 10, 2, 0x202020);
+		lr3dsui_fill(c, x + 4, y + 4, 4, 4, 0xFFFFFF);
+	} else if (state == 1)
+		lr3dsui_box(c, x, y, 12, 12, 6, 0x6A6A6A, 0x303030, 1);
+}
+
+static void draw_dex_pick(const LR3DSCanvas* c, int cur) {
+	const LR3DSScreen* s = &lr3ds_screen;
+	const int rows = s->dexRows;
+	const int h = 8 + rows * DEX_ROW;
+	lr3dsui_box(c, DEX_X - 6, 236 - h, DEX_W + 12, h, 8, 0x14303A, 0x8CDEF2, 2);
+	for (int r = 0; r < rows; r++) {
+		const int y = 236 - h + 4 + r * DEX_ROW;
+		if (cur == r) lr3dsui_box(c, DEX_X - 2, y - 1, DEX_W + 4, DEX_ROW, 6, 0xFFFFFF, 0xFFFFFF, 0);
+		lr3dsui_box(c, DEX_X, y + 1, DEX_W, DEX_ROW - 4, 6, DEX_FILL[r], 0x202020, 1);
+		lr3dsui_text(c, DEX_X + (cur == r ? 18 : 8), y + 1, DEX_NAME[r], 0xFFFFFF, 0x202020);
+		if (cur == r) arrow(c, DEX_X + 8, y + DEX_ROW / 2, 0xFFFFFF);
+		/* (its counts: caught, seen) */
+		{
+			char n[24];
+			snprintf(n, sizeof n, "%d", dexCaughtOf[r]);
+			dex_mark(c, DEX_X + DEX_W - 84, y + 4, 2);
+			lr3dsui_text(c, DEX_X + DEX_W - 68, y + 1, n, 0xFFFFFF, 0x202020);
+			snprintf(n, sizeof n, "%d", dexSeenOf[r]);
+			dex_mark(c, DEX_X + DEX_W - 40, y + 4, 1);
+			lr3dsui_text(c, DEX_X + DEX_W - 24, y + 1, n, 0xFFFFFF, 0x202020);
+		}
+	}
+}
+
+#define DEXL_X 200
+#define DEXL_W 194
+#define DEXL_ROW 21
+#define DEXL_ROWS 11
+
+static int dex_first(int cur) {
+	int first = cur - DEXL_ROWS / 2;
+	if (first > dexCount - DEXL_ROWS) first = dexCount - DEXL_ROWS;
+	return first < 0 ? 0 : first;
+}
+
+static void draw_dex_list(const LR3DSCanvas* c, int cur) {
+	lr3dsui_box(c, DEXL_X - 4, 2, DEXL_W + 6, 236, 8, 0x14303A, 0x8CDEF2, 2);
+	const int first = dex_first(cur < 0 ? 0 : cur);
+	for (int r = 0; r < DEXL_ROWS && first + r < dexCount; r++) {
+		const int i = first + r, y = 6 + r * DEXL_ROW;
+		const LR3DSDexEntry* e = &dex[i];
+		const bool on = i == cur;
+		if (on) lr3dsui_box(c, DEXL_X - 2, y - 1, DEXL_W + 2, DEXL_ROW + 1, 6, 0xFFFFFF, 0xFFFFFF, 0);
+		lr3dsui_box(c, DEXL_X, y + 1, DEXL_W - 2, DEXL_ROW - 3, 5, e->state ? 0xE84A3A : 0x6A2A22, 0x202020, 1);
+		char t[48];
+		snprintf(t, sizeof t, "%03d", i + 1);
+		lr3dsui_text(c, DEXL_X + (on ? 16 : 6), y + 1, t, e->state ? 0xFFFFFF : 0xC8A8A0, 0x202020);
+		const char* name = e->state && *lr3ds_species_name(e->species) ? lr3ds_species_name(e->species) : "?????";
+		lr3dsui_text(c, DEXL_X + (on ? 50 : 40), y + 1, name, e->state ? 0xFFFFFF : 0xC8A8A0, 0x202020);
+		dex_mark(c, DEXL_X + DEXL_W - 20, y + 4, e->state);
+		if (on) arrow(c, DEXL_X + 7, y + DEXL_ROW / 2, 0xFFFFFF);
+	}
+}
+
+#define DEXG_X 268
+#define DEXG_Y 28
+#define DEXG_CELL 8
+
+static void draw_dex_grid(const LR3DSCanvas* c, int cur) {
+	const int rows = (dexCount + 14) / 15;
+	lr3dsui_box(c, DEXG_X - 6, DEXG_Y - 6, 15 * DEXG_CELL + 12, rows * DEXG_CELL + 12, 6, 0x10284A, 0x8CDEF2, 2);
+	for (int i = 0; i < dexCount; i++) {
+		const int x = DEXG_X + i % 15 * DEXG_CELL, y = DEXG_Y + i / 15 * DEXG_CELL;
+		if (i == cur) lr3dsui_fill(c, x - 1, y - 1, DEXG_CELL + 1, DEXG_CELL + 1, 0xFFE040);
+		lr3dsui_fill(c, x + 1, y + 1, DEXG_CELL - 3, DEXG_CELL - 3, dex[i].state == 2 ? 0xF04030 : dex[i].state ? 0xB8B8B8 : 0x2A4C8A);
+	}
+}
+
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	const int cur = cursor_of(s->field);
@@ -746,6 +886,18 @@ static void draw_overlay(const LR3DSCanvas* c) {
 	}
 	if (s->field == LR3DS_FIELD_SUMMARY || s->field == LR3DS_FIELD_SUMMOVES) {
 		draw_summary(c, s->field, cur);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_DEXPICK) {
+		draw_dex_pick(c, cur);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_DEXLIST) {
+		draw_dex_list(c, cur);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_DEXGRID) {
+		draw_dex_grid(c, cur);
 		return;
 	}
 	lr3dsui_dim(c, 92);
@@ -856,6 +1008,35 @@ static void overlay_touch(double x, double y) {
 			const int k = (int) ((y - 5) / 23);
 			if (k >= 0 && k < 4) tap_at(260, 30 + 48 * k);
 		} else press(0);
+	} else if (s->field == LR3DS_FIELD_DEXPICK) {
+		const int h = 8 + s->dexRows * DEX_ROW, r = (int) ((y - (236 - h + 4)) / DEX_ROW);
+		if (x >= DEX_X && x < DEX_X + DEX_W && y >= 236 - h + 4 && r >= 0 && r < s->dexRows) {
+			tap_at(200, DEXPICK_ROW[r]), s->dexKind = r;
+			s->pressedSince |= 1u << 8;
+		} else if (y < 236 - h) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_DEXLIST) {
+		if (x >= DEXL_X && y >= 6) {
+			/* an entry: the game's cursor taken there (then A, on the one it's on) */
+			const int cur = cursor_of(LR3DS_FIELD_DEXLIST), r = (int) ((y - 6) / DEXL_ROW);
+			if (cur < 0 || r >= DEXL_ROWS) return;
+			const int to = dex_first(cur) + r;
+			if (to >= dexCount) return;
+			if (to == cur) queue_key(8);
+			for (int d = cur; d < to; d++) queue_key(5);
+			for (int d = cur; d > to; d--) queue_key(4);
+		} else press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_DEXGRID) {
+		const int rows = (dexCount + 14) / 15, col = (int) ((x - DEXG_X) / DEXG_CELL), row = (int) ((y - DEXG_Y) / DEXG_CELL);
+		const int cur = cursor_of(LR3DS_FIELD_DEXGRID);
+		if (x >= DEXG_X && y >= DEXG_Y && col < 15 && row < rows && cur >= 0) {
+			/* a cell: the game's cursor taken there, a row then a column at a time */
+			const int to = row * 15 + col;
+			if (to >= dexCount) return;
+			for (int d = cur / 15; d < row; d++) queue_key(5);
+			for (int d = cur / 15; d > row; d--) queue_key(4);
+			for (int d = cur % 15; d < col; d++) queue_key(7);
+			for (int d = cur % 15; d > col; d--) queue_key(6);
+		} else if (x < DEXG_X - 6 || y > DEXG_Y + rows * DEXG_CELL + 6) press(0), s->pressedSince |= 1u;
 	} else if (s->field == LR3DS_FIELD_SAVE && !s->saving) {
 		if (inside(YES_BTN, x, y)) tap_at(257, 66), s->pressedSince |= 1u << 8, s->saving = true;
 		else if (inside(NO_BTN, x, y)) tap_at(257, 95);

@@ -33,7 +33,10 @@ enum {
 	LR3DS_FIELD_BAG,     /* the bag: a pocket's list (the pocket told by the top screen's colours) */
 	LR3DS_FIELD_BAGMENU, /* an item of it chosen: Utiliser, Donner, Ajouter au Fourre-Tout, Retour (or without Utiliser) */
 	LR3DS_FIELD_SUMMARY, /* a Pokémon's summary (its stats on the top screen; its moves and ability Capsule's) */
-	LR3DS_FIELD_SUMMOVES /* the same, its moves chosen (one's details on the top screen; their order changed) */
+	LR3DS_FIELD_SUMMOVES, /* the same, its moves chosen (one's details on the top screen; their order changed) */
+	LR3DS_FIELD_DEXPICK, /* the Pokédex: which of its dexes (Alola's, the islands' ones found so far) */
+	LR3DS_FIELD_DEXLIST, /* one of them: its list (the one picked on the top screen) */
+	LR3DS_FIELD_DEXGRID  /* an island's: a grid of 15 a row (the island's map and the one picked on the top screen) */
 };
 
 /* The apps' actions: 0-3 a move, 4 the bag, 5 run, 6 Pokémon (their buttons), LR3DS_ACT_BACK the Back button,
@@ -77,7 +80,8 @@ typedef struct {
 	int pocket;                  /* BAG: 0 Soins, 1 Objets, 2 CT, 3 Baies, 4 Objets rares, 5 Fourre-Tout */
 	unsigned queue[24];          /* buttons Capsule presses one after another for a touch (libretro's bit numbers) */
 	int queueN, queueWait;
-	int moveCursor, moveStep, movePicked;    /* SUMMOVES: the game's arrow on which (the last seen); 1: where to put the one picked */
+	int moveCursor, moveStep, movePicked;
+	int dexKind, dexRows; /* the dex open (0 Alola...), how many there are so far */    /* SUMMOVES: the game's arrow on which (the last seen); 1: where to put the one picked */
 	int bagMenuButtons, bagMenuCursor; /* BAGMENU: 3 or 4 buttons; the game's arrow on which (the last seen: it blinks) */
 } LR3DSScreen;
 
