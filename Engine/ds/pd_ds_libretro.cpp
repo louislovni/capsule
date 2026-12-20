@@ -896,6 +896,8 @@ void emit(const uint32_t* px,bool field3D){
   const int L=shownL(),R=shownR(),T=shownT(),B=shownB();
   const int X0=2*L,Y0=2*T;
   const int reachBelow=std::min(B,reachB());
+  const bool unovaBelow=companionGame==DsGame::Black||companionGame==DsGame::White||companionGame==DsGame::Black2||
+                        companionGame==DsGame::White2;
   geometry(W,H);
   // (ZOOM OUT: margins both across and up and down - all their slices)
   field3D=field3D&&(L<=0||ready(0))&&(R<=0||ready(1))&&(T<=0||ready(2))&&(B<=0||ready(3));
@@ -923,10 +925,14 @@ void emit(const uint32_t* px,bool field3D){
     clear=ch(0)|(ch(4)<<8)|(ch(9)<<16)|(((a>>16)&31)<<24);
   }
   auto drawn=[&](uint32_t c){return lit(c)&&(c&0x1F3F3F3Fu)!=clear;};
+  // Indoors the game clears its 3D to black (a room in the dark: Black 2's, HeartGold's); outdoors to a colour. There,
+  // nothing past the room's walls is ground: SEEN keeps nothing and fills nothing (its walls, kept flat on the floor's
+  // plane, came back as red and blue speckles beside the Centre: a player's report).
+  const bool dark=(clear&0x003F3F3Fu)==0;
   // SEEN: the margins' pixels the game draws kept on the ground, those it no longer draws filled from there.
   seen::fieldShown=field3D;
   const seen::Geo& G=midShow?seen::drawnGeoMid:seen::drawnGeo;   // (SMOOTH: the guess's)
-  const bool memo=field3D&&G.ok;
+  const bool memo=field3D&&G.ok&&!dark;
   if(memo){
     ++seen::stamp;
     const int y0=-T,y1=192+std::max(0,reachBelow),x0=-L,x1=256+R;
@@ -968,7 +974,10 @@ void emit(const uint32_t* px,bool field3D){
   static uint32_t topColour[(256+2*MAX_X)];
   // (columns of the screen's own width when there are margins across too: the corners have no slice)
   const int columns=256;
-  if(field3D&&T>0){
+  // A room (Black 2's Pokémon Centre: an island in the dark) isn't a map cut off ahead: the walls' colours aren't run on
+  // up into the dark (a player's report: orange streaks with black lines over the Centre's back wall).
+  const bool island=dark;
+  if(field3D&&T>0&&!island){
     for(int x=0;x<columns;++x){
       int y=-1;
       while(y>=-T&&drawn(at(2,x,y)))--y;
@@ -987,7 +996,7 @@ void emit(const uint32_t* px,bool field3D){
       soft[x]=n&&topColour[x]?((r/n)<<16)|((g/n)<<8)|(b/n):0;
     }
     std::memcpy(topColour,soft,sizeof(uint32_t)*columns);
-  }
+  }else std::memset(topColour,0,sizeof(uint32_t)*columns);
   // The screen's columns in the frame: [sa, sb) (LOOK AROUND: maybe cut at the frame's edge)
   const int sa=std::max(0,X0),sb=std::min(int(W),X0+512);
   stageX=X0;stageY=Y0;stageS=1;
@@ -1056,7 +1065,26 @@ void emit(const uint32_t* px,bool field3D){
       // fading out to its outer edge: what's ahead goes off into the dark instead of stopping at a flat colour.
       const unsigned span=unsigned(sy<0?Y0:int(H)-Y0-384),from=sy<0?Y:H-1-Y;   // rows to the outer edge
       const unsigned ramp=std::max(1u,span*2/5);
-      const unsigned f=from>=ramp?256:256*from/ramp;
+      unsigned f=from>=ramp?256:256*from/ramp;
+      // Black / White and their sequels below the screen: the 3D nearest the camera, which these games don't mean to be
+      // seen (their models there culled, the ground cut at the near plane), came out as flat columns of colour (a
+      // player's "pixelated" towns). The screen's own bottom row glows on down instead, fading out.
+      if(sy>0&&unovaBelow){
+        const int gone=y-191;
+        const unsigned g=gone>=FOG?0:unsigned(256*(FOG-gone)/FOG)*f/256;
+        const uint32_t* last=px+383*512;
+        for(unsigned X=0;X<W;++X){
+          const int sx2=std::clamp(int(X)-X0,0,511);
+          unsigned r=0,gg=0,b=0,n=0;
+          for(int d=-6;d<=6;d+=3){
+            const uint32_t e=last[std::clamp(sx2+d,0,511)];
+            r+=(e>>16)&255;gg+=(e>>8)&255;b+=e&255;++n;
+          }
+          r=r/n*g>>8;gg=gg/n*g>>8;b=b/n*g>>8;
+          row[X]=(r<<16)|(gg<<8)|b;
+        }
+        continue;
+      }
       for(unsigned X=0;X<W;++X){
         const int x=(int(X)-X0)>>1;   // the screen's column (ZOOM OUT: past it, a corner's slice, or dark)
         int kk=k;
