@@ -1387,11 +1387,27 @@ static bool near_rgb(uint32_t a,uint32_t b){
   const int dr=int((a>>16)&255)-int((b>>16)&255),dg=int((a>>8)&255)-int((b>>8)&255),db=int(a&255)-int(b&255);
   return std::abs(dr)+std::abs(dg)+std::abs(db)<=40;
 }
-static int xmenu_slot_x(int i){return i<4?44:124;}
-static int xmenu_slot_y(int i){return 36+40*(i%4);}
+// Black / White and their sequels: six buttons, two to a row (POKéMON, POKéDEX, SAC, the card, SAUVER, OPTIONS), the
+// one chosen filled dark blue
+static bool xmenu_unova(){return companionGame==DsGame::Black||companionGame==DsGame::White||
+                                 companionGame==DsGame::Black2||companionGame==DsGame::White2;}
+static int xmenu_slot_x(int i){return xmenu_unova()?64+128*(i&1):i<4?44:124;}
+static int xmenu_slot_y(int i){return xmenu_unova()?47+48*(i/2):36+40*(i%4);}
 // [lower]: the touch screen (256 x 192, 0xRRGGBB). False when it isn't the X menu.
 static bool xmenu_read(const uint32_t* lower){
   auto at=[&](int x,int y){return lower[y*256+x]&0xffffff;};
+  if(xmenu_unova()){
+    if(!near_rgb(at(236,180),0xFB3820)||!near_rgb(at(5,180),0x101010))return false;
+    int slots=0,cursor=-1;
+    for(int i=0;i<6;++i){
+      const uint32_t c=at(xmenu_slot_x(i)+58,xmenu_slot_y(i));
+      if(near_rgb(c,0x103851))slots|=1<<i,cursor=i;
+      else if(near_rgb(c,0x414141))slots|=1<<i;
+    }
+    if(__builtin_popcount(slots)<2)return false;
+    xmenu.slots=slots,xmenu.cursor=cursor;
+    return true;
+  }
   if(!near_rgb(at(150,180),0x18CB71)||!near_rgb(at(160,10),0x188241))return false;
   int slots=0,cursor=-1;
   for(int i=0;i<8;++i){
@@ -1413,6 +1429,12 @@ static bool xmenu_read(const uint32_t* lower){
   return true;
 }
 static const char* xmenu_label(int i){
+  if(xmenu_unova()){
+    static const char* const FR6[6]={"POKéMON","POKéDEX","SAC","DRESSEUR","SAUVER","OPTIONS"};
+    static const char* const EN6[6]={"POKéMON","POKéDEX","BAG","TRAINER","SAVE","OPTIONS"};
+    const char* l=pd_tr_language();
+    return (l&&std::strcmp(l,"fr")==0?FR6:EN6)[i%6];
+  }
   static const char* const FR[8]={"POKéDEX","POKéMON","SAC","POKéGEAR","DRESSEUR","SAUVER","OPTIONS",""};
   static const char* const EN[8]={"POKéDEX","POKéMON","BAG","POKéGEAR","TRAINER","SAVE","OPTIONS",""};
   const char* l=pd_tr_language();
@@ -1569,7 +1591,7 @@ void choose_layout() {
   const bool between=inBattle && holdStrip>0 && drawnBattle.panel!=DsBattlePanel::Native && !(bits&PK_NDS_FIELD_TOUCH_FADES);
   if((battleActive || between) && !scene.dark)arrangement={{0,0,512,384},{}};
   // HeartGold / SoulSilver's X menu: Capsule's over the field, the touch screen not shown
-  xmenu.up=mode==DS_ONE&&!manualTouch&&!inBattle&&companionGame==DsGame::Johto&&(bits&PK_NDS_FIELD_TOUCH)&&
+  xmenu.up=mode==DS_ONE&&!manualTouch&&!inBattle&&(companionGame==DsGame::Johto||xmenu_unova())&&(bits&PK_NDS_FIELD_TOUCH)&&
            (bits&PK_NDS_FIELD_SCREEN)&&!bottomBlank&&xmenu_read(nds->gpu.framebuffer(1));
   if(xmenu.up)arrangement={{0,0,512,384},{}};
   else xmenu.cursor=-1;
