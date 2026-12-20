@@ -838,11 +838,13 @@ static int gen5BattleTouch(const PkNdsFieldGame* g, const PkNdsGen5Touch* t, uin
 // change), zeroed while it's off and put back after. Two words: rates 0-3, then 4-6 under the table's flag byte.
 static uint32_t heldTable, heldZone5, heldRates[2];
 static int holding5;
+static int gen5FromBattle;
 
 void pk_nds_field_reset_wild(void)
 {
     holding = holding5 = checked = 0;
     gen5SwitchAsked = 0;
+    gen5FromBattle = 0;
 }
 
 static void gen5Wild(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t), void (*write32)(uint32_t, uint32_t),
@@ -861,10 +863,19 @@ static int gen5FieldState(const PkNdsFieldGame* g, uint32_t (*read32)(uint32_t),
     uint32_t fieldMap = read32(gs + g->offFieldMap);
     uint32_t event = read32(gs + g->offEvent);
     const PkNdsGen5Touch* touch = gen5Touch(g);
-    if (overlay == g->battleOverlay)
+    if (overlay == g->battleOverlay) {
+        gen5FromBattle = 1;
         return bits | PK_NDS_FIELD_BATTLE | PK_NDS_FIELD_LOCKED | (touch ? gen5BattleTouch(g, touch, read32, proc) : 0);
+    }
     gen5SwitchAsked = 0;
-    if (overlay != g->fieldOverlay || !inMainRam(fieldMap)) {
+    // The field's own proc with no field map: the field being built again. After a battle it fades in as it is (the field,
+    // read as a menu, stayed 4:3 for a second and more, EXPAND popping in after); between two maps (a door's zoom in
+    // Black / White: the field's picture captured and scaled) it's no menu either - read as one, a one-screen layout laid
+    // both screens side by side for its frames.
+    if (overlay == g->fieldOverlay && !inMainRam(fieldMap))
+        return bits | PK_NDS_FIELD_LOCKED | (gen5FromBattle ? PK_NDS_FIELD_SCREEN : 0);
+    if (overlay == g->fieldOverlay) gen5FromBattle = 0;
+    if (overlay != g->fieldOverlay) {
         bits |= PK_NDS_FIELD_MENU | PK_NDS_FIELD_LOCKED;
         if (touch) {
             bits |= PK_NDS_FIELD_TOUCH;

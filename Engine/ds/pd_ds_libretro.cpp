@@ -1155,6 +1155,41 @@ void emit(const uint32_t* px,bool field3D){
       }
     }
   }
+  if(field3D){
+    // A fade the screen goes through that isn't the master brightness (the field coming back after a battle in Platinum:
+    // a blend to black) left the margins lit round a dark screen, a box flashing at the end of every battle. The screen's
+    // own 3D against what it shows, the middle ratio, darkens the margins with it.
+    auto& g3=nds->gpu3d;
+    const auto fr=g3.frame_ref();
+    uint16_t ratios[600];int n=0;
+    for(int y=8;y<184&&n<600;y+=8){
+      const uint32_t* l3=g3.line(fr,uint32_t(y));
+      for(int x=8;x<248&&n<600;x+=8){
+        const uint32_t c=l3[x];
+        if(!lit(c))continue;
+        const uint32_t sc=shade(c,mb),t=px[size_t(2*y)*512+2*x];
+        const unsigned ls=((sc>>16)&255)+((sc>>8)&255)+(sc&255),lt=((t>>16)&255)+((t>>8)&255)+(t&255);
+        if(ls<48)continue;
+        ratios[n++]=uint16_t(std::min(512u,lt*256/ls));
+      }
+    }
+    if(n>=40){
+      std::nth_element(ratios,ratios+n/2,ratios+n);
+      const unsigned k=ratios[n/2];
+      if(k<232){
+        for(unsigned Y=0;Y<H;++Y){
+          uint32_t* row=out+Y*W;
+          const int sy=int(Y)-Y0;
+          const bool onScreen=sy>=0&&sy<384;
+          for(unsigned X=0;X<W;++X){
+            if(onScreen&&int(X)>=sa&&int(X)<sb){X=unsigned(sb-1);continue;}
+            const uint32_t c=row[X];
+            row[X]=((((c>>16)&255)*k>>8)<<16)|((((c>>8)&255)*k>>8)<<8)|((c&255)*k>>8);
+          }
+        }
+      }
+    }
+  }
 framed:
   if(field3D&&sky::shown)sky::draw(out,W,0,0,int(W),int(H),2,float(X0+256),float(Y0+196));
   if(hudW==int(W/2)&&hudH>0&&unsigned(2*(hudH+hudTop))<=H){
@@ -1525,6 +1560,13 @@ static bool xmenu_touch(int x,int y){
 void choose_layout() {
   // (WILD ENCOUNTERS off, the quick menu's: the map's rates held at 0 while it's on, put back from the cart's after)
   int bits=game?pk_nds_field_state(game,read32,write32,shell.settings.wildOff?1:0):0;
+  // Black / White (and their sequels): a proc that isn't the field's for a few frames only is no menu yet - the battle's
+  // end passes through one for 5 frames, which laid both screens side by side and left the layout on them (the field
+  // 4:3, EXPAND gone) until the next menu. A menu (its fade in) lasts longer.
+  { static int menuFrames=0;
+    if(game&&game->gen==5&&(bits&PK_NDS_FIELD_MENU)&&!(bits&PK_NDS_FIELD_BATTLE)){
+      if(++menuFrames<8)bits&=~(PK_NDS_FIELD_MENU|PK_NDS_FIELD_TOUCH|PK_NDS_FIELD_TOUCH_ONLY|PK_NDS_FIELD_TOP_ONLY);
+    }else menuFrames=0; }
   const bool inBattle=bits&PK_NDS_FIELD_BATTLE;
   // A screen peek in the overworld shouldn't carry into the next fight.
   // Screen changes made during a fight still give access to the native panel.
@@ -2392,7 +2434,8 @@ void present_frame(const void* data) {
   // The field on the one screen, whole: the margins go on with its 3D.
   const bool field3D=game && arrangement.top.x==0 && arrangement.top.y==0 && arrangement.top.w==512 &&
     arrangement.top.h==384 && (arrangement.touch.w==0||pip_inset(arrangement)) && !arrangement.floating && !arrangement.modal &&
-    !battleActive && !wasInBattle && !scene.dark && scene.hud;
+    !battleActive && !wasInBattle && !scene.dark && (scene.fieldFrames>=2 || xmenu.up);   // (not the HUD's 20: the field 4:3 a moment; Capsule's X menu
+                                                                 // over the field keeps it wide)
   wide::battleFill=battleActive||wasInBattle;
   emit(stage,field3D);
   arrangement.touch=pipTouch;
