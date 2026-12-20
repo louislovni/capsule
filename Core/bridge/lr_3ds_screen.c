@@ -345,6 +345,15 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
 	if (near(AT(5, 5), 0xFFFFFF) && near(AT(310, 5), 0xFFFFFF) && near(AT(5, 50), 0xC0BFBF) && near(AT(160, 50), 0xC0BFBF) &&
 	    near(AT(250, 76), 0x91CC24) && near(AT(275, 215), 0xFE7625))
 		return LR3DS_FIELD_KEYBOARD;
+	/* a Pokédex entry's pages: the back button, its page's dark blue edge (the habitat: its blue map, the orange L / R) */
+	if (near(AT(13, 224), 0x63BAFF) && near(AT(20, 224), 0xFFFFFF) &&
+	    ((near(AT(5, 40), 0x1977AC) && near(AT(160, 5), 0x2B8DAC) && near(AT(250, 226), 0x5AB6FF)) ||
+	     (near(AT(5, 40), 0x00A6E3) && near(AT(290, 226), 0xF7931E) && near(AT(160, 5), 0x0CB8E2))))
+		return LR3DS_FIELD_DEXPAGE;
+	/* its search: the back button, the list's scroll bar, the criteria's grey top (a criterion's choices: its red title) */
+	if (near(AT(13, 224), 0x63BAFF) && near(AT(20, 224), 0xFFFFFF) && near(AT(315, 120), 0x4B5B66) &&
+	    ((near(AT(160, 5), 0x626262) && near(AT(250, 226), 0x5AB6FF)) || (near(AT(160, 5), 0xEE2B24) && near(AT(5, 40), 0xEE2B24))))
+		return LR3DS_FIELD_DEXSEARCH;
 	/* the trainer card (its frame on the top screen), its photo (the help's dark box), the options (their rows) */
 	{
 		const unsigned k = width / 400;
@@ -508,7 +517,7 @@ static void field_frame(LR3DSScreen* s, const uint8_t* rgba, unsigned width, uns
 	}
 	/* the Pokédex: the dex picked (its row when leaving the choice), its entries */
 	if (f == LR3DS_FIELD_DEXPICK && cursor_of(f) >= 0) s->dexKind = cursor_of(f);
-	if ((f == LR3DS_FIELD_DEXPICK || f == LR3DS_FIELD_DEXLIST || f == LR3DS_FIELD_DEXGRID) && s->ram)
+	if ((f == LR3DS_FIELD_DEXPICK || f == LR3DS_FIELD_DEXLIST || f == LR3DS_FIELD_DEXGRID || f == LR3DS_FIELD_DEXPAGE) && s->ram)
 		dexCount = lr3ds_dex(s->ram, s->ramSize, s->title, s->dexKind, dex, 403, &dexSeen, &dexCaught);
 	if ((f == LR3DS_FIELD_DEXPICK || f == LR3DS_FIELD_DEXLIST || f == LR3DS_FIELD_DEXGRID) && !dexCount) f = LR3DS_FIELD_NONE;
 	if (f == LR3DS_FIELD_DEXPICK)
@@ -982,6 +991,44 @@ static void draw_keyboard(const LR3DSCanvas* c) {
 	blit_bottom(c, KBD_KEYS[0], KBD_KEYS[1], KBD_KEYS[2], KBD_KEYS[3], KBD_KEYS_X, KBD_KEYS_Y);
 }
 
+/* a piece of the touch screen made smaller (num / den: 3 / 4 = three quarters), each pixel the mean of those it covers */
+static void blit_bottom_scaled(const LR3DSCanvas* c, int x, int y, int w, int h, int dx, int dy, int num, int den) {
+	if (!src) return;
+	const int k = c->k, W = w * k * num / den, H = h * k * num / den;
+	for (int j = 0; j < H; j++) {
+		const int ty = dy * k + j;
+		if (ty < 0 || ty >= (int) c->h) continue;
+		const int y0 = j * den / num, y1 = ((j + 1) * den + num - 1) / num;
+		for (int i = 0; i < W; i++) {
+			const int tx = dx * k + i;
+			if (tx < 0 || tx >= (int) c->w) continue;
+			const int x0 = i * den / num, x1 = ((i + 1) * den + num - 1) / num;
+			unsigned sum[3] = {0, 0, 0}, n = 0;
+			for (int v = y0; v < y1; v++)
+				for (int u = x0; u < x1; u++) {
+					const uint8_t* q = src + ((size_t) ((BY + y) * k + v) * srcWidth + (size_t) (BX + x) * k + u) * 4;
+					sum[0] += q[0], sum[1] += q[1], sum[2] += q[2], n++;
+				}
+			uint8_t* o = c->px + ((size_t) ty * c->w + tx) * 4;
+			o[0] = (uint8_t) (sum[0] / n), o[1] = (uint8_t) (sum[1] / n), o[2] = (uint8_t) (sum[2] / n), o[3] = 255;
+		}
+	}
+}
+
+/* a Pokédex entry: the top screen's Pokémon moved left, the touch screen beside it at three quarters (its buttons with it) */
+#define PAGE_X 154
+#define PAGE_Y 28
+
+static void draw_dex_page(const LR3DSCanvas* c, bool shift) {
+	const int k = c->k;
+	if (shift)
+	/* (the Pokémon, the top screen's middle, to its left part) */
+	for (int j = 0; j < (int) c->h; j++)
+		memmove(c->px + (size_t) j * c->w * 4, c->px + ((size_t) j * c->w + 110 * k) * 4, (size_t) 180 * k * 4);
+	lr3dsui_box(c, PAGE_X - 4, PAGE_Y - 4, 248, 188, 8, 0x14303A, 0x8CDEF2, 2);
+	blit_bottom_scaled(c, 0, 0, 320, 240, PAGE_X, PAGE_Y, 3, 4);
+}
+
 static void draw_overlay(const LR3DSCanvas* c) {
 	const LR3DSScreen* s = &lr3ds_screen;
 	const int cur = cursor_of(s->field);
@@ -1025,6 +1072,14 @@ static void draw_overlay(const LR3DSCanvas* c) {
 	}
 	if (s->field == LR3DS_FIELD_KEYBOARD) {
 		draw_keyboard(c);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_DEXSEARCH) {
+		draw_dex_page(c, false);
+		return;
+	}
+	if (s->field == LR3DS_FIELD_DEXPAGE) {
+		draw_dex_page(c, true);
 		return;
 	}
 	if (s->field == LR3DS_FIELD_OPTASK) {
@@ -1182,6 +1237,11 @@ static void overlay_touch(double x, double y) {
 			else tap_at(100, 32 * r + 19);
 		} else if (inside(OPT_OK, x, y)) tap_at(315, 226);
 		else if (inside(OPT_BACK, x, y)) press(0), s->pressedSince |= 1u;
+	} else if (s->field == LR3DS_FIELD_DEXPAGE || s->field == LR3DS_FIELD_DEXSEARCH) {
+		/* the page: the same place on the touch screen; elsewhere back */
+		if (x >= PAGE_X && x < PAGE_X + 240 && y >= PAGE_Y && y < PAGE_Y + 180)
+			tap_at((int) ((x - PAGE_X) * 4 / 3), (int) ((y - PAGE_Y) * 4 / 3));
+		else press(0), s->pressedSince |= 1u;
 	} else if (s->field == LR3DS_FIELD_KEYBOARD) {
 		/* a key: the same place on the touch screen */
 		if (x >= KBD_KEYS_X && x < KBD_KEYS_X + KBD_KEYS[2] && y >= KBD_KEYS_Y && y < KBD_KEYS_Y + KBD_KEYS[3])
