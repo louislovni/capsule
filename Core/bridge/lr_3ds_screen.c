@@ -228,6 +228,16 @@ void lr3ds_screen_keys(unsigned keys, unsigned last) {
 	const unsigned pressed = keys & ~last;
 	if (!s->single) return;
 	lr3ds_screen.pressedSince |= pressed;
+	/* X / Y's summary: UP / DOWN go to the team's one before / after (eggs passed over), as the game does */
+	if (s->field == LR3DS_FIELD_SUMMARY && (pressed & ((1u << 4) | (1u << 5))) && teamCount > 0) {
+		const int d = (pressed & (1u << 5)) ? 1 : -1;
+		int i = lr3ds_screen.pxSumMon;
+		for (int k = 0; k < teamCount; k++) {
+			i = (i + d + teamCount) % teamCount;
+			if (!team[i].egg) break;
+		}
+		lr3ds_screen.pxSumMon = i;
+	}
 	if (pressed & (1u << 14)) lr3ds_screen_open(!s->bottom || s->closing, false);
 }
 
@@ -317,6 +327,20 @@ static int field_of_xy(const uint8_t* rgba, unsigned width) {
 		for (int i = 0; i < n; i++)
 			if (reds_in(rgba, width, 230, xy_menu_y(i) - 16, 320, xy_menu_y(i) + 16) >= 30) s->pxCursor = i;
 		return LR3DS_FIELD_MONMENU;
+	}
+	/* a Pokémon's summary: the top screen's boxes, its name box and bar below */
+	{
+		static const uint32_t SUM[2][5] = {{0x5F4C43, 0x5A4439, 0x827169, 0xD8D8D8, 0x1D1D1F}, /* X / Y */
+		                                   {0x296B63, 0x1D5F57, 0x2E3446, 0x21514A, 0xC2B68E}}; /* Omega Ruby / Alpha Sapphire */
+		const uint32_t* S = SUM[oras6()];
+		const unsigned k = width / 400;
+#define TOP(x, y) (rgba + ((size_t) (y) * k * width + (size_t) (x) * k) * 4)
+		if (near(TOP(5, 40), S[0]) && near(TOP(5, 175), S[1]) && near(AT(5, 25), S[2]) && near(AT(160, 232), S[3]) &&
+		    near(AT(300, 232), S[4])) {
+			if (s->lastField == LR3DS_FIELD_MONMENU) s->pxSumMon = s->pxPartySel;
+			return LR3DS_FIELD_SUMMARY;
+		}
+#undef TOP
 	}
 #undef AT
 	return LR3DS_FIELD_NONE;
@@ -505,6 +529,7 @@ static int field_of(const uint8_t* rgba, unsigned width, unsigned height) {
    boot), its place in the team; -1 unknown */
 static int summary_mon(void) {
 	const LR3DSScreen* s = &lr3ds_screen;
+	if (xy()) return s->pxSumMon >= 0 && s->pxSumMon < teamCount ? s->pxSumMon : -1;
 	static const size_t EC_AT[2] = {0x4AF214, 0x44AA18};
 	if (!s->ram || s->title != 0x1B5000) return -1;
 	for (int k = 0; k < 2; k++) {
@@ -927,6 +952,15 @@ static void draw_summary(const LR3DSCanvas* c, int field, int cur) {
 	const int i = summary_mon();
 	if (i < 0) return;
 	const LR3DSTeamMon* m = &team[i];
+	if (field == LR3DS_FIELD_SUMMARY && xy()) {
+		/* X / Y: over the experience box (top left; its ability is on the top screen): its item, its four moves */
+		lr3dsui_box(c, 2, 126, 172, 112, 8, 0x3A2A20, 0xE8A070, 2);
+		char t[80];
+		snprintf(t, sizeof t, "Objet : %s", m->item[0] ? m->item : "aucun");
+		lr3dsui_text(c, 10, 130, t, 0xFFFFFF, 0x1A100A);
+		for (int k = 0; k < 4; k++) move_row(c, m, k, 8, 148 + k * 22, 160, false, false);
+		return;
+	}
 	if (field == LR3DS_FIELD_SUMMARY) {
 		/* over the experience box (bottom left): its ability, its four moves */
 		lr3dsui_box(c, 2, 126, 196, 112, 8, 0x0E3A18, 0x6ACF5A, 2);
